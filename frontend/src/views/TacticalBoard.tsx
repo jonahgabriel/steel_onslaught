@@ -17,11 +17,7 @@
  */
 import { useEffect, useReducer } from "react";
 import type { EnvelopeHandler } from "../lib/event_stream";
-import type {
-  SOMechRuntimeState,
-  SOEventEnvelope,
-  SOPosition,
-} from "../types";
+import type { SOEventEnvelope, SOMechRuntimeState, SOPosition } from "../types";
 import MechMarker from "./MechMarker";
 
 // ---------------------------------------------------------------------------
@@ -234,29 +230,25 @@ export default function TacticalBoard({ subscribe }: TacticalBoardProps): React.
     <div style={{ position: "relative", display: "inline-block" }}>
       <svg
         data-testid="tactical-board-svg"
+        role="img"
+        aria-label="Tactical board showing mech positions, heat and pressure"
         width={BOARD_SIZE}
         height={BOARD_SIZE}
         style={{ background: "#111827", display: "block" }}
       >
-        {/* Grid lines */}
+        <title>Tactical board</title>
+        {/* Grid lines — index is the natural key here: each line is positioned
+            by its index and the list never reorders, so `v${i}`/`h${i}` is a
+            stable, correct key (the lint rule's reordering concern does not
+            apply to a static grid). */}
         <g stroke="#1f2937" strokeWidth={0.5} opacity={0.6}>
           {Array.from({ length: GRID_CELLS + 1 }, (_, i) => (
-            <line
-              key={`v${i}`}
-              x1={i * CELL_SIZE}
-              y1={0}
-              x2={i * CELL_SIZE}
-              y2={BOARD_SIZE}
-            />
+            // biome-ignore lint/suspicious/noArrayIndexKey: static positional grid line
+            <line key={`v${i}`} x1={i * CELL_SIZE} y1={0} x2={i * CELL_SIZE} y2={BOARD_SIZE} />
           ))}
           {Array.from({ length: GRID_CELLS + 1 }, (_, i) => (
-            <line
-              key={`h${i}`}
-              x1={0}
-              y1={i * CELL_SIZE}
-              x2={BOARD_SIZE}
-              y2={i * CELL_SIZE}
-            />
+            // biome-ignore lint/suspicious/noArrayIndexKey: static positional grid line
+            <line key={`h${i}`} x1={0} y1={i * CELL_SIZE} x2={BOARD_SIZE} y2={i * CELL_SIZE} />
           ))}
         </g>
 

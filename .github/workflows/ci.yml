@@ -38,6 +38,9 @@ jobs:
         run: uv run mypy src/ tests/
       - name: Tests
         run: uv run pytest -m "unit or integration" -v
+      - name: Frontend lint
+        run: npm run lint
+        working-directory: frontend
       - name: Frontend tests
         run: npm test
         working-directory: frontend

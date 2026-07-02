@@ -112,6 +112,7 @@ export interface SOMechRuntimeState {
   hp: number;
   hp_max: number;
   armor_value: number;
+  armor_max: number;
   alive: boolean;
   pilot_alive: boolean;
   current_mode: string;
@@ -250,6 +251,7 @@ export interface HitResolvedPayload {
 export interface ArmorAbsorbedPayload {
   target_id: string;
   absorbed_amount: number;
+  armor_after: number;
 }
 
 export interface DamageAppliedPayload {
@@ -367,10 +369,7 @@ export type SOEventEnvelope = {
   [K in SOEventType]: EnvelopeBase & { event_type: K; payload: PayloadMap[K] };
 }[SOEventType];
 
-export type SOEventEnvelopeOf<K extends SOEventType> = Extract<
-  SOEventEnvelope,
-  { event_type: K }
->;
+export type SOEventEnvelopeOf<K extends SOEventType> = Extract<SOEventEnvelope, { event_type: K }>;
 
 // ---------------------------------------------------------------------------
 // Parsing primitives
@@ -425,11 +424,7 @@ function bool(record: Record<string, unknown>, key: string, context: string): bo
   return value;
 }
 
-function nullableStr(
-  record: Record<string, unknown>,
-  key: string,
-  context: string,
-): string | null {
+function nullableStr(record: Record<string, unknown>, key: string, context: string): string | null {
   const value = record[key];
   if (value === null || value === undefined) {
     return null;
@@ -607,6 +602,7 @@ const MECH_FIELDS = [
   "hp",
   "hp_max",
   "armor_value",
+  "armor_max",
   "alive",
   "pilot_alive",
   "current_mode",
@@ -654,6 +650,7 @@ function parseMechState(value: unknown, context: string): SOMechRuntimeState {
     hp: num(record, "hp", context),
     hp_max: num(record, "hp_max", context),
     armor_value: num(record, "armor_value", context),
+    armor_max: num(record, "armor_max", context),
     alive: bool(record, "alive", context),
     pilot_alive: bool(record, "pilot_alive", context),
     current_mode: str(record, "current_mode", context),
@@ -686,7 +683,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
     rejectUnknown(record, ["seed", "max_ticks", "mechs"], context);
     const mechs = record["mechs"];
     if (!Array.isArray(mechs)) {
-      fail(context, "field \"mechs\" must be an array");
+      fail(context, 'field "mechs" must be an array');
     }
     return {
       seed: num(record, "seed", context),
@@ -731,7 +728,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
     );
     const considered = record["considered_actions"];
     if (!Array.isArray(considered)) {
-      fail(context, "field \"considered_actions\" must be an array");
+      fail(context, 'field "considered_actions" must be an array');
     }
     return {
       action: str(record, "action", context),
@@ -876,10 +873,11 @@ const PAYLOAD_PARSERS: PayloadParsers = {
   },
   armor_absorbed: (value, context) => {
     const record = asRecord(value, context);
-    rejectUnknown(record, ["target_id", "absorbed_amount"], context);
+    rejectUnknown(record, ["target_id", "absorbed_amount", "armor_after"], context);
     return {
       target_id: str(record, "target_id", context),
       absorbed_amount: num(record, "absorbed_amount", context),
+      armor_after: num(record, "armor_after", context),
     };
   },
   damage_applied: (value, context) => {
