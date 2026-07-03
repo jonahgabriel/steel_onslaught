@@ -170,6 +170,7 @@ def test_resolve_hit_probability_clamped() -> None:
         lock_confidence=1.2,  # deliberately over 1.0
         target_evasion=0.0,
         accuracy_penalty=0.0,
+        cover_penalty=0.0,
     )
     assert 0.0 <= result <= 1.0
 
@@ -180,10 +181,18 @@ def test_resolve_hit_probability_reduced_by_evasion() -> None:
     from steel_onslaught.reducers.weapons import resolve_hit_probability
 
     p_no_evasion = resolve_hit_probability(
-        base_accuracy=0.8, lock_confidence=1.0, target_evasion=0.0, accuracy_penalty=0.0
+        base_accuracy=0.8,
+        lock_confidence=1.0,
+        target_evasion=0.0,
+        accuracy_penalty=0.0,
+        cover_penalty=0.0,
     )
     p_with_evasion = resolve_hit_probability(
-        base_accuracy=0.8, lock_confidence=1.0, target_evasion=0.5, accuracy_penalty=0.0
+        base_accuracy=0.8,
+        lock_confidence=1.0,
+        target_evasion=0.5,
+        accuracy_penalty=0.0,
+        cover_penalty=0.0,
     )
     assert p_with_evasion < p_no_evasion
 
@@ -194,12 +203,83 @@ def test_resolve_hit_probability_reduced_by_accuracy_penalty() -> None:
     from steel_onslaught.reducers.weapons import resolve_hit_probability
 
     p_no_penalty = resolve_hit_probability(
-        base_accuracy=0.8, lock_confidence=1.0, target_evasion=0.0, accuracy_penalty=0.0
+        base_accuracy=0.8,
+        lock_confidence=1.0,
+        target_evasion=0.0,
+        accuracy_penalty=0.0,
+        cover_penalty=0.0,
     )
     p_with_penalty = resolve_hit_probability(
-        base_accuracy=0.8, lock_confidence=1.0, target_evasion=0.0, accuracy_penalty=0.3
+        base_accuracy=0.8,
+        lock_confidence=1.0,
+        target_evasion=0.0,
+        accuracy_penalty=0.3,
+        cover_penalty=0.0,
     )
     assert p_with_penalty < p_no_penalty
+
+
+@pytest.mark.unit
+def test_resolve_hit_probability_reduced_by_cover_penalty() -> None:
+    """Cover penalty (terrain Rev 2) reduces — never zeroes — hit probability."""
+    from steel_onslaught.reducers.weapons import resolve_hit_probability
+
+    p_clean = resolve_hit_probability(
+        base_accuracy=0.8,
+        lock_confidence=1.0,
+        target_evasion=0.0,
+        accuracy_penalty=0.0,
+        cover_penalty=0.0,
+    )
+    p_covered = resolve_hit_probability(
+        base_accuracy=0.8,
+        lock_confidence=1.0,
+        target_evasion=0.0,
+        accuracy_penalty=0.0,
+        cover_penalty=0.4,
+    )
+    assert 0.0 < p_covered < p_clean
+
+
+@pytest.mark.unit
+def test_resolve_cover_penalty_graduated_and_capped() -> None:
+    """The cover curve is linear per covered cell and capped below 1.0.
+
+    Even a shot through a full cluster keeps a real hit channel — the
+    pre-Rev2 BLOCKED_BY_TERRAIN auto-miss is retired.
+    """
+    from steel_onslaught.reducers.weapons import (
+        COVER_PENALTY_CAP,
+        COVER_PENALTY_PER_CELL,
+        resolve_cover_penalty,
+    )
+
+    assert resolve_cover_penalty(0) == 0.0
+    assert resolve_cover_penalty(1) == pytest.approx(COVER_PENALTY_PER_CELL)
+    assert resolve_cover_penalty(2) == pytest.approx(2 * COVER_PENALTY_PER_CELL)
+    assert resolve_cover_penalty(1000) == pytest.approx(COVER_PENALTY_CAP)
+    assert COVER_PENALTY_CAP < 1.0
+
+
+@pytest.mark.unit
+def test_weapon_fired_payload_pins_cover_penalty_member_set() -> None:
+    """The WEAPON_FIRED payload member set is pinned (0f2d575 recipe).
+
+    Any field added/renamed here must land with the TS mirror
+    (frontend/src/types.ts), regenerated Python-emitted fixtures, and this
+    pin updated — no silent schema drift. The retired ``miss_reason``
+    (BLOCKED_BY_TERRAIN hard miss) must not resurface.
+    """
+    from steel_onslaught.reducers.weapons import ModelSOWeaponFiredPayload
+
+    assert set(ModelSOWeaponFiredPayload.model_fields) == {
+        "weapon_id",
+        "target_id",
+        "hit_probability",
+        "pressure_cost",
+        "heat_generated",
+        "cover_penalty",
+    }
 
 
 @pytest.mark.unit

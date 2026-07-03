@@ -165,6 +165,7 @@ describe("LLM evidence discrimination + pairing", () => {
           enemy_mech_id: "mech.blue.01",
           distance_estimate: 5,
           confidence: 0.9,
+          cover_cells: 0,
         }),
       ),
     ).toBeNull();

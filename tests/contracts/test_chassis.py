@@ -154,12 +154,20 @@ def test_base_hp_and_armor_increase_with_chassis_class() -> None:
 
 
 @pytest.mark.unit
-def test_medium_matches_legacy_constants() -> None:
-    """Medium chassis matches the pre-contract provisional hull/armor (100/10),
-    so existing medium-vs-medium fixtures stay numerically stable."""
+def test_chassis_durability_matches_terrain_rev2_rebase() -> None:
+    """Chassis hull pools are pinned at the terrain-Rev 2 durability rebase.
+
+    The 2026-07-03 balance pass scaled every ``base_hp`` 3.5x (60/100/160 ->
+    210/350/560) — the plan's last-resort match-length dial, pulled only after
+    board scale + graduated cover misses measured short of the >=35-tick
+    median bar. Armor pools are unchanged. Pinning all three catches an
+    accidental partial re-tune that would silently skew class balance.
+    """
+    light = _load("light_scout_mk1.yaml").constraints
     medium = _load("medium_hunter_mk1.yaml").constraints
-    assert medium.base_hp == 100
-    assert medium.base_armor == 10
+    heavy = _load("heavy_ironclad_mk1.yaml").constraints
+    assert (light.base_hp, medium.base_hp, heavy.base_hp) == (210, 350, 560)
+    assert (light.base_armor, medium.base_armor, heavy.base_armor) == (6, 10, 16)
 
 
 @pytest.mark.unit

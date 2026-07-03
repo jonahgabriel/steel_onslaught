@@ -1,8 +1,8 @@
-"""Grid geometry tests — Chebyshev/Bresenham rasterizers, LOS, blocked dirs.
+"""Grid geometry tests — Chebyshev/Bresenham rasterizers, cover counting.
 
-Terrain line-of-sight and movement pathing are pure integer geometry; these
-table tests pin the diagonal edge cases and adjacency behavior the weapon and
-movement reducers rely on.
+Cover line-of-fire and movement pathing are pure integer geometry; these
+table tests pin the diagonal edge cases and adjacency behavior the weapon,
+sensor, and movement reducers rely on (terrain Rev 2: cover, not walls).
 """
 
 from __future__ import annotations
@@ -14,7 +14,9 @@ from steel_onslaught.match.geometry import (
     blocked_directions,
     bresenham_line,
     chebyshev_line,
-    greedy_sidestep,
+    cover_cells_between,
+    cover_cells_for_attack,
+    cover_directions,
     line_of_sight_clear,
 )
 from steel_onslaught.pilots.schemas import ModelSOPosition, SOCompassDirection
@@ -49,50 +51,84 @@ def test_bresenham_line_endpoints_and_symmetry() -> None:
     assert set(bresenham_line(4, 0, 0, 0)) == set(line)
 
 
+# ---------------------------------------------------------------------------
+# cover_cells_between — the one cover signal (hit probability + lock confidence)
+# ---------------------------------------------------------------------------
+
+
 @pytest.mark.unit
-def test_los_clear_when_no_obstacles() -> None:
+def test_cover_count_zero_when_no_obstacles() -> None:
+    assert cover_cells_between(_p(0, 0), _p(9, 9), frozenset()) == 0
     assert line_of_sight_clear(_p(0, 0), _p(9, 9), frozenset()) is True
 
 
 @pytest.mark.unit
-def test_los_blocked_by_obstacle_strictly_between_diagonal() -> None:
-    # Obstacle sits on the diagonal midpoint -> blocked.
-    assert line_of_sight_clear(_p(0, 0), _p(6, 6), frozenset({(3, 3)})) is False
+def test_cover_count_diagonal_midpoint() -> None:
+    # One cover cell on the diagonal midpoint -> count 1, lane not clean.
+    obstacles = frozenset({(3, 3)})
+    assert cover_cells_between(_p(0, 0), _p(6, 6), obstacles) == 1
+    assert line_of_sight_clear(_p(0, 0), _p(6, 6), obstacles) is False
 
 
 @pytest.mark.unit
-def test_los_endpoint_obstacle_does_not_self_block() -> None:
-    # An obstacle ON the target (or shooter) cell is excluded (strictly between).
-    assert line_of_sight_clear(_p(0, 0), _p(4, 4), frozenset({(4, 4)})) is True
-    assert line_of_sight_clear(_p(0, 0), _p(4, 4), frozenset({(0, 0)})) is True
+def test_cover_count_grades_with_depth() -> None:
+    # Two cover cells on the horizontal interior -> count 2 (graduated signal).
+    obstacles = frozenset({(3, 0), (5, 0)})
+    assert cover_cells_between(_p(0, 0), _p(9, 0), obstacles) == 2
 
 
 @pytest.mark.unit
-def test_los_adjacent_cells_are_always_clear() -> None:
-    # Adjacent cells have no interior — nothing can block them.
+def test_cover_endpoint_obstacle_does_not_self_cover() -> None:
+    # Cover ON the target (or shooter) cell is excluded (strictly between).
+    assert cover_cells_between(_p(0, 0), _p(4, 4), frozenset({(4, 4)})) == 0
+    assert cover_cells_between(_p(0, 0), _p(4, 4), frozenset({(0, 0)})) == 0
+
+
+@pytest.mark.unit
+def test_attack_counts_target_in_cover_but_not_shooter() -> None:
+    """Standing IN cover protects the DEFENDER (+1 covered cell) and never
+    fouls the shooter's own outgoing shot (fire out of cover is clean)."""
+    target_in_cover = frozenset({(4, 4)})
+    assert cover_cells_for_attack(_p(0, 0), _p(4, 4), target_in_cover) == 1
+    assert cover_cells_for_attack(_p(4, 4), _p(0, 0), target_in_cover) == 0
+    # Interior + target-in-cover stack into one graduated count.
+    both = frozenset({(2, 2), (4, 4)})
+    assert cover_cells_for_attack(_p(0, 0), _p(4, 4), both) == 2
+    assert line_of_sight_clear(_p(0, 0), _p(4, 4), target_in_cover) is False
+
+
+@pytest.mark.unit
+def test_cover_adjacent_cells_never_covered() -> None:
+    # Adjacent cells have no interior — nothing can cover them.
     for d, (dx, dy) in DIRECTION_OFFSETS.items():
-        assert line_of_sight_clear(
-            _p(10, 10), _p(10 + dx, 10 + dy), frozenset({(10 + dx, 10 + dy)})
+        assert (
+            cover_cells_between(_p(10, 10), _p(10 + dx, 10 + dy), frozenset({(10 + dx, 10 + dy)}))
+            == 0
         ), d
 
 
 @pytest.mark.unit
-def test_los_horizontal_block_and_offset_clear() -> None:
+def test_cover_horizontal_lane_and_offset_clear() -> None:
     obstacles = frozenset({(5, 0)})
-    assert line_of_sight_clear(_p(0, 0), _p(9, 0), obstacles) is False
+    assert cover_cells_between(_p(0, 0), _p(9, 0), obstacles) == 1
     # A parallel line one row over is unobstructed.
-    assert line_of_sight_clear(_p(0, 1), _p(9, 1), obstacles) is True
+    assert cover_cells_between(_p(0, 1), _p(9, 1), obstacles) == 0
+
+
+# ---------------------------------------------------------------------------
+# blocked_directions (arena edges only) + cover_directions (adjacent cover)
+# ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
 def test_blocked_directions_open_center_none() -> None:
-    assert blocked_directions(_p(20, 20), 40, frozenset()) == ()
+    assert blocked_directions(_p(20, 20), 40) == ()
 
 
 @pytest.mark.unit
 def test_blocked_directions_arena_corner() -> None:
     # Min corner (0,0): every direction with dx<0 or dy<0 leaves the grid.
-    blocked = set(blocked_directions(_p(0, 0), 40, frozenset()))
+    blocked = set(blocked_directions(_p(0, 0), 40))
     assert blocked == {
         SOCompassDirection.N,
         SOCompassDirection.NE,
@@ -103,65 +139,13 @@ def test_blocked_directions_arena_corner() -> None:
 
 
 @pytest.mark.unit
-def test_blocked_directions_flags_adjacent_obstacle_only() -> None:
-    # An obstacle due-east of (5,5) blocks exactly the E direction.
-    blocked = blocked_directions(_p(5, 5), 40, frozenset({(6, 5)}))
-    assert blocked == (SOCompassDirection.E,)
-
-
-# ---------------------------------------------------------------------------
-# greedy_sidestep — the around-obstacle step used when the direct lane is walled
-# ---------------------------------------------------------------------------
+def test_cover_directions_flags_adjacent_cover_only() -> None:
+    # A cover cell due-east of (5,5) is cover in exactly the E direction —
+    # enterable at the clamber surcharge, never a blocked step.
+    assert cover_directions(_p(5, 5), frozenset({(6, 5)})) == (SOCompassDirection.E,)
+    assert cover_directions(_p(5, 5), frozenset()) == ()
 
 
 @pytest.mark.unit
-def test_greedy_sidestep_takes_the_closing_diagonal_when_clear() -> None:
-    # Open ground: the single best step toward the target is the NE diagonal.
-    step = greedy_sidestep(_p(0, 0), _p(10, 10), frozenset(), 40, toward=True)
-    assert step == _p(1, 1)
-
-
-@pytest.mark.unit
-def test_greedy_sidestep_slides_laterally_around_a_wall() -> None:
-    # A wall dead ahead (the diagonal + both closing cardinals blocked) forces a
-    # lateral slide that keeps distance equal rather than butting the obstacle.
-    obstacles = frozenset({(1, 1), (1, 0), (0, 1)})
-    step = greedy_sidestep(_p(0, 0), _p(10, 10), obstacles, 40, toward=True)
-    # Every admissible step is off-obstacle and never farther than the start.
-    assert (step.x, step.y) not in obstacles
-    assert max(abs(10 - step.x), abs(10 - step.y)) <= 10
-
-
-@pytest.mark.unit
-def test_greedy_sidestep_returns_origin_when_fully_pinned() -> None:
-    # Boxed in on all eight neighbours: no admissible step exists, so the mech
-    # holds rather than move the wrong way (or onto terrain).
-    origin = _p(10, 10)
-    walls = frozenset(
-        {(10 + dx, 10 + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) != (0, 0)}
-    )
-    assert greedy_sidestep(origin, _p(30, 30), walls, 40, toward=True) == origin
-
-
-@pytest.mark.unit
-def test_greedy_sidestep_never_steps_onto_a_forbidden_cell() -> None:
-    # The enemy's own cell is forbidden even though it is the closest neighbour.
-    step = greedy_sidestep(
-        _p(5, 5), _p(6, 6), frozenset(), 40, toward=True, forbidden=frozenset({(6, 6)})
-    )
-    assert step != _p(6, 6)
-
-
-@pytest.mark.unit
-def test_greedy_sidestep_defensive_opens_the_range() -> None:
-    step = greedy_sidestep(_p(20, 20), _p(10, 10), frozenset(), 40, toward=False)
-    # Moving away from (10,10) increases Chebyshev distance (was 10).
-    assert max(abs(10 - step.x), abs(10 - step.y)) > 10
-
-
-@pytest.mark.unit
-def test_greedy_sidestep_is_deterministic() -> None:
-    obstacles = frozenset({(1, 1)})
-    a = greedy_sidestep(_p(0, 0), _p(10, 10), obstacles, 40, toward=True)
-    b = greedy_sidestep(_p(0, 0), _p(10, 10), obstacles, 40, toward=True)
-    assert a == b
+def test_cover_directions_ignores_non_adjacent_cover() -> None:
+    assert cover_directions(_p(5, 5), frozenset({(8, 5)})) == ()

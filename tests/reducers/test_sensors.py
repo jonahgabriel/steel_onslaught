@@ -498,7 +498,7 @@ def test_dead_mech_emits_no_observations() -> None:
 
 @pytest.mark.unit
 def test_observation_payload_has_required_fields() -> None:
-    """Every SENSOR_OBSERVATION payload must contain enemy_mech_id, distance_estimate, confidence."""  # noqa: E501
+    """Every SENSOR_OBSERVATION payload must contain enemy_mech_id, distance_estimate, confidence, cover_cells."""  # noqa: E501
     emitted: list[ModelSOEventEnvelope] = []
     sensor_specs = {_SENSOR_RADAR.id: _SENSOR_RADAR}
     state = _match_state()
@@ -511,3 +511,39 @@ def test_observation_payload_has_required_fields() -> None:
         assert "enemy_mech_id" in evt.payload
         assert "distance_estimate" in evt.payload
         assert "confidence" in evt.payload
+        assert evt.payload["cover_cells"] == 0  # open field: no cover on the lane
+
+
+@pytest.mark.unit
+def test_cover_between_observer_and_target_degrades_confidence() -> None:
+    """Cover on the sensing line lowers confidence and is recorded honestly.
+
+    Terrain Rev 2: the SAME covered-cell count that penalizes hit probability
+    feeds the lock/track confidence channel — one signal, two consumers.
+    """
+    sensor_specs = {_SENSOR_RADAR.id: _SENSOR_RADAR}
+    state = _match_state()
+    observer = state.mech_states[MECH_RED]
+    target = state.mech_states[MECH_BLUE]
+    # One cover cell on the straight line between the two mechs.
+    line_x = (observer.position.x + target.position.x) // 2
+    line_y = (observer.position.y + target.position.y) // 2
+    obstacles = frozenset({(line_x, line_y)})
+
+    clean_events: list[ModelSOEventEnvelope] = []
+    ReducerSensors(MATCH_ID, state, sensor_specs, emit=clean_events.append).apply(_tick_event())
+    covered_events: list[ModelSOEventEnvelope] = []
+    ReducerSensors(
+        MATCH_ID, state, sensor_specs, emit=covered_events.append, obstacles=obstacles
+    ).apply(_tick_event())
+
+    def _confidence_of(events: list[ModelSOEventEnvelope], mech_id: str) -> float:
+        return max(
+            float(e.payload["confidence"])
+            for e in events
+            if e.event_type == SOEventType.SENSOR_OBSERVATION and e.subject.mech_id == mech_id
+        )
+
+    assert _confidence_of(covered_events, MECH_RED) < _confidence_of(clean_events, MECH_RED)
+    covered_obs = [e for e in covered_events if e.event_type == SOEventType.SENSOR_OBSERVATION]
+    assert all(int(e.payload["cover_cells"]) >= 1 for e in covered_obs)

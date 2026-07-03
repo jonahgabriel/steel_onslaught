@@ -63,8 +63,16 @@ def _serialize_observation(obs: ModelSOPilotObservation) -> str:
         f"position: ({obs.position.x},{obs.position.y})"
         f"  under_sensor_lock: {obs.under_sensor_lock}",
         f"terrain: line_of_sight_to_enemy: {obs.has_line_of_sight_to_enemy}"
+        f"  cover_cells_to_enemy: {obs.cover_cells_to_enemy}"
+        f"  cover_directions: [{', '.join(d.value for d in obs.cover_directions)}]"
         f"  blocked_directions: [{', '.join(d.value for d in obs.blocked_directions)}]"
-        "  (no LOS => shots are blocked_by_terrain; use cover / reposition)",
+        + (
+            f"  estimated_hit_probability: {obs.estimated_hit_probability:.2f}"
+            if obs.estimated_hit_probability is not None
+            else ""
+        )
+        + "  (cover degrades enemy shots/locks at you AND yours at them;"
+        " entering a cover cell costs +1 clamber; blocked = arena edge)",
         f"boiler: pressure {b.pressure_current}/{b.pressure_maximum}"
         f"  heat {b.heat_current}/{b.heat_rupture_threshold}"
         f"  redline: {b.status_redline}",

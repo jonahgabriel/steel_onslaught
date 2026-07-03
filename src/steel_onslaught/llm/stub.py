@@ -11,18 +11,25 @@ loudly rather than silently returning REMAIN.
 Each persona is an honest, observation-driven embodiment of its doctrine — a
 small rule table over the *parsed* observation, not a canned constant. The only
 inputs are the fields the observation surfaces (distance, sensor confidence,
-weapon readiness/range, line-of-sight, heat, hp); there is no randomness beyond
+weapon readiness/range, cover, heat, hp); there is no randomness beyond
 what the observation itself provides, so replay stays byte-identical.
 
-  - berserker: closes Chebyshev distance every tick until a weapon is ready and
-    in range, then fires the instant it can — recklessly, line-of-sight be
-    damned (a blind shot slams into cover as an honest ``blocked_by_terrain``
-    miss). It never vents; heat is the enemy's problem.
-  - sniper: holds the standoff band, vents proactively before heat bites, kites
-    away when the enemy crowds inside the band, and fires only with a clean
-    high-confidence lock in range. It never closes willingly.
+Terrain Rev 2 (cover, not walls): obstacles are enterable at a clamber cost
+and grade shots/locks down rather than auto-missing them, so the doctrine
+split is about how each persona *uses* cover:
+
+  - berserker: IGNORES cover — closes Chebyshev distance every tick, clambers
+    straight through anything in the way (the +1 cost is the enemy's problem
+    too), and fires the instant a ready weapon is in range, spraying through
+    cover at whatever penalty the terrain charges. It never vents.
+  - sniper: HUGS cover — holds the standoff band, vents proactively before
+    heat bites, kites when the enemy crowds inside the band, fires only a
+    clean high-confidence shot through at most light cover, and when the shot
+    isn't there it holds a covered firing position (adjacent cover) or pushes
+    toward the cover-dense midfield to find one instead of camping the open
+    standoff line.
   - opportunist: waits out an undetected enemy, presses in and strikes when the
-    enemy is overheating, flanks toward a firing angle when the shot is blocked,
+    enemy is overheating, flanks toward a clean angle when the lane is fouled,
     and disengages + vents when the attrition trade turns against it.
 
 The JSON shape returned matches what the real client parses: the pilot's
@@ -52,11 +59,18 @@ _StubDecisionFn = Callable[[str], str]
 
 # Point-blank band (Chebyshev cells): the berserker keeps charging while it has
 # a clean lane at longer range, and only stops to trade fire once this close —
-# so it drives *through* the terrain, spraying blind (an honest
-# ``blocked_by_terrain`` miss) whenever cover cuts the lane mid-charge.
+# so it clambers *through* the terrain, spraying through cover at whatever
+# graduated penalty the lane charges whenever cover fouls it mid-charge.
 _BERSERKER_POINT_BLANK_DISTANCE = 3.0
 # Minimum sensor confidence the sniper demands before committing a shot.
-_SNIPER_MIN_CONFIDENCE = 0.7
+# 0.6 (not 0.7): a target dug into one cover cell reads at
+# precision 0.9 x (1 - 0.25 cover penalty) = 0.675 — a shot the sniper must
+# still be willing to take, or cover-hugging targets become unshootable.
+_SNIPER_MIN_CONFIDENCE = 0.6
+# Deepest cover (covered cells on the firing line) the sniper will still shoot
+# through — its own hugged cover often adds one cell; deeper than this the
+# measured shot isn't worth the penalty.
+_SNIPER_MAX_FIRE_COVER_CELLS = 1
 # Sniper standoff band, as a fraction of the longest weapon's reach. The sniper
 # holds the *outer* edge (weapon range): it advances to the line when the enemy
 # is beyond it and kites back once the enemy pushes inside ``* _INNER``. Meeting
@@ -96,6 +110,8 @@ class _ParsedObservation:
     best_confidence: float
     enemy_heat: float | None
     has_los: bool
+    cover_cells: int
+    cover_adjacent: bool
     heat_current: int
     heat_rupture: int
     redline: bool
@@ -110,6 +126,8 @@ _HP_RE = re.compile(r"hp:\s*(\d+(?:\.\d+)?)%")
 _DISTANCE_RE = re.compile(r"distance_estimate=(\d+(?:\.\d+)?)")
 _CONFIDENCE_RE = re.compile(r"confidence=(\d+(?:\.\d+)?)")
 _ENEMY_HEAT_RE = re.compile(r"heat_estimate=(\d+(?:\.\d+)?)")
+_COVER_CELLS_RE = re.compile(r"cover_cells_to_enemy: (\d+)")
+_COVER_DIRECTIONS_RE = re.compile(r"cover_directions: \[([^\]]*)\]")
 _WEAPON_RE = re.compile(
     r"^\s*-\s*(?P<wid>\S+):\s*damage=\d+\s+range=(?P<range>\d+(?:\.\d+)?)\s+"
     r"pressure_cost=(?P<pc>\d+)\s+heat_generated=\d+\s+"
@@ -149,12 +167,19 @@ def _parse_observation(user_prompt: str) -> _ParsedObservation:
         if (m := _WEAPON_RE.match(line)) is not None
     )
 
+    cover_match = _COVER_CELLS_RE.search(user_prompt)
+    cover_cells = int(cover_match.group(1)) if cover_match else 0
+    cover_dirs_match = _COVER_DIRECTIONS_RE.search(user_prompt)
+    cover_adjacent = bool(cover_dirs_match and cover_dirs_match.group(1).strip())
+
     return _ParsedObservation(
         detected=bool(distances),
         nearest_distance=min(distances) if distances else float("inf"),
         best_confidence=max(confidences) if confidences else 0.0,
         enemy_heat=max(enemy_heats) if enemy_heats else None,
         has_los="line_of_sight_to_enemy: True" in user_prompt,
+        cover_cells=cover_cells,
+        cover_adjacent=cover_adjacent,
         heat_current=heat_current,
         heat_rupture=heat_rupture,
         redline="redline: True" in user_prompt,
@@ -205,10 +230,10 @@ def _decision(
 def _berserker_decision(user_prompt: str) -> str:
     """Reckless brawler: close the gap, then fire the instant a weapon bites.
 
-    Doctrine: ignore heat, never vent, fire the moment a ready weapon is in
-    range — line-of-sight be damned. The blind shot resolves as an honest
-    ``blocked_by_terrain`` miss when cover is between, which reads true to a
-    berserker who would rather spray the wall than hesitate.
+    Doctrine: ignore heat, never vent, IGNORE COVER — charge straight through
+    it (the clamber cost is an acceptable toll) and fire the moment a ready
+    weapon is in range, spraying through whatever terrain fouls the lane at
+    the graduated penalty rather than hesitating for a clean angle.
     """
     obs = _parse_observation(user_prompt)
     if not obs.detected:
@@ -219,17 +244,18 @@ def _berserker_decision(user_prompt: str) -> str:
             params={"direction": "toward_enemy"},
         )
     if _has_ready_weapon_in_range(obs):
-        if not obs.has_los:
-            # Cover in the lane — a berserker sprays through it rather than give
-            # the target a breath. The round eats the wall as an honest
-            # blocked_by_terrain miss; meanwhile the kiting enemy keeps moving,
-            # so the block clears within a tick or two (no perpetual stall).
-            return _decision(
-                "fire_weapon",
-                confidence=0.8,
-                rationale="Cover's in the lane — don't care, spray through it and keep pressing.",
-            )
         if obs.nearest_distance <= _BERSERKER_POINT_BLANK_DISTANCE:
+            # Fire at point-blank whether or not cover fouls the last cells of
+            # the lane — a berserker sprays through it rather than give the
+            # target a breath. The covered shot eats the graduated penalty
+            # (worse odds, never an auto-miss); it does NOT stop the charge at
+            # range to plink through walls — closing is always the doctrine.
+            if not obs.has_los:
+                return _decision(
+                    "fire_weapon",
+                    confidence=0.8,
+                    rationale="Cover's in my face — don't care, spray through it point-blank.",
+                )
             return _decision(
                 "fire_weapon",
                 confidence=0.9,
@@ -238,7 +264,7 @@ def _berserker_decision(user_prompt: str) -> str:
         return _decision(
             "move",
             confidence=0.8,
-            rationale="In reach but not in its face yet — bull straight in to point-blank.",
+            rationale="In reach but not in its face yet — bull straight in, clamber the cover.",
             params={"direction": "toward_enemy"},
         )
     return _decision(
@@ -255,26 +281,35 @@ def _max_weapon_range(obs: _ParsedObservation) -> float:
 
 
 def _sniper_decision(user_prompt: str) -> str:
-    """Methodical marksman: hold the standoff band, vent early, shoot clean.
+    """Methodical marksman: shoot the clean shot, hug the cover, vent early.
 
-    Priority: vent proactively before heat bites → hold the band by closing to
-    the standoff line when the enemy is beyond weapon reach and kiting back when
-    it crowds inside the band → take the shot only on a clean, in-range,
-    high-confidence lock at the band.
-
-    Maintaining the band — rather than camping the spawn corner — walks the
-    sniper out to meet the charge at the standoff line, which lands the duel in
-    the cover-dense midfield where line-of-sight actually breaks against terrain
-    (the corner is naked open ground).
+    Priority: vent proactively before heat bites → TAKE THE SHOT whenever a
+    ready weapon reaches with a high-confidence lock through at most light
+    cover (a marksman with a loaded gun does not run from a shot it can make)
+    → otherwise manage the ground: advance to the standoff line when the
+    enemy is beyond reach, kite back out when it crowds inside the band, and
+    when the lane is fouled SEEK COVER (terrain Rev 2) — hold an
+    adjacent-cover firing position, or push toward the cover-dense midfield
+    to find one instead of camping the open standoff line.
     """
     obs = _parse_observation(user_prompt)
     if not obs.detected:
-        # No lock yet — pull off the spawn corner and push out to a forward
-        # overwatch in the cover, rather than let the brawler dictate the ground.
+        if obs.cover_adjacent:
+            # Beside cover with no contact: this IS the forward overwatch —
+            # hold the covered position and make the brawler cross the open
+            # ground (cover-seek doctrine, terrain Rev 2).
+            return _decision(
+                "remain",
+                confidence=0.6,
+                rationale="No contact — holding overwatch beside cover; let them come to me.",
+            )
+        # No lock yet and caught in the open — pull off the spawn corner and
+        # push out to a covered overwatch, rather than let the brawler dictate
+        # the ground.
         return _decision(
             "move",
             confidence=0.55,
-            rationale="No contact — advance off the corner to a forward overwatch line.",
+            rationale="No contact — advance off the corner toward a covered overwatch.",
             params={"direction": "toward_enemy"},
         )
     if _heat_pressing(obs):
@@ -282,6 +317,26 @@ def _sniper_decision(user_prompt: str) -> str:
             "vent",
             confidence=0.6,
             rationale="Bleed heat now — a cold boiler lands the next shot.",
+        )
+    if (
+        _has_ready_weapon_in_range(obs)
+        and obs.cover_cells <= _SNIPER_MAX_FIRE_COVER_CELLS
+        and obs.best_confidence >= _SNIPER_MIN_CONFIDENCE
+    ):
+        return _decision(
+            "fire_weapon",
+            confidence=0.85,
+            rationale="Clean lock and a ready weapon — take the measured shot through the gap.",
+        )
+    # No shot worth taking this tick (weapon cycling, deep cover on the lane,
+    # or a soft lock). Cover-seek rule first: an adjacent cover cell IS the
+    # firing position — hold it at ANY range rather than abandoning it to
+    # meet the charge in the open or kiting off it into a naked corner.
+    if obs.cover_adjacent:
+        return _decision(
+            "remain",
+            confidence=0.6,
+            rationale="Hugging cover — hold this firing position until the shot is clean.",
         )
     max_range = _max_weapon_range(obs)
     band_inner = max_range * _SNIPER_BAND_INNER
@@ -299,24 +354,14 @@ def _sniper_decision(user_prompt: str) -> str:
             rationale="Enemy crowding inside the band — kite back to the standoff line.",
             params={"direction": "defensive"},
         )
-    if (
-        _has_ready_weapon_in_range(obs)
-        and obs.has_los
-        and obs.best_confidence >= _SNIPER_MIN_CONFIDENCE
-    ):
-        return _decision(
-            "fire_weapon",
-            confidence=0.85,
-            rationale="Clean lock at the standoff band — take the measured shot.",
-        )
-    # In the band but the lane is fouled (no LOS) or the lock is soft — give
-    # ground and break contact rather than trade blind. Kiting keeps the sniper
-    # mobile through cover instead of freezing into a stalemate.
+    # In the band, in the open, no shot — push toward the cover-dense
+    # midfield to find a covered firing position rather than camping the
+    # naked line.
     return _decision(
         "move",
         confidence=0.55,
-        rationale="No clean lock at the band — kite back and break the enemy's line.",
-        params={"direction": "defensive"},
+        rationale="Caught in the open with no clean shot — slip into the nearest cover.",
+        params={"direction": "toward_enemy"},
     )
 
 

@@ -12,8 +12,13 @@ Speed limit: ``effective_speed = base_speed + mode_speed_modifier``.
   - evasion mode: +1
   - siege mode: -1 (floored at 1)
   - all others: 0
-Max cells per move: ``effective_speed * ticks_consumed``.
-Pressure cost: 1 per cell of Chebyshev distance (exactly equal to the distance).
+Movement cost (terrain Rev 2 — cover, not walls): every cell of Chebyshev
+distance costs 1 movement point, and every COVER cell entered along the
+king-move path costs :data:`CLAMBER_COST_PER_COVER_CELL` extra — the clamber
+surcharge. Cover is texture, never a hard stop: the total cost gates the move
+exactly the way speed and pressure already do.
+Max cost per move: ``effective_speed * ticks_consumed``.
+Pressure cost: exactly the movement cost (distance + clamber).
 
 Invariant enforcement (raises ReducerError)
 -------------------------------------------
@@ -21,8 +26,8 @@ Invariant enforcement (raises ReducerError)
 - ``mech_not_found``: subject mech_id absent from match state.
 - ``invalid_facing``: facing < 0 or >= 360.
 - ``position_mismatch``: payload "from" != mech's current position.
-- ``speed_exceeded``: Chebyshev distance > effective_speed * ticks_consumed.
-- ``pressure_cost_mismatch``: payload pressure_consumed != Chebyshev distance.
+- ``speed_exceeded``: movement cost > effective_speed * ticks_consumed.
+- ``pressure_cost_mismatch``: payload pressure_consumed != movement cost.
 - ``insufficient_pressure``: boiler pressure_current < pressure_consumed.
 """
 
@@ -31,6 +36,7 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from steel_onslaught.events.envelope import ModelSOEventEnvelope, SOEventType
+from steel_onslaught.match.geometry import chebyshev_line
 from steel_onslaught.match.state import ModelSOMatchState, ModelSOMechRuntimeState
 from steel_onslaught.pilots.schemas import ModelSOPosition
 from steel_onslaught.reducers.errors import ReducerError
@@ -44,6 +50,12 @@ _MODE_SPEED_DELTA: dict[str, int] = {
     "siege": -1,
 }
 _MIN_EFFECTIVE_SPEED = 1
+
+# Balance dial (terrain Rev 2): extra movement points charged per COVER cell
+# entered along the move path — the clamber surcharge. Charged against both
+# the per-move speed budget and pressure, so crossing a cover cell takes the
+# budget of (1 + this) open cells.
+CLAMBER_COST_PER_COVER_CELL = 1
 
 
 def mode_effective_speed(base_speed: int, mode: str) -> int:
@@ -59,6 +71,27 @@ def effective_speed(mech: ModelSOMechRuntimeState) -> int:
 def chebyshev(a: ModelSOPosition, b: ModelSOPosition) -> int:
     """Chebyshev (king-move) distance between two grid positions."""
     return max(abs(b.x - a.x), abs(b.y - a.y))
+
+
+def clamber_cells(
+    a: ModelSOPosition, b: ModelSOPosition, obstacles: frozenset[tuple[int, int]]
+) -> int:
+    """Cover cells ENTERED walking the king-move path from ``a`` to ``b``.
+
+    Counts over ``chebyshev_line`` (excludes ``a``, includes ``b``) — the same
+    deterministic rasterization the live runner walks, so the reducer's
+    recomputation from ``from``/``to`` alone matches the runner's path exactly.
+    """
+    if not obstacles:
+        return 0
+    return sum(1 for cell in chebyshev_line(a.x, a.y, b.x, b.y) if cell in obstacles)
+
+
+def movement_cost(
+    a: ModelSOPosition, b: ModelSOPosition, obstacles: frozenset[tuple[int, int]]
+) -> int:
+    """Total movement cost from ``a`` to ``b``: distance + clamber surcharge."""
+    return chebyshev(a, b) + CLAMBER_COST_PER_COVER_CELL * clamber_cells(a, b, obstacles)
 
 
 # ---------------------------------------------------------------------------
@@ -175,32 +208,31 @@ class ReducerMovement:
                 f"but MOVEMENT_RESOLVED payload declares from={from_pos}"
             )
 
-        # 2. Pressure cost must equal Chebyshev distance (1 per cell).
+        # 2. Pressure cost must equal the movement cost: Chebyshev distance
+        # (1 per cell) plus the clamber surcharge for every cover cell entered
+        # along the king-move path (terrain Rev 2 — cover is enterable texture,
+        # never a hard stop). Recomputed here from from/to + the obstacle set,
+        # so a malformed ledger that under- or over-pays fails loud.
         distance = chebyshev(from_pos, to_pos)
-        if pressure_consumed != distance:
+        clamber = clamber_cells(from_pos, to_pos, self._obstacles)
+        cost = distance + CLAMBER_COST_PER_COVER_CELL * clamber
+        if pressure_consumed != cost:
             raise ReducerError(
-                f"pressure_cost_mismatch: Chebyshev distance is {distance}, "
+                f"pressure_cost_mismatch: movement cost is {cost} "
+                f"(distance {distance} + clamber {cost - distance}), "
                 f"but pressure_consumed={pressure_consumed}"
             )
 
-        # 3. Speed limit: distance <= effective_speed * ticks_consumed.
+        # 3. Speed limit: movement cost <= effective_speed * ticks_consumed.
+        # Clamber consumes the same per-move budget as open ground, so crossing
+        # cover is slower — the +1-tick-of-clamber texture — not forbidden.
         speed = effective_speed(mech)
-        max_cells = speed * ticks_consumed
-        if distance > max_cells:
+        max_cost = speed * ticks_consumed
+        if cost > max_cost:
             raise ReducerError(
                 f"speed_exceeded: mech {mech_id!r} has effective_speed={speed}, "
-                f"ticks_consumed={ticks_consumed} (max {max_cells} cells), "
-                f"but move covers {distance} cells"
-            )
-
-        # 3b. Obstacle occupancy invariant: a mech can never land on a terrain
-        # cell. Mirrors the other MOVEMENT_RESOLVED invariants (raise a stable
-        # snake_case ReducerError). The live runner never emits such a move (it
-        # walks the path around obstacles); this is the defense-in-depth gate
-        # that makes a malformed ledger fail loud rather than occupy terrain.
-        if (to_pos.x, to_pos.y) in self._obstacles:
-            raise ReducerError(
-                f"obstacle_blocked: mech {mech_id!r} move to {to_pos} lands on an obstacle cell"
+                f"ticks_consumed={ticks_consumed} (max cost {max_cost}), "
+                f"but move costs {cost} (distance {distance} + clamber {cost - distance})"
             )
 
         # 4. Pressure availability.

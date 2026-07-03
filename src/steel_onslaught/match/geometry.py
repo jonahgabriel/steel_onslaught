@@ -1,4 +1,4 @@
-"""Grid geometry helpers for obstacle terrain (movement + line-of-sight).
+"""Grid geometry helpers for cover terrain (movement + line-of-fire).
 
 Pure integer geometry over the square arena grid — no wall-clock, no RNG, no
 floats in the line rasterizers, so every helper is a deterministic function of
@@ -7,12 +7,17 @@ its inputs (replay-safe).
 Two rasterizers:
   - ``chebyshev_line`` — king-move stepping used to walk a mech's move path one
     cell at a time (movement is Chebyshev-metric, movement.py).
-  - ``bresenham_line`` — the classic integer line used for weapon
-    line-of-sight: any obstacle strictly between attacker and target blocks the
-    shot.
+  - ``bresenham_line`` — the classic integer line used for weapon fire:
+    ``cover_cells_between`` counts the obstacle cells strictly between attacker
+    and target, which grades the shot (terrain Rev 2: cover, not walls).
 
-``blocked_directions`` and ``line_of_sight_clear`` build the cheap terrain
-awareness the pilot observation exposes.
+Terrain Rev 2 semantics: obstacle cells are COVER — enterable at a clamber
+cost (movement.py) and translucent to fire at a graduated accuracy/lock
+penalty (reducers/weapons.py, reducers/sensors.py) — never hard walls.
+``blocked_directions`` therefore reports only off-arena steps (the one thing a
+mech can truly never do); ``cover_directions`` reports which adjacent cells
+are cover. ``line_of_sight_clear`` remains as the ``cover_cells_for_attack ==
+0`` predicate the pilot observation exposes.
 """
 
 from __future__ import annotations
@@ -76,80 +81,75 @@ def bresenham_line(ax: int, ay: int, bx: int, by: int) -> list[Cell]:
             y += sy
 
 
-def line_of_sight_clear(a: ModelSOPosition, b: ModelSOPosition, obstacles: frozenset[Cell]) -> bool:
-    """True iff no obstacle cell lies *strictly between* ``a`` and ``b``.
+def cover_cells_between(a: ModelSOPosition, b: ModelSOPosition, obstacles: frozenset[Cell]) -> int:
+    """Count of cover cells lying *strictly between* ``a`` and ``b``.
 
-    Endpoints are excluded: a shooter or target standing on (or beside) terrain
-    is not self-blocked. An empty obstacle set is always clear.
+    Walks the Bresenham interior (endpoints excluded — a shooter or target
+    standing on/beside cover is not self-covered). This single count is the
+    one terrain signal with two consumers: the weapon reducer folds it into
+    hit probability and the sensor reducer folds it into lock confidence.
+    An empty obstacle set is always 0.
     """
     if not obstacles:
-        return True
+        return 0
     interior = bresenham_line(a.x, a.y, b.x, b.y)[1:-1]
-    return all(cell not in obstacles for cell in interior)
+    return sum(1 for cell in interior if cell in obstacles)
 
 
-def blocked_directions(
-    position: ModelSOPosition, size: int, obstacles: frozenset[Cell]
-) -> tuple[SOCompassDirection, ...]:
-    """King-move directions whose adjacent cell is off-arena or an obstacle.
+def cover_cells_for_attack(
+    attacker: ModelSOPosition, target: ModelSOPosition, obstacles: frozenset[Cell]
+) -> int:
+    """Covered-cell count an attack from *attacker* against *target* crosses.
 
-    These are the steps a mech can never take from ``position`` — the cheap,
-    fully self-knowable half of terrain awareness.
+    The Bresenham interior count PLUS one when the target itself stands IN a
+    cover cell — cover is a resource to stand *in/behind* (terrain Rev 2), so
+    occupying it grants the defender the same graduated protection as one
+    intervening cell. The attacker's own cell never counts: firing out of
+    cover is clean; firing into it is not. This is the single cover signal
+    fed to both hit probability and sensor lock confidence.
+    """
+    in_cover = 1 if (target.x, target.y) in obstacles else 0
+    return cover_cells_between(attacker, target, obstacles) + in_cover
+
+
+def line_of_sight_clear(a: ModelSOPosition, b: ModelSOPosition, obstacles: frozenset[Cell]) -> bool:
+    """True iff an attack from ``a`` against ``b`` crosses no cover at all.
+
+    The ``cover_cells_for_attack == 0`` predicate: a *clean shot* — nothing
+    between the two AND the target not dug into cover. Cover no longer
+    hard-blocks a shot (terrain Rev 2) — this remains the cheap boolean the
+    pilot observation exposes alongside the graded count.
+    """
+    return cover_cells_for_attack(a, b, obstacles) == 0
+
+
+def blocked_directions(position: ModelSOPosition, size: int) -> tuple[SOCompassDirection, ...]:
+    """King-move directions whose adjacent cell is off-arena.
+
+    These are the steps a mech can never take from ``position``. Cover cells
+    are NOT blocked (terrain Rev 2: they are enterable at a clamber cost) —
+    adjacent cover is reported separately by :func:`cover_directions`.
     """
     blocked: list[SOCompassDirection] = []
     for direction, (dx, dy) in DIRECTION_OFFSETS.items():
         nx, ny = position.x + dx, position.y + dy
-        if nx < 0 or ny < 0 or nx >= size or ny >= size or (nx, ny) in obstacles:
+        if nx < 0 or ny < 0 or nx >= size or ny >= size:
             blocked.append(direction)
     return tuple(blocked)
 
 
-def greedy_sidestep(
-    origin: ModelSOPosition,
-    target: ModelSOPosition,
-    obstacles: frozenset[Cell],
-    size: int,
-    *,
-    toward: bool,
-    forbidden: frozenset[Cell] = frozenset(),
-) -> ModelSOPosition:
-    """One deterministic king-step that skirts terrain toward/away from *target*.
+def cover_directions(
+    position: ModelSOPosition, obstacles: frozenset[Cell]
+) -> tuple[SOCompassDirection, ...]:
+    """King-move directions whose adjacent cell is a cover cell.
 
-    Used only when the direct Chebyshev step is blocked (a mech otherwise butts
-    against an obstacle forever). Mirrors the decision-tree style of the pilots:
-    a fixed priority scan over the eight king-moves, no RNG, no wall-clock, so
-    the choice is a pure function of the grid — replay-safe.
-
-    Candidate filter (a mech never trades ground the wrong way for a *lateral*
-    escape):
-      - ``toward``: keep neighbours no farther than the current Chebyshev
-        distance to *target*, then pick the closest (a step that reduces the gap
-        when one exists, otherwise a lateral slide around the obstacle).
-      - not ``toward`` (defensive): keep neighbours no closer than the current
-        distance, then pick the farthest.
-    Ties break by the fixed :data:`DIRECTION_OFFSETS` enum order. Off-arena,
-    obstacle, and ``forbidden`` cells (e.g. the enemy's own cell) are never
-    candidates. Returns *origin* unchanged when no admissible step exists
-    (genuinely pinned — a wall pocket or a swept corner).
+    The pilot-facing half of cover awareness: each of these steps is legal but
+    costs the clamber surcharge (movement.py), and standing in/behind that
+    cell degrades enemy fire and locks. Order follows the fixed
+    :data:`DIRECTION_OFFSETS` enum order (deterministic).
     """
-    current = max(abs(target.x - origin.x), abs(target.y - origin.y))
-    best: ModelSOPosition | None = None
-    best_distance: int | None = None
-    for dx, dy in DIRECTION_OFFSETS.values():
-        nx, ny = origin.x + dx, origin.y + dy
-        if nx < 0 or ny < 0 or nx >= size or ny >= size:
-            continue
-        if (nx, ny) in obstacles or (nx, ny) in forbidden:
-            continue
-        candidate = ModelSOPosition(x=nx, y=ny)
-        distance = max(abs(target.x - nx), abs(target.y - ny))
-        if toward and distance > current:
-            continue  # never step strictly farther from the target
-        if not toward and distance < current:
-            continue  # never step strictly closer to the target
-        if best_distance is None or (
-            distance < best_distance if toward else distance > best_distance
-        ):
-            best = candidate
-            best_distance = distance
-    return best if best is not None else origin
+    covered: list[SOCompassDirection] = []
+    for direction, (dx, dy) in DIRECTION_OFFSETS.items():
+        if (position.x + dx, position.y + dy) in obstacles:
+            covered.append(direction)
+    return tuple(covered)

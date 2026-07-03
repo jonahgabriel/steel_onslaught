@@ -45,7 +45,11 @@ from steel_onslaught.events.envelope import (
     SOEventType,
     make_event,
 )
-from steel_onslaught.match.geometry import blocked_directions, line_of_sight_clear
+from steel_onslaught.match.geometry import (
+    blocked_directions,
+    cover_cells_for_attack,
+    cover_directions,
+)
 from steel_onslaught.match.state import ModelSOMatchState, ModelSOMechRuntimeState
 from steel_onslaught.pilots.schemas import (
     ModelSOPilotDecision,
@@ -55,8 +59,48 @@ from steel_onslaught.pilots.schemas import (
     PilotProtocol,
     SOPilotAction,
 )
+from steel_onslaught.reducers.weapons import interpolate_accuracy, resolve_cover_penalty
 
 _PRODUCER_NODE = "node.reducer.pilot_tick"
+
+
+def _estimated_hit_probability(
+    weapon_views: list[ModelSOPilotWeaponView],
+    weapon_specs: dict[str, ModelSOWeaponSpec],
+    enemy_readings: list[ModelSOSensorReading],
+    pressure_current: int,
+    cover_cells: int,
+) -> float | None:
+    """The pilot's own shot-quality estimate against the nearest enemy.
+
+    Mirrors the runner's real hit resolution using ONLY pilot-knowable inputs:
+    the best ready+affordable weapon's accuracy curve sampled at the NEWEST
+    distance estimate, times the best lock confidence, times the graduated
+    cover penalty. Evasion and overload state of the enemy are ground truth
+    the pilot never sees, so they are deliberately absent. None when there is
+    no reading or no ready weapon reaches the estimated distance.
+    """
+    if not enemy_readings:
+        return None
+    distance_estimate = enemy_readings[-1].distance_estimate
+    best_confidence = max(reading.confidence for reading in enemy_readings)
+    best_accuracy = 0.0
+    reachable = False
+    for view in weapon_views:
+        if view.cooldown_remaining_ticks != 0 or pressure_current < view.pressure_cost:
+            continue
+        if view.range < distance_estimate:
+            continue
+        spec = weapon_specs.get(view.weapon_id)
+        if spec is None:
+            continue
+        reachable = True
+        curve = [(point.range, point.hit_probability) for point in spec.accuracy_curve]
+        best_accuracy = max(best_accuracy, interpolate_accuracy(curve, round(distance_estimate)))
+    if not reachable:
+        return None
+    raw = best_accuracy * best_confidence * (1.0 - resolve_cover_penalty(cover_cells))
+    return max(0.0, min(1.0, raw))
 
 
 def _nearest_living_enemy(
@@ -123,6 +167,7 @@ def _build_observation(
                 tick=evt.tick,
                 distance_estimate=float(payload["distance_estimate"]),
                 confidence=float(payload["confidence"]),
+                cover_cells=int(payload.get("cover_cells", 0)),
                 heat_estimate=payload.get("heat_estimate"),
                 mode_estimate=payload.get("mode_estimate"),
             )
@@ -130,15 +175,15 @@ def _build_observation(
     # Newest last (events are already in ledger order; sensor_events passed in
     # tick order so no additional sort needed).
 
-    # Terrain awareness (cheap, typed): blocked king-move directions are fully
-    # self-knowable; line-of-sight is computed against the nearest living enemy
-    # (terrain geometry — the one spatial fact cover play needs).
+    # Terrain awareness (terrain Rev 2 — cover, not walls): the covered-cell
+    # count on the firing line to the nearest living enemy is the one cover
+    # signal; blocked directions are off-arena only (cover is enterable at a
+    # clamber cost, reported separately as cover_directions).
     enemy = _nearest_living_enemy(mech, state)
-    has_los = (
-        line_of_sight_clear(mech.position, enemy.position, obstacles)
-        if enemy is not None
-        else False
+    cover_cells = (
+        cover_cells_for_attack(mech.position, enemy.position, obstacles) if enemy is not None else 0
     )
+    has_los = enemy is not None and cover_cells == 0
 
     return ModelSOPilotObservation(
         match_id=state.match_id,
@@ -153,7 +198,16 @@ def _build_observation(
         hp_percent=mech.hp_percent,
         under_sensor_lock=mech.under_sensor_lock,
         has_line_of_sight_to_enemy=has_los,
-        blocked_directions=blocked_directions(mech.position, arena_size, obstacles),
+        cover_cells_to_enemy=cover_cells,
+        blocked_directions=blocked_directions(mech.position, arena_size),
+        cover_directions=cover_directions(mech.position, obstacles),
+        estimated_hit_probability=_estimated_hit_probability(
+            weapon_views,
+            weapon_specs,
+            enemy_readings,
+            mech.boiler.pressure_current,
+            cover_cells,
+        ),
         hand=hand,
         enemy_observations=enemy_readings,
     )

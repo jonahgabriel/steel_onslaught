@@ -56,7 +56,7 @@ from steel_onslaught.events.envelope import (
     make_event,
 )
 from steel_onslaught.match.fold import MatchContractCatalog, MatchStateFold
-from steel_onslaught.match.geometry import chebyshev_line, greedy_sidestep, line_of_sight_clear
+from steel_onslaught.match.geometry import chebyshev_line, cover_cells_for_attack
 from steel_onslaught.match.initiative import order_by_initiative
 from steel_onslaught.match.rng import MatchRng
 from steel_onslaught.match.state import (
@@ -78,13 +78,17 @@ from steel_onslaught.reducers.mode import (
     build_mode_transition_started_event,
     validate_mode_switch,
 )
-from steel_onslaught.reducers.movement import chebyshev, effective_speed
+from steel_onslaught.reducers.movement import (
+    CLAMBER_COST_PER_COVER_CELL,
+    chebyshev,
+    effective_speed,
+)
 from steel_onslaught.reducers.pilot_tick import ReducerPilotTick
 from steel_onslaught.reducers.sensors import ReducerSensors
 from steel_onslaught.reducers.weapons import (
     ModelSOWeaponFiredPayload,
-    SOWeaponMissReason,
     interpolate_accuracy,
+    resolve_cover_penalty,
     resolve_hit_probability,
     roll_hit,
     validate_weapon_fire_intent,
@@ -382,6 +386,7 @@ class MatchRunner:
                 self._catalog.sensors,
                 emit=self._bus.publish,
                 correlation_id=self._correlation_id,
+                obstacles=self._obstacles,
             ).apply(tick_event)
 
             pilot_tick = ReducerPilotTick(
@@ -504,29 +509,18 @@ class MatchRunner:
             x=min(max(from_pos.x + dx, 0), self._arena_size - 1),
             y=min(max(from_pos.y + dy, 0), self._arena_size - 1),
         )
-        # Walk the Chebyshev path toward the intended cell and stop before the
-        # first obstacle: a mech can never occupy (or leap over) terrain. With
-        # no obstacles this reaches ``intended`` unchanged (open-field parity).
-        to_pos = self._walk_to(from_pos, intended)
-        moved = chebyshev(from_pos, to_pos)
-        if moved == 0 and self._obstacles:
-            # The direct step is walled off (``moved == 0`` with obstacles in
-            # play). Rather than butt against the terrain forever — the failure
-            # the old walk-and-stop exhibited — take one deterministic king-step
-            # that skirts the obstacle toward/away from the enemy. Never targets
-            # the enemy's own cell. On an open arena this branch is unreachable
-            # (a clear first step always moves), preserving open-field parity.
-            to_pos = greedy_sidestep(
-                from_pos,
-                enemy.position,
-                self._obstacles,
-                self._arena_size,
-                toward=direction == "toward_enemy",
-                forbidden=frozenset({(enemy.position.x, enemy.position.y)}),
-            )
-            moved = chebyshev(from_pos, to_pos)
-        if moved == 0:
-            return  # pinned against the arena edge, terrain, or already adjacent
+        # Walk the Chebyshev path toward the intended cell within the budget.
+        # Cover cells are ENTERABLE at the clamber surcharge (terrain Rev 2) —
+        # no sidestep routing, no hard stop: a mech that wants through cover
+        # commits to going through it at a cost. With no obstacles every cell
+        # costs 1, so the walk reaches ``intended`` unchanged (open-field
+        # parity with the pre-terrain runner).
+        to_pos, cost = self._walk_within_budget(from_pos, intended, budget)
+        if chebyshev(from_pos, to_pos) == 0:
+            # Pinned against the arena edge, already adjacent, or this tick's
+            # budget cannot afford the clamber into the cover cell dead ahead
+            # (pressure regen makes the same step affordable on a later tick).
+            return
 
         self._bus.publish(
             self._make_subject_event(
@@ -537,25 +531,35 @@ class MatchRunner:
                     "from": {"x": from_pos.x, "y": from_pos.y},
                     "to": {"x": to_pos.x, "y": to_pos.y},
                     "ticks_consumed": 1,
-                    "pressure_consumed": moved,
+                    "pressure_consumed": cost,
                 },
                 caused_by_intent=intent,
             )
         )
 
-    def _walk_to(self, from_pos: ModelSOPosition, intended: ModelSOPosition) -> ModelSOPosition:
-        """Longest obstacle-free prefix of the Chebyshev path to *intended*.
+    def _walk_within_budget(
+        self, from_pos: ModelSOPosition, intended: ModelSOPosition, budget: int
+    ) -> tuple[ModelSOPosition, int]:
+        """Longest affordable prefix of the Chebyshev path to *intended*.
 
-        Returns the last reachable cell before the first obstacle on the path
-        (``from_pos`` itself if the very first step is blocked). No obstacles ⇒
-        returns *intended* unchanged.
+        Each step costs 1 movement point, +``CLAMBER_COST_PER_COVER_CELL`` when
+        the entered cell is cover. Stops before the first step that would
+        exceed *budget* (which already folds speed AND pressure). Returns the
+        final cell and the accumulated cost — exactly what the movement
+        reducer's ``pressure_cost_mismatch``/``speed_exceeded`` invariants
+        recompute from the ledger.
         """
         last = from_pos
+        cost = 0
         for cx, cy in chebyshev_line(from_pos.x, from_pos.y, intended.x, intended.y):
+            step_cost = 1
             if (cx, cy) in self._obstacles:
+                step_cost += CLAMBER_COST_PER_COVER_CELL
+            if cost + step_cost > budget:
                 break
+            cost += step_cost
             last = ModelSOPosition(x=cx, y=cy)
-        return last
+        return last, cost
 
     def _resolve_weapon_fire(
         self,
@@ -591,26 +595,14 @@ class MatchRunner:
         except ReducerError:
             return  # rejected: PILOT_DECISION_MADE already records the attempt
 
-        # Line-of-sight gate: an obstacle strictly between shooter and target
-        # blocks the shot. The weapon still FIRES (the fold spends heat +
-        # cooldown off WEAPON_FIRED), but it resolves as a guaranteed miss with
-        # an explicit, typed miss_reason — no HIT_RESOLVED, no damage.
-        los_clear = line_of_sight_clear(mech.position, target.position, self._obstacles)
-        if not los_clear:
-            self._publish_weapon_fired(
-                intent=intent,
-                state=state,
-                mech=mech,
-                payload=ModelSOWeaponFiredPayload(
-                    weapon_id=weapon_id,
-                    target_id=target.mech_id,
-                    hit_probability=0.0,
-                    pressure_cost=spec.pressure_cost,
-                    heat_generated=spec.heat_generated,
-                    miss_reason=SOWeaponMissReason.BLOCKED_BY_TERRAIN,
-                ),
-            )
-            return
+        # Graduated cover (terrain Rev 2): cover cells between shooter and
+        # target — plus the target's own cell when it stands IN cover —
+        # degrade the shot, folded into the normal probability roll exactly
+        # like the range and lock-confidence penalties. The retired pre-Rev2
+        # behavior (BLOCKED_BY_TERRAIN 0.0-probability auto-miss) is gone:
+        # there is one resolution path for every shot.
+        cover_cells = cover_cells_for_attack(mech.position, target.position, self._obstacles)
+        cover_penalty = resolve_cover_penalty(cover_cells)
 
         curve = [(point.range, point.hit_probability) for point in spec.accuracy_curve]
         base_accuracy = interpolate_accuracy(curve, distance)
@@ -628,6 +620,7 @@ class MatchRunner:
             lock_confidence,
             target.evasion,
             mech.accuracy_penalty_next_fire,
+            cover_penalty,
         )
         hit = roll_hit(
             rng=self._rng,
@@ -646,6 +639,7 @@ class MatchRunner:
                 hit_probability=hit_probability,
                 pressure_cost=spec.pressure_cost,
                 heat_generated=spec.heat_generated,
+                cover_penalty=cover_penalty,
             ),
         )
         if not hit:

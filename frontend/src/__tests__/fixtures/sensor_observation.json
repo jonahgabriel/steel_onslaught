@@ -14,6 +14,7 @@
     "enemy_mech_id": "mech.b.01",
     "distance_estimate": 12.4,
     "confidence": 0.85,
+    "cover_cells": 1,
     "heat_estimate": 55.0,
     "mode_estimate": "assault"
   },

@@ -1,4 +1,4 @@
-"""Weapon firing + hit resolution reducer — Task 24.
+"""Weapon firing + hit resolution reducer — Task 24 (terrain Rev 2: cover).
 
 Flow:
     1. Pilot emits ``WEAPON_FIRE_INTENT(weapon_id, target_id)``.
@@ -6,11 +6,21 @@ Flow:
        pressure >= cost, target in range, target alive.
     3. ``interpolate_accuracy`` samples the weapon's accuracy curve at the
        current distance (linear interpolation between breakpoints).
-    4. ``resolve_hit_probability`` combines base accuracy with lock confidence
-       and target evasion, then clamps to [0, 1].
-    5. ``roll_hit`` consumes a sub-seed from ``MatchRng`` and returns True/False.
-    6. ``WEAPON_FIRED`` is always emitted (hit or miss).
-    7. If hit: ``HIT_RESOLVED`` is emitted with raw damage.
+    4. ``resolve_cover_penalty`` grades the cover cells along the firing line
+       into a capped accuracy penalty (cover is translucent, never a wall).
+    5. ``resolve_hit_probability`` combines base accuracy with lock confidence,
+       target evasion, overload penalty, and the cover penalty, then clamps
+       to [0, 1].
+    6. ``roll_hit`` consumes a sub-seed from ``MatchRng`` and returns True/False.
+    7. ``WEAPON_FIRED`` is always emitted (hit or miss) and carries the
+       ``cover_penalty`` applied, so the cover mechanic is ledger-observable
+       on every shot.
+    8. If hit: ``HIT_RESOLVED`` is emitted with raw damage.
+
+Terrain Rev 2 note: the pre-Rev2 ``SOWeaponMissReason.BLOCKED_BY_TERRAIN``
+hard-miss (0.0-probability short circuit) is retired — a shot through cover
+folds the graduated penalty into the normal probability roll exactly like the
+range and lock-confidence penalties.
 
 All stochastic resolution goes through ``MatchRng.for_event`` so that two
 replays with the same seed and event sequence produce bit-identical outcomes.
@@ -18,29 +28,40 @@ replays with the same seed and event sequence produce bit-identical outcomes.
 
 from __future__ import annotations
 
-from enum import StrEnum
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from steel_onslaught.match.rng import MatchRng
 from steel_onslaught.reducers.errors import ReducerError
 
+# ---------------------------------------------------------------------------
+# Cover penalty curve (terrain Rev 2 balance dials)
+# ---------------------------------------------------------------------------
 
-class SOWeaponMissReason(StrEnum):
-    """Why a fired weapon could not connect independent of the accuracy roll."""
+# Accuracy penalty per cover cell on the Bresenham interior between shooter
+# and target. Linear-with-cap: light cover grazes the shot, deep cover blunts
+# it hard but never fully blanks it (no more auto-miss walls).
+COVER_PENALTY_PER_CELL = 0.25
+# Ceiling on the summed cover penalty — even firing through a full cluster
+# leaves a real (1 - cap) chance channel open.
+COVER_PENALTY_CAP = 0.75
 
-    BLOCKED_BY_TERRAIN = "blocked_by_terrain"
+
+def resolve_cover_penalty(cover_cells: int) -> float:
+    """Graduated accuracy penalty for ``cover_cells`` covered cells, capped.
+
+    The single cover signal (``cover_cells_between``) has two consumers: this
+    penalty feeds hit probability here and lock confidence in the sensor
+    reducer — one signal, two consumers.
+    """
+    return min(COVER_PENALTY_CAP, COVER_PENALTY_PER_CELL * cover_cells)
 
 
 class ModelSOWeaponFiredPayload(BaseModel):
     """Typed ``WEAPON_FIRED`` payload — the shot always fires (heat/cooldown
-    are spent by the fold), so terrain blocking is recorded HONESTLY here as a
-    first-class ``miss_reason`` rather than smuggled into an untyped dict.
-
-    On a terrain block the shot resolves as a guaranteed miss:
-    ``hit_probability`` is 0.0, ``miss_reason`` is ``blocked_by_terrain``, and
-    no ``HIT_RESOLVED`` follows. On a clear line ``miss_reason`` is ``None``
-    (a normal hit/miss is then decided by the roll).
+    are spent by the fold). ``cover_penalty`` records the graduated accuracy
+    penalty terrain applied to this shot (0.0 on a clean lane), making the
+    cover mechanic observable in the ledger alongside the resolved
+    ``hit_probability``.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -50,7 +71,7 @@ class ModelSOWeaponFiredPayload(BaseModel):
     hit_probability: float = Field(ge=0.0, le=1.0)
     pressure_cost: int = Field(ge=0)
     heat_generated: int = Field(ge=0)
-    miss_reason: SOWeaponMissReason | None = None
+    cover_penalty: float = Field(ge=0.0, le=1.0)
 
 
 def interpolate_accuracy(
@@ -100,6 +121,7 @@ def resolve_hit_probability(
     lock_confidence: float,
     target_evasion: float,
     accuracy_penalty: float,
+    cover_penalty: float,
 ) -> float:
     """Combine accuracy modifiers and clamp the result to [0, 1].
 
@@ -109,11 +131,21 @@ def resolve_hit_probability(
         target_evasion:   Target evasion value in [0, 1]; subtracts from result.
         accuracy_penalty: Multiplicative penalty from overload etc. in [0, 1];
                           applied as ``1 - accuracy_penalty`` multiplier.
+        cover_penalty:    Graduated terrain penalty in [0, 1] from
+                          ``resolve_cover_penalty``; applied as
+                          ``1 - cover_penalty`` multiplier (terrain Rev 2 —
+                          cover degrades the shot, never auto-misses it).
 
     Returns:
         Final hit probability clamped to [0, 1].
     """
-    raw = base_accuracy * lock_confidence * (1.0 - accuracy_penalty) * (1.0 - target_evasion)
+    raw = (
+        base_accuracy
+        * lock_confidence
+        * (1.0 - accuracy_penalty)
+        * (1.0 - target_evasion)
+        * (1.0 - cover_penalty)
+    )
     return max(0.0, min(1.0, raw))
 
 

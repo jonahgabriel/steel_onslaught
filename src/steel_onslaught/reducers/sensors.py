@@ -11,12 +11,17 @@ and whose ``sensor_dropout_ticks_remaining`` is 0:
        b. Add deterministic noise to produce ``distance_estimate``:
              noise = MatchRng.gauss(seed, tick, sensor_id, mean=0, stddev=1-precision)
              distance_estimate = max(0, true_distance + noise)
-       c. Compute confidence:
-             confidence = clamp(precision * (1 - jamming_intensity), 0, 1)
+       c. Compute confidence (terrain Rev 2: cover degrades the lock — the
+          same covered-cell count that feeds hit probability):
+             cover_cells = cover_cells_between(observer, target, obstacles)
+             confidence = clamp(precision * (1 - jamming_intensity)
+                                * (1 - resolve_cover_penalty(cover_cells)), 0, 1)
        d. Sensor-type extras:
              thermal  -> include heat_estimate iff target heat_current >= 30
              acoustic -> include mode_estimate iff target speed >= 2
-       e. Emit ``SENSOR_OBSERVATION`` via the injected ``emit`` callback.
+       e. Emit ``SENSOR_OBSERVATION`` (payload carries ``cover_cells`` so the
+          cover signal — and the confidence drop it caused — is
+          ledger-observable) via the injected ``emit`` callback.
 
 Determinism guarantee
 ---------------------
@@ -47,9 +52,11 @@ from steel_onslaught.events.envelope import (
     SOEventType,
     make_event,
 )
+from steel_onslaught.match.geometry import cover_cells_for_attack
 from steel_onslaught.match.rng import MatchRng
 from steel_onslaught.match.state import ModelSOMatchState, ModelSOMechRuntimeState
 from steel_onslaught.pilots.schemas import ModelSOPosition
+from steel_onslaught.reducers.weapons import resolve_cover_penalty
 
 _PRODUCER_NODE = "node.reducer.sensors"
 
@@ -102,12 +109,16 @@ class ReducerSensors:
         emit: Callable[[ModelSOEventEnvelope], None],
         *,
         correlation_id: UUID | None = None,
+        obstacles: frozenset[tuple[int, int]] = frozenset(),
     ) -> None:
         self._match_id = match_id
         self._correlation_id = correlation_id if correlation_id is not None else uuid4()
         self._state = state
         self._sensor_specs = sensor_specs
         self._emit = emit
+        # Cover terrain (terrain Rev 2): degrades lock confidence through the
+        # same covered-cell count the weapon reducer folds into hit probability.
+        self._obstacles = obstacles
 
     @property
     def state(self) -> ModelSOMatchState:
@@ -184,13 +195,24 @@ class ReducerSensors:
         noise = r.gauss(0.0, stddev) if stddev > 0.0 else 0.0
         distance_estimate = max(0.0, float(true_distance) + noise)
 
-        # Confidence = precision * (1 - jamming_intensity), clamped to [0, 1]
-        confidence = _clamp(spec.precision * (1.0 - observer.jamming_intensity), 0.0, 1.0)
+        # Confidence = precision * (1 - jamming) * (1 - cover penalty), clamped
+        # to [0, 1]. Cover degrades the lock through the SAME covered-cell
+        # count that degrades hit probability (one signal, two consumers) —
+        # including the +1 for a target dug into a cover cell.
+        cover_cells = cover_cells_for_attack(observer.position, target.position, self._obstacles)
+        confidence = _clamp(
+            spec.precision
+            * (1.0 - observer.jamming_intensity)
+            * (1.0 - resolve_cover_penalty(cover_cells)),
+            0.0,
+            1.0,
+        )
 
         payload: dict[str, Any] = {
             "enemy_mech_id": target.mech_id,
             "distance_estimate": distance_estimate,
             "confidence": confidence,
+            "cover_cells": cover_cells,
         }
 
         # Sensor-type extras.

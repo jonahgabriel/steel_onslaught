@@ -18,6 +18,7 @@ from steel_onslaught.pilots.schemas import (
     ModelSOPilotWeaponView,
     ModelSOPosition,
     ModelSOSensorReading,
+    SOCompassDirection,
     SOPilotAction,
     SOPilotReasonCode,
 )
@@ -72,13 +73,19 @@ def _observation(
     pressure: int = 40,
     hp_percent: float = 80.0,
     has_los: bool = True,
+    cover_cells: int | None = None,
+    cover_adjacent: bool = False,
 ) -> ModelSOPilotObservation:
     """Build a one-mech observation with the fields the stub personas read.
 
     ``has_los`` defaults True so a firing persona has a clean lane; distance,
     confidence, enemy heat, own heat/pressure/hp are all knobs the table tests
-    dial to straddle each persona's decision boundaries.
+    dial to straddle each persona's decision boundaries. ``cover_cells``
+    defaults to the value consistent with ``has_los`` (0 on a clean lane, 2 —
+    deep cover — on a fouled one); ``cover_adjacent`` marks the mech as
+    standing beside a cover cell (the sniper's firing-position rule).
     """
+    resolved_cover = cover_cells if cover_cells is not None else (0 if has_los else 2)
     return ModelSOPilotObservation(
         match_id="m",
         mech_id="mech.a",
@@ -92,6 +99,8 @@ def _observation(
         hp_percent=hp_percent,
         under_sensor_lock=False,
         has_line_of_sight_to_enemy=has_los,
+        cover_cells_to_enemy=resolved_cover,
+        cover_directions=(SOCompassDirection.E,) if cover_adjacent else (),
         enemy_observations=[
             ModelSOSensorReading(
                 enemy_mech_id="mech.b",
@@ -140,10 +149,20 @@ def test_berserker_fires_at_point_blank_with_los() -> None:
 
 
 @pytest.mark.unit
-def test_berserker_sprays_blind_when_los_blocked_in_range() -> None:
-    """In range but cover in the lane ⇒ the reckless berserker fires anyway."""
-    d = _decide(BERSERKER, enemy_distance=8.0, has_los=False)
+def test_berserker_sprays_through_cover_at_point_blank() -> None:
+    """Point-blank with cover fouling the lane ⇒ the reckless berserker fires
+    anyway (graduated penalty, never an auto-miss)."""
+    d = _decide(BERSERKER, enemy_distance=2.0, has_los=False, cover_cells=1)
     assert d.action is SOPilotAction.FIRE_WEAPON
+
+
+@pytest.mark.unit
+def test_berserker_keeps_charging_through_cover_at_range() -> None:
+    """In range but NOT point-blank with cover in the lane ⇒ keep closing
+    (clamber the cover) instead of camping behind it to plink through walls."""
+    d = _decide(BERSERKER, enemy_distance=8.0, has_los=False)
+    assert d.action is SOPilotAction.MOVE
+    assert d.action_params.get("direction") == "toward_enemy"
 
 
 @pytest.mark.unit
@@ -171,9 +190,24 @@ def test_sniper_fires_on_clean_high_confidence_lock_in_band() -> None:
 
 
 @pytest.mark.unit
-def test_sniper_kites_when_enemy_crowds_inside_band() -> None:
-    """Inside the inner band edge (0.6 x range = 7.2) ⇒ open the range."""
+def test_sniper_fires_even_inside_the_band_when_the_shot_is_clean() -> None:
+    """A crowding enemy with a ready weapon + clean lock ⇒ take the shot —
+    a marksman with a loaded gun does not run from a shot it can make."""
     d = _decide(SNIPER, enemy_distance=5.0, enemy_confidence=0.9, has_los=True)
+    assert d.action is SOPilotAction.FIRE_WEAPON
+
+
+@pytest.mark.unit
+def test_sniper_kites_when_crowded_and_weapon_is_cycling() -> None:
+    """Inside the inner band edge (0.6 x range = 7.2) with no ready weapon ⇒
+    open the range while the weapon cycles."""
+    d = _decide(
+        SNIPER,
+        enemy_distance=5.0,
+        enemy_confidence=0.9,
+        has_los=True,
+        weapons=[_weapon(cooldown=2)],
+    )
     assert d.action is SOPilotAction.MOVE
     assert d.action_params.get("direction") == "defensive"
 
@@ -186,11 +220,36 @@ def test_sniper_advances_to_band_when_enemy_beyond_range() -> None:
 
 
 @pytest.mark.unit
-def test_sniper_kites_when_lane_is_fouled() -> None:
-    """In-band but no line of sight ⇒ break contact rather than trade blind."""
-    d = _decide(SNIPER, enemy_distance=10.0, enemy_confidence=0.9, has_los=False)
+def test_sniper_fires_through_light_cover() -> None:
+    """One covered cell on the lane is the sniper's own hugged cover — still
+    a shot worth taking (terrain Rev 2: cover grades, never blocks)."""
+    d = _decide(SNIPER, enemy_distance=10.0, enemy_confidence=0.9, has_los=False, cover_cells=1)
+    assert d.action is SOPilotAction.FIRE_WEAPON
+
+
+@pytest.mark.unit
+def test_sniper_seeks_cover_when_caught_in_the_open() -> None:
+    """In-band, deep cover fouls the lane, NOT beside cover ⇒ push toward the
+    cover-dense midfield to find a covered firing position (cover-seek rule)
+    instead of kiting back along the naked standoff line."""
+    d = _decide(SNIPER, enemy_distance=10.0, enemy_confidence=0.9, has_los=False, cover_cells=3)
     assert d.action is SOPilotAction.MOVE
-    assert d.action_params.get("direction") == "defensive"
+    assert d.action_params.get("direction") == "toward_enemy"
+
+
+@pytest.mark.unit
+def test_sniper_holds_covered_firing_position_without_a_clean_shot() -> None:
+    """In-band, no shot worth taking, but hugging cover ⇒ hold the position
+    and let the lock firm up (the covered cell IS the firing position)."""
+    d = _decide(
+        SNIPER,
+        enemy_distance=10.0,
+        enemy_confidence=0.9,
+        has_los=False,
+        cover_cells=3,
+        cover_adjacent=True,
+    )
+    assert d.action is SOPilotAction.REMAIN
 
 
 @pytest.mark.unit
@@ -201,10 +260,18 @@ def test_sniper_vents_proactively_on_high_heat() -> None:
 
 
 @pytest.mark.unit
-def test_sniper_holds_when_undetected_advances_off_corner() -> None:
+def test_sniper_advances_off_corner_when_undetected_in_the_open() -> None:
     d = _decide(SNIPER, enemy_confidence=None)
     assert d.action is SOPilotAction.MOVE
     assert d.action_params.get("direction") == "toward_enemy"
+
+
+@pytest.mark.unit
+def test_sniper_holds_overwatch_beside_cover_when_undetected() -> None:
+    """Beside cover with no contact ⇒ the covered position IS the overwatch —
+    hold it and make the brawler cross the open ground."""
+    d = _decide(SNIPER, enemy_confidence=None, cover_adjacent=True)
+    assert d.action is SOPilotAction.REMAIN
 
 
 # --- opportunist: wait, punish overheat, flank for the angle, cut losses -------

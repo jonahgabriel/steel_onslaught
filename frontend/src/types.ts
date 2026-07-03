@@ -170,6 +170,9 @@ export interface SensorObservationPayload {
   enemy_mech_id: string;
   distance_estimate: number;
   confidence: number;
+  /** Cover cells between observer and target (terrain Rev 2) — the signal
+   * that degraded this reading's confidence. 0 for pre-Rev2 ledger rows. */
+  cover_cells: number;
   heat_estimate?: number;
   mode_estimate?: string;
 }
@@ -259,9 +262,10 @@ export interface WeaponFiredPayload {
   hit_probability: number;
   pressure_cost: number;
   heat_generated: number;
-  /** Non-null when the shot could not connect regardless of the roll
-   * (e.g. "blocked_by_terrain"); null on a normal hit/miss. */
-  miss_reason: string | null;
+  /** Graduated accuracy penalty terrain applied to this shot (terrain Rev 2:
+   * cover, not walls) — 0 on a clean lane, and 0 for pre-Rev2 ledger rows
+   * (which predate the cover mechanic entirely). */
+  cover_penalty: number;
 }
 
 export interface HitResult {
@@ -843,13 +847,21 @@ const PAYLOAD_PARSERS: PayloadParsers = {
     const record = asRecord(value, context);
     rejectUnknown(
       record,
-      ["enemy_mech_id", "distance_estimate", "confidence", "heat_estimate", "mode_estimate"],
+      [
+        "enemy_mech_id",
+        "distance_estimate",
+        "confidence",
+        "cover_cells",
+        "heat_estimate",
+        "mode_estimate",
+      ],
       context,
     );
     return {
       enemy_mech_id: str(record, "enemy_mech_id", context),
       distance_estimate: num(record, "distance_estimate", context),
       confidence: num(record, "confidence", context),
+      cover_cells: optionalNum(record, "cover_cells", context) ?? 0,
       heat_estimate: optionalNum(record, "heat_estimate", context),
       mode_estimate: optionalStr(record, "mode_estimate", context),
     };
@@ -989,6 +1001,9 @@ const PAYLOAD_PARSERS: PayloadParsers = {
   },
   weapon_fired: (value, context) => {
     const record = asRecord(value, context);
+    // "miss_reason" is tolerated on pre-Rev2 ledger rows only (the retired
+    // blocked_by_terrain auto-miss); it is not surfaced — terrain Rev 2 folds
+    // cover into hit_probability via cover_penalty.
     rejectUnknown(
       record,
       [
@@ -997,6 +1012,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
         "hit_probability",
         "pressure_cost",
         "heat_generated",
+        "cover_penalty",
         "miss_reason",
       ],
       context,
@@ -1007,7 +1023,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
       hit_probability: num(record, "hit_probability", context),
       pressure_cost: num(record, "pressure_cost", context),
       heat_generated: num(record, "heat_generated", context),
-      miss_reason: nullableStr(record, "miss_reason", context),
+      cover_penalty: optionalNum(record, "cover_penalty", context) ?? 0,
     };
   },
   hit_resolved: (value, context) => {

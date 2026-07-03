@@ -21,8 +21,13 @@
  */
 import type { SOEventEnvelope } from "../types";
 
-/** Wall-clock milliseconds a single tick occupies at ×1 speed. */
-export const BASE_MS_PER_TICK = 750;
+/** Wall-clock milliseconds a single tick occupies at x1 speed.
+ *
+ * 250 (was 750): terrain Rev 2 retuned matches from a ~12-23-tick median to
+ * the 35-60-tick band, so the x1 replay pace scales down 3x to keep a full
+ * match watchable in roughly the same wall-clock window (a 40-tick match
+ * plays in ~10s at x1). */
+export const BASE_MS_PER_TICK = 250;
 
 export type TransportSpeed = 1 | 2 | 4;
 export const TRANSPORT_SPEEDS: readonly TransportSpeed[] = [1, 2, 4];

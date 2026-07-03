@@ -118,6 +118,14 @@ class ModelSOSensorReading(BaseModel):
     tick: int = Field(ge=0, description="Tick at which the observation was made")
     distance_estimate: float = Field(ge=0.0)
     confidence: float = Field(ge=0.0, le=1.0)
+    cover_cells: int = Field(
+        default=0,
+        ge=0,
+        description=(
+            "Cover cells between observer and target when the reading was taken "
+            "(terrain Rev 2) — the signal that degraded this reading's confidence"
+        ),
+    )
     heat_estimate: float | None = Field(
         default=None, description="Present iff a thermal sensor resolved target heat"
     )
@@ -157,13 +165,27 @@ class ModelSOPilotObservation(BaseModel):
     hp_percent: float = Field(ge=0.0, le=100.0)
     under_sensor_lock: bool
 
-    # Terrain awareness (Task: obstacle terrain). Cheap, typed, additive.
-    # ``has_line_of_sight_to_enemy`` is the single spatial fact cover play
-    # needs: whether terrain blocks the line to the nearest living enemy.
-    # ``blocked_directions`` are the king-move directions whose adjacent cell
-    # is an obstacle or off-arena (a mech can never step there).
+    # Terrain awareness (terrain Rev 2 — cover, not walls). Cheap, typed,
+    # additive. One cover signal, several honest views of it:
+    #   - ``cover_cells_to_enemy``: covered cells on the firing line to the
+    #     nearest living enemy — the raw signal that degrades both hit
+    #     probability and lock confidence.
+    #   - ``has_line_of_sight_to_enemy``: the clean-lane boolean
+    #     (cover_cells_to_enemy == 0). Cover never hard-blocks a shot.
+    #   - ``blocked_directions``: king-moves that leave the arena — the only
+    #     steps a mech can truly never take.
+    #   - ``cover_directions``: king-moves into adjacent cover cells (legal,
+    #     +clamber cost — the cells a cover-seeking pilot wants to hold).
+    #   - ``estimated_hit_probability``: the pilot's own computed shot quality
+    #     against the nearest enemy (best ready weapon's curve at the newest
+    #     distance estimate x best lock confidence x cover penalty). Built
+    #     from estimates only — never ground truth. None when no reading or
+    #     no ready weapon reaches.
     has_line_of_sight_to_enemy: bool = False
+    cover_cells_to_enemy: int = Field(default=0, ge=0)
     blocked_directions: tuple[SOCompassDirection, ...] = ()
+    cover_directions: tuple[SOCompassDirection, ...] = ()
+    estimated_hit_probability: float | None = Field(default=None, ge=0.0, le=1.0)
 
     # Card system (Phase 1). The seat's current hand as typed card contracts.
     # Empty for non-card matches — pilots then behave exactly as before (the

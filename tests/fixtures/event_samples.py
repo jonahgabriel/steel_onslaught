@@ -269,6 +269,7 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
             "enemy_mech_id": "mech.b.01",
             "distance_estimate": 12.4,
             "confidence": 0.85,
+            "cover_cells": 1,
             "heat_estimate": 55.0,
             "mode_estimate": "assault",
         },
@@ -336,7 +337,7 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
             "hit_probability": 0.65,
             "pressure_cost": 4,
             "heat_generated": 6,
-            "miss_reason": None,
+            "cover_penalty": 0.2,
         },
         SOEventType.HIT_RESOLVED: {
             "attacker_id": "mech.a.01",

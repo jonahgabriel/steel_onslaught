@@ -40,14 +40,49 @@ def test_foundry_loads_symmetric_and_within_coverage_band() -> None:
     size = arena.size
     coverage = len(cells) / (size * size)
     assert 0.08 <= coverage <= 0.12, f"coverage {coverage:.3f} outside 8-12% band"
-    # Opposite-corner spawns.
-    assert (arena.spawn_a.x, arena.spawn_a.y) == (3, 3)
-    assert (arena.spawn_b.x, arena.spawn_b.y) == (36, 36)
+    # Terrain Rev 2 board scale: 60x60, TRUE opposite-corner spawns whose
+    # Chebyshev separation (51) exceeds every weapon's reach.
+    assert size == 60
+    assert (arena.spawn_a.x, arena.spawn_a.y) == (4, 4)
+    assert (arena.spawn_b.x, arena.spawn_b.y) == (55, 55)
+    assert max(abs(arena.spawn_b.x - arena.spawn_a.x), abs(arena.spawn_b.y - arena.spawn_a.y)) == 51
     # Symmetric across the main diagonal (locked design) AND 180-degree
     # rotation about the centre (opposite-corner fairness) — neither corner
     # gets a positional edge.
     assert all((y, x) in cells for (x, y) in cells), "not main-diagonal symmetric"
     assert all((size - 1 - x, size - 1 - y) in cells for (x, y) in cells), "not 180 symmetric"
+
+
+@pytest.mark.unit
+def test_foundry_cover_is_sparse_2_to_4_cell_clusters() -> None:
+    """Terrain Rev 2 layout: discrete 2-4-cell cover clusters, open lanes.
+
+    Every king-adjacency connected component of the foundry's cover must be a
+    2-4-cell clump — no wall arms, no corridors, no merged mega-clusters.
+    """
+    arena = load_arena("foundry")
+    cells = set(arena.obstacle_cells)
+    seen: set[tuple[int, int]] = set()
+    sizes: list[int] = []
+    for start in cells:
+        if start in seen:
+            continue
+        stack = [start]
+        seen.add(start)
+        count = 0
+        while stack:
+            x, y = stack.pop()
+            count += 1
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    neighbor = (x + dx, y + dy)
+                    if neighbor in cells and neighbor not in seen:
+                        seen.add(neighbor)
+                        stack.append(neighbor)
+        sizes.append(count)
+    assert sizes, "foundry has no cover at all"
+    assert min(sizes) >= 2, f"lone 1-cell cover pebble found (sizes: {sorted(set(sizes))})"
+    assert max(sizes) <= 4, f"cover cluster larger than 4 cells (sizes: {sorted(set(sizes))})"
 
 
 @pytest.mark.unit

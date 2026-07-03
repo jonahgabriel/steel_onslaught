@@ -1,9 +1,12 @@
-"""Obstacle-terrain integration tests.
+"""Cover-terrain integration tests (terrain Rev 2: cover, not walls).
 
-Covers the terrain feature end to end: movement blocking (runner walk-around +
-the reducer occupancy invariant), weapon line-of-sight blocking as an honest
-typed miss, the MATCH_STARTED arena wire round-trip, terrain-aware observation
-fields, determinism with obstacles, and replay validity on a terrain ledger.
+Covers the cover mechanic end to end: clamber-through movement (the runner
+pays the surcharge, the reducer invariants recompute it from the ledger),
+graduated weapon cover penalties folded into the normal probability roll (the
+pre-Rev2 BLOCKED_BY_TERRAIN auto-miss is retired), sensor-lock degradation
+through cover, the MATCH_STARTED arena wire round-trip, terrain-aware
+observation fields, determinism with cover, and replay validity on a cover
+ledger.
 """
 
 from __future__ import annotations
@@ -32,9 +35,8 @@ from steel_onslaught.match.state import (
 from steel_onslaught.pilots.schemas import ModelSOPosition, SOCompassDirection
 from steel_onslaught.reducers.errors import ReducerError
 from steel_onslaught.reducers.lifecycle import ModelSOMatchStartedPayload
-from steel_onslaught.reducers.movement import ReducerMovement
+from steel_onslaught.reducers.movement import ReducerMovement, clamber_cells
 from steel_onslaught.reducers.pilot_tick import _build_observation
-from steel_onslaught.reducers.weapons import SOWeaponMissReason
 from steel_onslaught.replay.engine import ReplayEngine
 
 _LOADOUTS = Path("contracts_data/loadouts")
@@ -101,22 +103,10 @@ def _two_mech_state() -> ModelSOMatchState:
     )
 
 
-# ---------------------------------------------------------------------------
-# Movement blocking
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-def test_reducer_movement_rejects_obstacle_destination() -> None:
-    """A MOVEMENT_RESOLVED landing on an obstacle raises obstacle_blocked.
-
-    Defense-in-depth invariant mirroring the other MOVEMENT_RESOLVED gates —
-    a mech can never occupy terrain even from a malformed ledger.
-    """
-    state = _two_mech_state()
-    obstacles = frozenset({(6, 5)})
-    reducer = ReducerMovement("match.terrain.unit", state, obstacles)
-    event = make_event(
+def _movement_event(
+    to_x: int, to_y: int, pressure_consumed: int, ticks_consumed: int = 1
+) -> ModelSOEventEnvelope:
+    return make_event(
         match_id="match.terrain.unit",
         tick=1,
         sequence_in_tick=0,
@@ -125,29 +115,82 @@ def test_reducer_movement_rejects_obstacle_destination() -> None:
         subject=ModelSOEventSubject(mech_id="mech.a.01", player_id="player.a"),
         payload={
             "from": {"x": 5, "y": 5},
-            "to": {"x": 6, "y": 5},
-            "ticks_consumed": 1,
-            "pressure_consumed": 1,
+            "to": {"x": to_x, "y": to_y},
+            "ticks_consumed": ticks_consumed,
+            "pressure_consumed": pressure_consumed,
         },
         correlation_id=uuid4(),
     )
-    with pytest.raises(ReducerError, match="obstacle_blocked"):
-        reducer.apply(event)
+
+
+# ---------------------------------------------------------------------------
+# Movement: cover is enterable at a clamber surcharge (never a hard stop)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_reducer_movement_allows_cover_destination_at_clamber_cost() -> None:
+    """Landing on a cover cell is LEGAL when the clamber surcharge is paid."""
+    state = _two_mech_state()
+    obstacles = frozenset({(6, 5)})
+    reducer = ReducerMovement("match.terrain.unit", state, obstacles)
+    # 1 cell of distance + 1 clamber for entering the cover cell = 2 pressure.
+    new_state = reducer.apply(_movement_event(6, 5, pressure_consumed=2))
+    mech = new_state.mech_states["mech.a.01"]
+    assert mech.position == ModelSOPosition(x=6, y=5)
+    assert mech.boiler.pressure_current == 43  # 45 - 2
+
+
+@pytest.mark.unit
+def test_reducer_movement_rejects_unpaid_clamber() -> None:
+    """A move ONTO cover that only pays the open-ground cost fails loud."""
+    state = _two_mech_state()
+    obstacles = frozenset({(6, 5)})
+    reducer = ReducerMovement("match.terrain.unit", state, obstacles)
+    with pytest.raises(ReducerError, match="pressure_cost_mismatch"):
+        reducer.apply(_movement_event(6, 5, pressure_consumed=1))
+
+
+@pytest.mark.unit
+def test_reducer_movement_clamber_counts_against_speed_budget() -> None:
+    """Clamber consumes the per-move budget: 3 cells + 1 cover cell > speed 3."""
+    state = _two_mech_state()
+    obstacles = frozenset({(7, 5)})  # mid-path cover cell
+    reducer = ReducerMovement("match.terrain.unit", state, obstacles)
+    # Distance 3 (5,5)->(8,5) + 1 clamber = cost 4 > effective_speed 3 * 1 tick.
+    with pytest.raises(ReducerError, match="speed_exceeded"):
+        reducer.apply(_movement_event(8, 5, pressure_consumed=4))
+
+
+@pytest.mark.unit
+def test_clamber_cells_counts_entered_cover_only() -> None:
+    """clamber_cells counts path cells entered (excludes the start cell)."""
+    obstacles = frozenset({(5, 5), (6, 5), (8, 5)})
+    # Path (5,5)->(8,5) enters (6,5),(7,5),(8,5): two are cover; (5,5) is not
+    # counted even though it is a cover cell (the mech already stands there).
+    assert clamber_cells(ModelSOPosition(x=5, y=5), ModelSOPosition(x=8, y=5), obstacles) == 2
+    assert clamber_cells(ModelSOPosition(x=5, y=5), ModelSOPosition(x=5, y=5), obstacles) == 0
 
 
 @pytest.mark.integration
-def test_runner_never_places_a_mech_on_an_obstacle() -> None:
-    """Over a full Foundry match, no mech ever occupies a terrain cell."""
+def test_runner_pays_clamber_surcharge_on_every_resolved_move() -> None:
+    """Over a full Foundry match every MOVEMENT_RESOLVED pays distance+clamber.
+
+    The end-to-end proof that the runner and the reducer agree on the cost
+    model: replaying each move's from/to against the arena's obstacle set
+    reproduces the pressure the runner paid, and moves may legally end ON
+    cover cells (no sidestep routing survives).
+    """
     arena = load_arena("foundry")
     obstacles = arena.obstacle_cells
     bus = InProcessEventBus()
-    moves: list[tuple[int, int]] = []
+    moves: list[dict[str, object]] = []
     bus.subscribe(
-        lambda e: moves.append((e.payload["to"]["x"], e.payload["to"]["y"])),
+        lambda e: moves.append(dict(e.payload)),
         event_types=[SOEventType.MOVEMENT_RESOLVED],
     )
     runner = MatchRunner(
-        match_id="match.foundry.occupancy",
+        match_id="match.foundry.clamber",
         seed=42,
         loadout_a=load_loadout(_PROOF_RED),
         loadout_b=load_loadout(_PROOF_BLUE),
@@ -159,26 +202,30 @@ def test_runner_never_places_a_mech_on_an_obstacle() -> None:
         side_a="red",
         side_b="blue",
     )
-    final = runner.run()
-    # No resolved move ever targets an obstacle cell...
-    assert moves, "no movement occurred — occupancy check never exercised"
-    assert all(m not in obstacles for m in moves), [m for m in moves if m in obstacles]
-    # ...and the final positions are clear too.
-    final_positions = [(m.position.x, m.position.y) for m in final.mech_states.values()]
-    assert all(p not in obstacles for p in final_positions), final_positions
+    runner.run()
+    assert moves, "no movement occurred — clamber accounting never exercised"
+    for payload in moves:
+        from_raw = payload["from"]
+        to_raw = payload["to"]
+        assert isinstance(from_raw, dict) and isinstance(to_raw, dict)
+        from_pos = ModelSOPosition(x=int(from_raw["x"]), y=int(from_raw["y"]))
+        to_pos = ModelSOPosition(x=int(to_raw["x"]), y=int(to_raw["y"]))
+        distance = max(abs(to_pos.x - from_pos.x), abs(to_pos.y - from_pos.y))
+        expected = distance + clamber_cells(from_pos, to_pos, obstacles)
+        assert payload["pressure_consumed"] == expected, payload
 
 
 # ---------------------------------------------------------------------------
-# Weapon line-of-sight
+# Weapons: graduated cover penalty (the auto-miss wall is retired)
 # ---------------------------------------------------------------------------
 
 
-def _los_probe_arena() -> ModelSOArena:
-    """Two mechs 4 cells apart with an impassable wall on the line between."""
+def _cover_probe_arena() -> ModelSOArena:
+    """Two mechs 4 cells apart with a cover column on the line between."""
     return ModelSOArena.model_validate(
         {
-            "arena_id": "los_probe",
-            "display_name": "LOS Probe",
+            "arena_id": "cover_probe",
+            "display_name": "Cover Probe",
             "size": 40,
             "spawn_a": {"x": 18, "y": 20},
             "spawn_b": {"x": 22, "y": 20},
@@ -188,25 +235,22 @@ def _los_probe_arena() -> ModelSOArena:
 
 
 @pytest.mark.integration
-def test_weapon_blocked_by_terrain_is_an_honest_typed_miss() -> None:
-    """A shot with an obstacle between shooter and target fires but cannot hit.
-
-    The wall pins both aggressive mechs on opposite sides; every shot is a
-    guaranteed miss carrying ``miss_reason=blocked_by_terrain`` — WEAPON_FIRED
-    is still emitted (heat/cooldown spent) but no HIT_RESOLVED / DAMAGE_APPLIED
-    ever follows.
+def test_weapon_fire_through_cover_takes_graduated_penalty() -> None:
+    """Shots through cover carry cover_penalty > 0 and a REDUCED (not zeroed)
+    hit probability — the pre-Rev2 guaranteed miss is gone, so covered shots
+    can still land and the ledger records exactly how much the terrain cost.
     """
     bus = InProcessEventBus()
     events: list[ModelSOEventEnvelope] = []
     bus.subscribe(events.append)
     runner = MatchRunner(
-        match_id="match.los.probe",
+        match_id="match.cover.probe",
         seed=7,
         loadout_a=load_loadout(_AGGRO),
         loadout_b=load_loadout(_AGGRO),
         bus=bus,
         max_ticks=10,
-        arena=_los_probe_arena(),
+        arena=_cover_probe_arena(),
         loadout_dir_a=_LOADOUTS,
         loadout_dir_b=_LOADOUTS,
         side_a="a",
@@ -215,18 +259,48 @@ def test_weapon_blocked_by_terrain_is_an_honest_typed_miss() -> None:
     runner.run()
 
     fired = [e for e in events if e.event_type is SOEventType.WEAPON_FIRED]
-    blocked = [
-        e
-        for e in fired
-        if e.payload.get("miss_reason") == SOWeaponMissReason.BLOCKED_BY_TERRAIN.value
-    ]
-    assert fired, "no weapons fired — LOS-block scenario never exercised the path"
-    assert blocked, "expected at least one blocked_by_terrain WEAPON_FIRED"
-    for e in blocked:
-        assert e.payload["hit_probability"] == 0.0
-    # Every shot was wall-blocked, so nothing resolved to a hit.
-    assert not [e for e in events if e.event_type is SOEventType.HIT_RESOLVED]
-    assert not [e for e in events if e.event_type is SOEventType.DAMAGE_APPLIED]
+    assert fired, "no weapons fired — cover-penalty path never exercised"
+    covered = [e for e in fired if float(e.payload["cover_penalty"]) > 0.0]
+    assert covered, "expected at least one WEAPON_FIRED through cover"
+    for e in covered:
+        # Graduated, not binary: the covered shot keeps a real hit chance.
+        assert 0.0 < float(e.payload["cover_penalty"]) <= 1.0
+        assert float(e.payload["hit_probability"]) > 0.0
+        # The retired hard-miss reason must not resurface.
+        assert "miss_reason" not in e.payload
+
+
+@pytest.mark.integration
+def test_sensor_confidence_degrades_through_cover() -> None:
+    """SENSOR_OBSERVATION through cover carries cover_cells > 0 and lower
+    confidence than a clean-lane reading from the same sensor (one signal,
+    two consumers)."""
+    bus = InProcessEventBus()
+    observations: list[ModelSOEventEnvelope] = []
+    bus.subscribe(observations.append, event_types=[SOEventType.SENSOR_OBSERVATION])
+    runner = MatchRunner(
+        match_id="match.cover.sensors",
+        seed=7,
+        loadout_a=load_loadout(_AGGRO),
+        loadout_b=load_loadout(_AGGRO),
+        bus=bus,
+        max_ticks=10,
+        arena=_cover_probe_arena(),
+        loadout_dir_a=_LOADOUTS,
+        loadout_dir_b=_LOADOUTS,
+        side_a="a",
+        side_b="b",
+    )
+    runner.run()
+
+    assert observations, "no sensor observations — cover degradation never exercised"
+    covered = [o for o in observations if int(o.payload["cover_cells"]) > 0]
+    clean = [o for o in observations if int(o.payload["cover_cells"]) == 0]
+    assert covered, "expected covered readings on the cover-probe arena"
+    if clean:
+        assert max(float(o.payload["confidence"]) for o in covered) < max(
+            float(o.payload["confidence"]) for o in clean
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -263,11 +337,12 @@ def test_match_started_arena_payload_round_trips(tmp_path: Path) -> None:
     parsed = ModelSOMatchStartedPayload.model_validate(started.payload)
     assert parsed.arena is not None
     assert parsed.arena.arena_id == "foundry"
+    assert parsed.arena.size == 60
     assert parsed.arena.obstacle_cells == arena.obstacle_cells
 
 
 # ---------------------------------------------------------------------------
-# Determinism + replay validity with terrain
+# Determinism + replay validity with cover terrain
 # ---------------------------------------------------------------------------
 
 
@@ -313,25 +388,53 @@ def test_replay_validity_holds_on_terrain_ledger(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Observation terrain awareness
+# Observation terrain awareness (terrain Rev 2 fields)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.unit
-def test_observation_reports_line_of_sight_and_blocked_directions() -> None:
+def test_observation_reports_cover_count_and_directions() -> None:
     state = _two_mech_state()
     mech_a = state.mech_states["mech.a.01"]  # at (5,5), enemy at (9,5)
 
-    # Clear line: LOS true, an obstacle due-east blocks exactly the E step.
+    # Clear line: LOS true, cover count 0; the cover cell due-east shows up in
+    # cover_directions (enterable, +clamber) and NOT in blocked_directions.
     clear = _build_observation(mech_a, state, [], {}, frozenset({(6, 4)}), 40)
     assert clear.has_line_of_sight_to_enemy is True
-    assert SOCompassDirection.NE in clear.blocked_directions
-    assert SOCompassDirection.E not in clear.blocked_directions
+    assert clear.cover_cells_to_enemy == 0
+    assert SOCompassDirection.NE in clear.cover_directions
+    assert clear.blocked_directions == ()
 
-    # Wall between (5,5) and (9,5): LOS false.
-    blocked = _build_observation(mech_a, state, [], {}, frozenset({(7, 5)}), 40)
-    assert blocked.has_line_of_sight_to_enemy is False
-    assert SOCompassDirection.E not in blocked.blocked_directions  # (6,5) is open
+    # Cover between (5,5) and (9,5): LOS false, count reflects the lane.
+    covered = _build_observation(mech_a, state, [], {}, frozenset({(7, 5)}), 40)
+    assert covered.has_line_of_sight_to_enemy is False
+    assert covered.cover_cells_to_enemy == 1
+    assert SOCompassDirection.E not in covered.cover_directions  # (6,5) is open
+
+
+@pytest.mark.unit
+def test_observation_blocked_directions_are_arena_edges_only() -> None:
+    mid = "match.corner"
+    a = _mech(mid, "mech.a.01", "player.a", 0, 0)
+    state = ModelSOMatchState(
+        match_id=mid,
+        tick=1,
+        status=SOMatchStatus.RUNNING,
+        seed=1,
+        max_ticks=50,
+        mech_states={a.mech_id: a},
+    )
+    obs = _build_observation(a, state, [], {}, frozenset({(1, 0)}), 40)
+    # Min corner: every direction with dx<0 or dy<0 leaves the grid; the cover
+    # cell due-east is NOT blocked (it is enterable) — it is cover.
+    assert set(obs.blocked_directions) == {
+        SOCompassDirection.N,
+        SOCompassDirection.NE,
+        SOCompassDirection.NW,
+        SOCompassDirection.W,
+        SOCompassDirection.SW,
+    }
+    assert obs.cover_directions == (SOCompassDirection.E,)
 
 
 @pytest.mark.unit
@@ -348,13 +451,5 @@ def test_observation_no_enemy_has_no_line_of_sight() -> None:
     )
     obs = _build_observation(a, state, [], {}, frozenset(), 40)
     assert obs.has_line_of_sight_to_enemy is False
-
-
-# ---------------------------------------------------------------------------
-# Movement pathing: the runner skirts terrain instead of butting against it
-#
-# The greedy-sidestep unit behaviour is pinned in tests/match/test_geometry.py;
-# its end-to-end effect (mechs route around the Foundry's obstacles without ever
-# occupying terrain) is covered by test_runner_never_places_a_mech_on_an_obstacle
-# above, which now exercises many more resolved moves per match.
-# ---------------------------------------------------------------------------
+    assert obs.cover_cells_to_enemy == 0
+    assert obs.estimated_hit_probability is None
