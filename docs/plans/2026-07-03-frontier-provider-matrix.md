@@ -10,6 +10,12 @@
 > we have Gemini Vertex, GLM (api key) and OpenRouter — to test local vs
 > frontier and see if recorded events from frontier models help local models
 > learn. Everything should be doable through contract overlays."
+> **Operator decision (2026-07-03):** "don't use gemini, use glm — gemini is
+> constantly having outages." Gemini is REJECTED as a provider row on
+> reliability grounds, superseding the "Gemini Vertex" item in the brief
+> above. GLM (`glm-5.2` family, direct z.ai, already shipped and keyed) is
+> the PRIMARY frontier provider; OpenRouter (free-tier) remains for breadth.
+> See §3.
 
 ## Core principle
 
@@ -17,8 +23,8 @@
 canonical; an overlay is a small pure-data YAML that swaps specific fields
 (provider binding, model id, timeout, max_tokens) onto a base contract at
 composition time. The matrix is: base persona pilots (berserker, sniper —
-already exist) **×** one small overlay per provider (`gemini.yaml`,
-`glm.yaml`, `openrouter_<model>.yaml`, `qwen35.yaml`, `deepseek.yaml`) — NOT a
+already exist) **×** one small overlay per provider (`glm.yaml`,
+`openrouter_<model>.yaml`, `qwen35.yaml`, `deepseek.yaml`) — NOT a
 pilot file per model × persona.
 
 **This principle is not aspirational — the file explosion it forbids is
@@ -29,7 +35,7 @@ against the sniper persona again. `ModelSOLlmPilotParams`
 (`contracts/pilot.py`) declares exactly two fields — `persona`, `provider` —
 with `extra="forbid"`. That is the entire variation surface between every LLM
 pilot file that exists. Six near-duplicate files today for two personas × three
-providers; a Gemini/OpenRouter/GLM matrix on top of that under the current
+providers; a GLM/OpenRouter matrix on top of that under the current
 one-full-file-per-combo pattern would be a dozen more copies of the same nine
 lines. The overlay mechanism below exists to stop that growth curve.
 
@@ -95,7 +101,7 @@ composition mechanism:
   discipline the pilot contracts already enforce, applied to the merge step
   instead of only the base load.
 - **Overlay files are minimal**, not full pilot specs: `{ target:
-  pilot.llm.berserker, parameters: { provider: gemini } }`. No `id`,
+  pilot.llm.berserker, parameters: { provider: glm-5.2 } }`. No `id`,
   `display_name`, `lineage`, or `archetype` duplication — those come from the
   base.
 - **`--overlay` on `so run` is new.** Today's `--llm-provider` flag
@@ -114,34 +120,42 @@ exists and needs no engine change (§4). Endpoints are COMPLETE, verbatim URLs
 per the repo's own doctrine (`client_http.py` posts `endpoint_url` byte-for-
 byte, no rstrip/append).
 
-- **Gemini.** API key on the Gemini API's OpenAI-compatible endpoint:
-  `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
-  (the brief's `.../v1beta/openai/` is the base; the complete-URL doctrine
-  requires the `/chat/completions` suffix appended in the contract, not at
-  call time) — drop-in for `client_http.py`, no new client code. **True
-  Vertex (service-account auth) is explicitly rejected** — the brief says
+- **Gemini — REJECTED (2026-07-03, operator decision).** "don't use gemini,
+  use glm — gemini is constantly having outages." This is a reliability
+  rejection, not a walk-back of the earlier architecture analysis: the
+  brief's API-key/OpenAI-compatible Gemini-API integration point
+  (`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`,
+  drop-in for `client_http.py`, no new client code) was technically viable.
+  It is rejected anyway, on operational grounds, layered on top of an
+  earlier one. **True Vertex (service-account auth) was already rejected on
+  architecture grounds — folded into this same line item.** The brief says
   "Vertex" but the described integration point (API key, OpenAI-compatible
-  endpoint, drop-in for `client_http`) is the Gemini API, not Vertex AI's
-  service-account/IAM auth model. Vertex would need a second, incompatible
-  auth path (`google-auth`, service-account JSON, no bearer-token header) for
-  zero benefit over the API-key endpoint at this scale — unneeded complexity,
-  rejected.
-- **GLM.** Already shipped. `providers.yaml` has `glm-5.2`/`glm-5.1`/`glm-5`,
-  all direct to `https://api.z.ai/api/coding/paas/v4/chat/completions` with
+  endpoint) is the Gemini API, not Vertex AI's service-account/IAM auth
+  model; Vertex would need a second, incompatible auth path (`google-auth`,
+  service-account JSON, no bearer-token header) for zero benefit over the
+  API-key endpoint at this scale. **Net: no Gemini row, no Vertex row** —
+  neither survives, for two independent reasons (architecture, then
+  reliability).
+- **GLM — PRIMARY frontier provider.** Already shipped. `providers.yaml` has
+  `glm-5.2`/`glm-5.1`/`glm-5`, all direct to
+  `https://api.z.ai/api/coding/paas/v4/chat/completions` with
   `api_key_env: LLM_GLM_API_KEY` — never a paid aggregator, per the repo's own
   routing-doctrine comment in that file. Nothing to add here beyond an
-  overlay YAML naming one of the existing `provider_id`s.
+  overlay YAML naming one of the existing `provider_id`s (`glm-5.2` family).
+  With Gemini rejected, GLM is the frontier row this matrix runs against by
+  default.
 - **OpenRouter.** FREE models only (org policy —
   `feedback_openrouter_only_for_free_models`). Endpoint:
   `https://openrouter.ai/api/v1/chat/completions`, `api_key_env:
   OPENROUTER_API_KEY`. **Which model ids are free is not pinned in this
   note** — OpenRouter's free-tier catalog changes; hardcoding a model id here
   would go stale. Pin the exact free model id(s) at dispatch time against
-  OpenRouter's live model list, not from this document.
+  OpenRouter's live model list, not from this document. Secondary to GLM —
+  a breadth/comparison row, not the primary frontier signal.
 - **qwen35 / deepseek.** Already shipped in `providers.yaml`
   (`qwen35`, `deepseek`, and `qwen27` — timeout/max_tokens tuned with
   measured-latency evidence comments, deepseek's 120s/2048-token ceiling
-  being the precedent this note's Gemini/OpenRouter entries should match if
+  being the precedent this note's OpenRouter entry should match if
   probing surfaces similar reasoning-model latency). These need zero new
   provider rows — only an overlay YAML referencing the existing
   `provider_id`.
@@ -156,9 +170,10 @@ already exists, under the name `api_key_env`: `ProviderEndpoint.api_key_env`
 ._resolve_auth_header()` reads it at call time and raises before any network
 call if it is unset/empty (`missing_api_key`, fail-closed, no
 unauthenticated request). The GLM entries already exercise this path today
-(`LLM_GLM_API_KEY`). Gemini and OpenRouter entries need `GOOGLE_API_KEY` and
-`OPENROUTER_API_KEY` respectively — same mechanism, no code change, just two
-new `providers.yaml` rows plus the operator populating those env vars.
+(`LLM_GLM_API_KEY`). OpenRouter entries need `OPENROUTER_API_KEY` — same
+mechanism, no code change, just one new `providers.yaml` row plus the
+operator populating that env var. (Gemini is rejected, §3 — no
+`GOOGLE_API_KEY` wiring needed.)
 
 **Net effect on scope:** the secrets layer is not an engine change at all.
 **Overlay composition (§2) is the only real engine change this note
@@ -198,7 +213,7 @@ picker browses the resulting ledgers same as any other recorded match.
 Frontier ledgers become exemplar packs, using the exemplar cross-pollination
 design's contract format (`contracts_data/exemplars/*.yaml`) unchanged — this
 note adds a *source*, not a new pack shape. First experiment once providers
-land: frontier-trace exemplars (Gemini, GLM, OpenRouter-free) injected into
+land: frontier-trace exemplars (GLM primary, OpenRouter-free for breadth) injected into
 LOCAL pilots (qwen35/qwen27/deepseek) on the existing per-tick build, paired
 batteries + the exemplar doc's behavioral-drift metrics (§6 there: action-
 category distribution divergence, engagement-range profile) — not win-rate
@@ -213,11 +228,13 @@ matrix.
   The one real engine change (§2, §5), TDD-first per repo standard. No
   `api_key_env`/secrets work needed (§4 — already shipped).
 - **(b) Provider entries + per-provider overlay YAMLs + smoke probe each
-  endpoint.** `gemini.yaml`, `glm.yaml`, `openrouter_<model>.yaml` (model id
-  pinned at dispatch time, §3), `qwen35.yaml`, `deepseek.yaml`. Probe each
-  live endpoint once (latency/token-shape characterization, deepseek's
-  `providers.yaml` comment block is the precedent for what evidence that
-  probe should capture) before trusting a timeout/max_tokens value.
+  endpoint.** No Gemini smoke probe — GLM (primary), OpenRouter, and
+  qwen35/deepseek are the matrix (§3). `glm.yaml`, `openrouter_<model>.yaml`
+  (model id pinned at dispatch time, §3), `qwen35.yaml`, `deepseek.yaml`.
+  Probe each live endpoint once (latency/token-shape characterization,
+  deepseek's `providers.yaml` comment block is the precedent for what
+  evidence that probe should capture) before trusting a timeout/max_tokens
+  value.
 - **(c) One recorded match per frontier provider**, ledger + screenshot
   verified per the standing pixels-not-selectors rule.
 - **(d) Matrix batteries via `learn-experiment`**, per §6.
