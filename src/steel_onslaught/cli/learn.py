@@ -21,13 +21,14 @@ Phase 2 meta is the parent pairing; pool-wide metas arrive with populations
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
 import click
 from pydantic import ValidationError
 
-from steel_onslaught.contracts.lineage import spec_hash
+from steel_onslaught.contracts.lineage import ParamDict, spec_hash
 from steel_onslaught.contracts.pilot_registry import load_pilot_spec
 from steel_onslaught.learning.duel_evaluator import DuelEvaluator
 from steel_onslaught.learning.lineage_store import write_lineage_record
@@ -40,11 +41,27 @@ from steel_onslaught.learning.loop import (
 from steel_onslaught.learning.protocols import ModelSOPairedComparison
 from steel_onslaught.learning.spec_adapter import PilotSpecView
 from steel_onslaught.learning.stats import wilson_interval
+from steel_onslaught.llm.context_arms import ContextArm
+from steel_onslaught.llm.schemas import ProtocolLlmClient
+from steel_onslaught.llm.tuner import tune
 
 DEFAULT_LINEAGE_ROOT = Path(__file__).parent.parent.parent.parent / "contracts_data" / "lineage"
 
 _EXISTING_FILE = click.Path(exists=True, dir_okay=False, path_type=Path)
 _DIR_PATH = click.Path(file_okay=False, path_type=Path)
+
+
+def _make_llm_client(provider: str) -> ProtocolLlmClient:
+    """Build the LLM client for the tuner from the provider name."""
+    if provider == "stub":
+        from steel_onslaught.llm.stub import StubLlmClient
+
+        return StubLlmClient()
+    from steel_onslaught.llm.client_http import OpenAICompatibleClient
+
+    return OpenAICompatibleClient()
+
+    return OpenAICompatibleClient()
 
 
 def _run_learn(
@@ -61,6 +78,8 @@ def _run_learn(
     lineage_root: Path,
     workdir: Path,
     recorded_at: datetime,
+    candidates: Sequence[tuple[ParamDict, str]] | None = None,
+    generator_id: str | None = None,
 ) -> tuple[ModelSOLearnResult, Path | None]:
     """The testable composition; the caller injects the clock.
 
@@ -95,6 +114,8 @@ def _run_learn(
         evaluator=evaluator,
         opponent_spec_hashes=[spec_hash(archetype, parent_params)],
         config=config,
+        candidates=candidates,
+        generator_id=generator_id,
     )
     record_path: Path | None = None
     if result.record is not None:
@@ -221,6 +242,24 @@ def _print_summary(result: ModelSOLearnResult, record_path: Path | None) -> None
     required=True,
     help="Evaluation scratch; retains gate ledgers as replay evidence.",
 )
+@click.option(
+    "--generator",
+    type=click.Choice(["search", "llm"]),
+    default="search",
+    help="Candidate generator: 'search' (deterministic) or 'llm' (LLM tuner).",
+)
+@click.option(
+    "--llm-arm",
+    type=click.Choice([a.value for a in ContextArm]),
+    default="llm_off",
+    help="Context arm for the LLM tuner (addendum §3.3).",
+)
+@click.option(
+    "--llm-provider",
+    type=click.Choice(["stub", "openai-compat"]),
+    default="stub",
+    help="LLM provider for the tuner.",
+)
 def learn_command(
     archetype: str,
     parent_path: Path,
@@ -233,14 +272,32 @@ def learn_command(
     max_ticks: int,
     lineage_root: Path,
     workdir: Path,
+    generator: str,
+    llm_arm: str,
+    llm_provider: str,
 ) -> None:
     """Bounded pilot-spec search with promotion gate and hidden-seed holdout."""
     recorded_at = datetime.now(UTC)  # the single wall-clock read (Decision #4)
+    strategy = SOSearchStrategy(strategy_name)
+    # If --generator llm, force EXTERNAL strategy and materialize candidates now.
+    candidates = None
+    generator_id = None
+    if generator == "llm":
+        strategy = SOSearchStrategy.EXTERNAL
+        client = _make_llm_client(llm_provider)
+        candidates, generator_id = tune(
+            client=client,
+            arm=ContextArm(llm_arm),
+            archetype=archetype,
+            parent_params=PilotSpecView(load_pilot_spec(parent_path)).parameters,
+            bounds=PilotSpecView(load_pilot_spec(parent_path)).bounds,
+            n_proposals=max_evaluations - 1,
+        )
     try:
         result, record_path = _run_learn(
             archetype=archetype,
             parent_path=parent_path,
-            strategy=SOSearchStrategy(strategy_name),
+            strategy=strategy,
             n_search_seeds=n_search_seeds,
             n_holdout_seeds=n_holdout_seeds,
             max_evaluations=max_evaluations,
@@ -250,6 +307,8 @@ def learn_command(
             lineage_root=lineage_root,
             workdir=workdir,
             recorded_at=recorded_at,
+            candidates=candidates,
+            generator_id=generator_id,
         )
     except (ValueError, ValidationError) as exc:
         raise click.ClickException(str(exc)) from exc

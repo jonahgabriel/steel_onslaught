@@ -32,7 +32,7 @@ DEFAULT_PILOTS_DIR = Path(__file__).parent.parent.parent.parent / "contracts_dat
 
 # Characterization order from the MVP `_pilot_for` (Task 5 step 0): substring
 # checks ran aggressive -> defensive -> predictive; first match wins.
-_ARCHETYPE_FALLBACK_ORDER: tuple[str, ...] = ("aggressive", "defensive", "predictive")
+_ARCHETYPE_FALLBACK_ORDER: tuple[str, ...] = ("aggressive", "defensive", "predictive", "llm")
 
 _TEMPLATE_ID_FORMAT = "pilot.template.{archetype}"
 

@@ -123,11 +123,37 @@ def _pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
             return DefensivePilot(spec=spec)
         case "predictive":
             return PredictivePilot(spec=spec)
+        case "llm":
+            return _llm_pilot_from_spec(spec)
         case _:
             # archetype is a Literal, so this is only reachable via a spec that
             # bypassed validation — fail loudly rather than yielding a mech that
             # silently never acts (ReducerPilotTick skips None pilot entries).
             raise ValueError(f"unknown pilot archetype {spec.archetype!r} (spec id: {spec.id!r})")
+
+
+def _llm_pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
+    """Build an LLMPilot from a spec with archetype='llm'.
+
+    Resolves the persona + provider from the spec's categorical params, then
+    constructs the appropriate client (stub for offline, openai-compat for real).
+    """
+    from steel_onslaught.contracts.pilot import ModelSOLlmPilotParams
+    from steel_onslaught.llm.pilot import LLMPilot
+    from steel_onslaught.llm.schemas import ProtocolLlmClient
+
+    assert isinstance(spec.parameters, ModelSOLlmPilotParams)
+    params = spec.parameters
+    client: ProtocolLlmClient
+    if params.provider == "stub":
+        from steel_onslaught.llm.stub import StubLlmClient
+
+        client = StubLlmClient()
+    else:
+        from steel_onslaught.llm.client_http import OpenAICompatibleClient
+
+        client = OpenAICompatibleClient()
+    return LLMPilot.from_persona_id(client=client, persona_id=params.persona)
 
 
 def _clamp(value: int, magnitude: int) -> int:
