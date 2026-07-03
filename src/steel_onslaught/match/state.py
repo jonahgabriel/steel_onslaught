@@ -188,6 +188,12 @@ class ModelSOMatchState(BaseModel):
     seed: int = Field(ge=0, description="Per-match RNG seed recorded by MATCH_STARTED")
     max_ticks: int = Field(gt=0, description="Hard upper bound on match length in ticks")
     mech_states: dict[str, ModelSOMechRuntimeState] = Field(default_factory=dict)
+    # Card system (Phase 1). Each seat's current hand as card ids, keyed by
+    # mech_id, folded from HAND_DEALT events. Empty for non-card matches, so the
+    # field defaults equal on both sides of a comparison and does not perturb
+    # existing match-state equality or replay-validity. Deals are BY SEAT for
+    # side-swap symmetry; the mech_id is the per-seat key on the single ledger.
+    hands: dict[str, tuple[str, ...]] = Field(default_factory=dict)
     winner_id: str | None = Field(default=None, description="Winning player_id; None on draws")
     end_reason: SOMatchEndReason | None = None
 

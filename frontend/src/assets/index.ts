@@ -6,6 +6,18 @@
  * `currentColor` and the `--so-side` custom property (see {@link sideStyle}).
  */
 
+// Card assets (card system Phase 1)
+export {
+  CARD_CATEGORY_GLYPH,
+  CardFace,
+  type CardFaceProps,
+  type CardGlyphProps,
+  GlyphCardAttack,
+  GlyphCardMovement,
+  GlyphCardRotate,
+  GlyphCardSpecial,
+  GlyphCardVent,
+} from "./cards";
 // Deck furniture
 export {
   AwaitingTransmission,

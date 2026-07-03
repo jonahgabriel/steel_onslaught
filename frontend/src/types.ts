@@ -54,6 +54,10 @@ export const SO_EVENT_TYPES = [
   "match_scored",
   "llm_completion_requested",
   "llm_completion_resolved",
+  "hand_dealt",
+  "plan_committed",
+  "register_resolved",
+  "cards_discarded",
 ] as const;
 
 export type SOEventType = (typeof SO_EVENT_TYPES)[number];
@@ -182,6 +186,12 @@ export interface PilotDecisionMadePayload {
   confidence: number;
   considered_actions: ConsideredAction[];
   rationale: string | null;
+  /**
+   * The card played from hand (card system Phase 1); `null` for REMAIN and for
+   * non-card matches.  Always emitted by the backend `_decision_payload`, so it
+   * is a first-class parsed field — not an unknown-field reject.
+   */
+  card_id: string | null;
 }
 
 /** Intent payloads mirror Python's open `dict[str, Any]` action params. */
@@ -357,6 +367,56 @@ export interface MatchScoredPayload {
   is_draw: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Card-system payloads (Phase 1) — mirror of
+// steel_onslaught.events.card_payloads. Deals are BY SEAT (not by pilot).
+// ---------------------------------------------------------------------------
+
+/** Mirror of ModelSOHandDealtPayload — a seat's freshly dealt hand. */
+export interface HandDealtPayload {
+  seat: string;
+  deck_id: string;
+  card_ids: string[];
+  hand_size: number;
+  deck_remaining: number;
+  reshuffled: boolean;
+}
+
+/** One register slot in a committed plan (mirror of ModelSOPlanRegister). */
+export interface PlanRegister {
+  register_index: number;
+  card_id: string;
+}
+
+/** Mirror of ModelSOPlanCommittedPayload — a seat's ordered register program. */
+export interface PlanCommittedPayload {
+  seat: string;
+  registers: PlanRegister[];
+  rationale: string | null;
+  confidence: number;
+}
+
+/** Mirror of ModelSORegisterResolvedPayload — one register's resolution. */
+export interface RegisterResolvedPayload {
+  seat: string;
+  register_index: number;
+  /** null for an auto-REMAIN register (REMAIN is not a card). */
+  card_id: string | null;
+  action: string;
+  outcome: string;
+  priority: number;
+  priority_rank: number;
+  /** Set only when outcome is "auto_remain" (empty-register rule). */
+  fill_reason: string | null;
+}
+
+/** Mirror of ModelSOCardsDiscardedPayload — cards leaving a seat's hand. */
+export interface CardsDiscardedPayload {
+  seat: string;
+  card_ids: string[];
+  reason: string;
+}
+
 export interface PayloadMap {
   match_started: MatchStartedPayload;
   match_tick: MatchTickPayload;
@@ -387,6 +447,10 @@ export interface PayloadMap {
   match_scored: MatchScoredPayload;
   llm_completion_requested: LlmCompletionRequestedPayload;
   llm_completion_resolved: LlmCompletionResolvedPayload;
+  hand_dealt: HandDealtPayload;
+  plan_committed: PlanCommittedPayload;
+  register_resolved: RegisterResolvedPayload;
+  cards_discarded: CardsDiscardedPayload;
 }
 
 // ---------------------------------------------------------------------------
@@ -794,7 +858,15 @@ const PAYLOAD_PARSERS: PayloadParsers = {
     const record = asRecord(value, context);
     rejectUnknown(
       record,
-      ["action", "action_params", "reason_code", "confidence", "considered_actions", "rationale"],
+      [
+        "action",
+        "action_params",
+        "reason_code",
+        "confidence",
+        "considered_actions",
+        "rationale",
+        "card_id",
+      ],
       context,
     );
     const considered = record["considered_actions"];
@@ -815,6 +887,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
         };
       }),
       rationale: nullableStr(record, "rationale", context),
+      card_id: nullableStr(record, "card_id", context),
     };
   },
   move_intent: (value, context) => openRecord(value, context),
@@ -1111,6 +1184,79 @@ const PAYLOAD_PARSERS: PayloadParsers = {
       prompt_tokens: num(record, "prompt_tokens", context),
       completion_tokens: num(record, "completion_tokens", context),
       text_len: num(record, "text_len", context),
+    };
+  },
+  hand_dealt: (value, context) => {
+    const record = asRecord(value, context);
+    rejectUnknown(
+      record,
+      ["seat", "deck_id", "card_ids", "hand_size", "deck_remaining", "reshuffled"],
+      context,
+    );
+    return {
+      seat: str(record, "seat", context),
+      deck_id: str(record, "deck_id", context),
+      card_ids: strArray(record, "card_ids", context),
+      hand_size: num(record, "hand_size", context),
+      deck_remaining: num(record, "deck_remaining", context),
+      reshuffled: bool(record, "reshuffled", context),
+    };
+  },
+  plan_committed: (value, context) => {
+    const record = asRecord(value, context);
+    rejectUnknown(record, ["seat", "registers", "rationale", "confidence"], context);
+    const registers = record["registers"];
+    if (!Array.isArray(registers)) {
+      fail(context, 'field "registers" must be an array');
+    }
+    return {
+      seat: str(record, "seat", context),
+      registers: registers.map((item, index) => {
+        const inner = asRecord(item, `${context}.registers[${index}]`);
+        rejectUnknown(inner, ["register_index", "card_id"], `${context}.registers[${index}]`);
+        return {
+          register_index: num(inner, "register_index", context),
+          card_id: str(inner, "card_id", context),
+        };
+      }),
+      rationale: nullableStr(record, "rationale", context),
+      confidence: num(record, "confidence", context),
+    };
+  },
+  register_resolved: (value, context) => {
+    const record = asRecord(value, context);
+    rejectUnknown(
+      record,
+      [
+        "seat",
+        "register_index",
+        "card_id",
+        "action",
+        "outcome",
+        "priority",
+        "priority_rank",
+        "fill_reason",
+      ],
+      context,
+    );
+    return {
+      seat: str(record, "seat", context),
+      register_index: num(record, "register_index", context),
+      card_id: nullableStr(record, "card_id", context),
+      action: str(record, "action", context),
+      outcome: str(record, "outcome", context),
+      priority: num(record, "priority", context),
+      priority_rank: num(record, "priority_rank", context),
+      fill_reason: nullableStr(record, "fill_reason", context),
+    };
+  },
+  cards_discarded: (value, context) => {
+    const record = asRecord(value, context);
+    rejectUnknown(record, ["seat", "card_ids", "reason"], context);
+    return {
+      seat: str(record, "seat", context),
+      card_ids: strArray(record, "card_ids", context),
+      reason: str(record, "reason", context),
     };
   },
 };

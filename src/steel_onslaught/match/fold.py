@@ -185,6 +185,13 @@ class MatchStateFold:
         )
         self._boilers: dict[str, ReducerBoiler] = {}
         self._mech_states: dict[str, ModelSOMechRuntimeState] = {}
+        # Card system (Phase 1). Each seat's current hand (card ids), keyed by
+        # mech_id, folded from HAND_DEALT (a full-hand snapshot). The other three
+        # card events (PLAN_COMMITTED / REGISTER_RESOLVED / CARDS_DISCARDED) stay
+        # fold no-ops — HAND_DEALT already reflects the post-discard hand, so
+        # combat state and replay-validity are untouched for non-card matches
+        # (empty hands) and reconstructed exactly for card matches.
+        self._hands: dict[str, tuple[str, ...]] = {}
         # Obstacle terrain, captured from the MATCH_STARTED arena block (empty
         # for open-field / pre-terrain ledgers). Ledger-derived, so the replay
         # fold reconstructs identical terrain from the same event stream.
@@ -198,8 +205,10 @@ class MatchStateFold:
 
     @property
     def state(self) -> ModelSOMatchState:
-        """Composite canonical state: lifecycle authority + mech detail."""
-        return self._lifecycle.state.model_copy(update={"mech_states": dict(self._mech_states)})
+        """Composite canonical state: lifecycle authority + mech detail + hands."""
+        return self._lifecycle.state.model_copy(
+            update={"mech_states": dict(self._mech_states), "hands": dict(self._hands)}
+        )
 
     def handle(self, event: ModelSOEventEnvelope) -> None:
         """``EventHandler``-shaped adapter for ``EventBus.subscribe``.
@@ -273,6 +282,8 @@ class MatchStateFold:
                     self._on_flag_drop(event, field="alive")
                 case SOEventType.PILOT_KILLED:
                     self._on_flag_drop(event, field="pilot_alive")
+                case SOEventType.HAND_DEALT:
+                    self._on_hand_dealt(event)
                 case _:
                     pass  # intents, observations, telemetry: no state delta
         finally:
@@ -444,6 +455,20 @@ class MatchStateFold:
                     },
                 )
             )
+
+    def _on_hand_dealt(self, event: ModelSOEventEnvelope) -> None:
+        """Fold a HAND_DEALT full-hand snapshot into ``hands`` (card system Phase 1).
+
+        HAND_DEALT carries the seat's full post-deal hand as card ids, keyed on
+        the single ledger by the subject mech_id. Replacing (not appending) keeps
+        the fold a pure function of the event stream: the last HAND_DEALT per
+        mech before a tick fully determines its hand, so live and replay folds
+        reconstruct identical hands. Does not touch mech/combat state.
+        """
+        self._hands = {
+            **self._hands,
+            event.subject.mech_id: tuple(str(cid) for cid in event.payload["card_ids"]),
+        }
 
     # ------------------------------------------------------------------
     # Per-tick sub-steps

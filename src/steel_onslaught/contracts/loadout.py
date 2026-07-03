@@ -79,6 +79,16 @@ class ModelSOLoadout(BaseModel):
             "spec's id must equal pilot_id and must name a non-null lineage.parent."
         ),
     )
+    deck_id: str | None = Field(
+        default=None,
+        pattern=r"^deck\.",
+        description=(
+            "Optional action-deck reference (card system). Selects the deck this "
+            "loadout fields; None resolves to the default deck via "
+            "DeckRegistry.resolve. Mirrors how pilot_id/chassis_id reference their "
+            "contracts — the reference pattern for per-loadout/chassis deck choice."
+        ),
+    )
     modules: ModelSOLoadoutModules
     budgets: ModelSOLoadoutBudgets
 

@@ -23,6 +23,7 @@ from typing import Any, Literal, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
+from steel_onslaught.contracts.card import ModelSOCard
 
 # ---------------------------------------------------------------------------
 # Enums
@@ -60,6 +61,12 @@ class SOPilotReasonCode(StrEnum):
     # the LLM call failed / returned an invalid action.
     LLM_DECISION = "llm_decision"
     LLM_FALLBACK = "llm_fallback"
+    # Card system (Phase 1): the pilot's preferred action's card category was
+    # not playable in hand, so it substituted the best available card or held.
+    NO_CARD_IN_HAND = "no_card_in_hand"
+    # Card system (Phase 1): the LLM named a card it does not hold (or one that
+    # cannot resolve this tick); a distinct, honestly-logged REMAIN fallback.
+    LLM_ILLEGAL_CARD = "llm_illegal_card"
 
 
 # ---------------------------------------------------------------------------
@@ -158,6 +165,12 @@ class ModelSOPilotObservation(BaseModel):
     has_line_of_sight_to_enemy: bool = False
     blocked_directions: tuple[SOCompassDirection, ...] = ()
 
+    # Card system (Phase 1). The seat's current hand as typed card contracts.
+    # Empty for non-card matches — pilots then behave exactly as before (the
+    # hand constraint is a no-op on an empty hand). When present, the pilot may
+    # only act via a card in this hand; REMAIN is always legal and is not a card.
+    hand: tuple[ModelSOCard, ...] = ()
+
     # Enemy state as observed (noisy, possibly stale; newest last).
     enemy_observations: list[ModelSOSensorReading]
 
@@ -188,6 +201,12 @@ class ModelSOPilotDecision(BaseModel):
     action_params: dict[str, Any] = Field(
         default_factory=dict, description="Kwargs for the chosen action, per action type"
     )
+    # Card system (Phase 1): the card played from hand to produce this action
+    # (None for REMAIN — REMAIN is not a card — and for non-card matches). The
+    # runner reads this to drive the discard + draw lifecycle and to surface the
+    # played card in the ledger; it is EXCLUDED from model_dump so the canonical
+    # decision serialization (and the pre-card golden oracles) stay byte-stable.
+    card_id: str | None = Field(default=None, exclude=True)
     reason_code: SOPilotReasonCode
     confidence: float
     considered_actions: list[ModelSOConsideredAction]
@@ -231,12 +250,24 @@ _ALWAYS_AVAILABLE: frozenset[SOPilotAction] = frozenset(
 def available_actions(observation: ModelSOPilotObservation) -> frozenset[SOPilotAction]:
     """Actions the schema layer can prove available for this observation.
 
+    When the observation carries a hand (a card match), the action space is
+    HAND-CONSTRAINED: only REMAIN plus the actions a playable card in hand
+    enables. With an empty hand (non-card match) the legacy unconstrained rules
+    apply, so pre-card behavior — and the golden pilot batteries — are exact:
+
     - SWITCH_MODE requires the mode lock to have expired.
     - FIRE_WEAPON requires at least one weapon off cooldown whose pressure
       cost the boiler can currently afford.
     - Everything else is always schema-available; downstream intent reducers
       own the finer-grained checks (target validity, module state, etc.).
     """
+    if observation.hand:
+        # Deferred import: steel_onslaught.cards.play imports this module, so a
+        # top-level import would be circular. Only reached on card matches.
+        from steel_onslaught.cards.play import hand_constrained_actions
+
+        return hand_constrained_actions(observation)
+
     actions = set(_ALWAYS_AVAILABLE)
     if observation.mode_lock_expired:
         actions.add(SOPilotAction.SWITCH_MODE)

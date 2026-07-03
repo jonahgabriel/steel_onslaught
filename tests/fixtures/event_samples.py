@@ -34,7 +34,18 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid5
 
+from steel_onslaught.cards.actions import action_for_card
+from steel_onslaught.cards.dealer import DealerCompute
+from steel_onslaught.cards.registry import CardRegistry, DeckRegistry
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
+from steel_onslaught.events.card_payloads import (
+    ModelSOCardsDiscardedPayload,
+    ModelSOHandDealtPayload,
+    ModelSOPlanCommittedPayload,
+    ModelSOPlanRegister,
+    ModelSORegisterResolvedPayload,
+    SORegisterOutcome,
+)
 from steel_onslaught.events.envelope import (
     ModelSOEventEnvelope,
     ModelSOEventSubject,
@@ -43,6 +54,7 @@ from steel_onslaught.events.envelope import (
 )
 from steel_onslaught.llm.effect import LlmCompletionEffect
 from steel_onslaught.llm.stub import StubLlmClient
+from steel_onslaught.match.rng import MatchRng
 from steel_onslaught.match.state import ModelSOMechRuntimeState
 from steel_onslaught.pilots.schemas import ModelSOPosition
 from steel_onslaught.reducers.scoring import (
@@ -72,6 +84,71 @@ _LLM_PERSONA = "berserker"
 # event (uuid5 from a fixed namespace + the fixture match id — stable across
 # runs so the checked-in JSON fixtures don't churn).
 _CORRELATION_ID: UUID = uuid5(UUID(int=0), _MATCH_ID)
+
+# Fixed seed / seat for the card-event fixtures. The DealerCompute deal — and
+# therefore the HAND_DEALT card ids — is a pure function of (seed, tick, seat,
+# deck), so the fixtures stay deterministic across runs.
+_CARD_MATCH_SEED = 20260703
+_CARD_SEAT = "a"
+
+
+def _card_event_payloads() -> dict[SOEventType, dict[str, Any]]:
+    """The four card-system event payloads, in declaration order.
+
+    HAND_DEALT is genuinely COMPUTED by running the real ``DealerCompute`` over
+    the default deck contract (seeded, deterministic); the plan/register/discard
+    payloads are built from the resulting hand so the fixtures cross-reference
+    real card ids. All are dumped from their typed payload models (never
+    hand-authored dicts).
+    """
+    decks = DeckRegistry.load()
+    cards = CardRegistry.load()
+    decks.validate_against_cards(cards)
+    deck = decks.default()
+    deal = DealerCompute().spawn_deal_for_seat(
+        deck=deck, match_rng=MatchRng(match_seed=_CARD_MATCH_SEED), seat=_CARD_SEAT, tick=0
+    )
+    hand = deal.hand
+    lead_card = cards.require(hand[0])
+
+    hand_dealt = ModelSOHandDealtPayload(
+        seat=_CARD_SEAT,
+        deck_id=deck.id,
+        card_ids=hand,
+        hand_size=deck.hand_size,
+        deck_remaining=len(deal.state.draw_pile),
+        reshuffled=deal.reshuffled,
+    )
+    plan_committed = ModelSOPlanCommittedPayload(
+        seat=_CARD_SEAT,
+        registers=tuple(
+            ModelSOPlanRegister(register_index=i, card_id=card_id) for i, card_id in enumerate(hand)
+        ),
+        rationale="Program the whole hand: pressure the opponent, vent last.",
+        confidence=0.8,
+    )
+    register_resolved = ModelSORegisterResolvedPayload(
+        seat=_CARD_SEAT,
+        register_index=0,
+        card_id=lead_card.id,
+        action=action_for_card(lead_card).value,
+        outcome=SORegisterOutcome.RESOLVED,
+        priority=lead_card.priority,
+        priority_rank=0,
+        fill_reason=None,
+    )
+    cards_discarded = ModelSOCardsDiscardedPayload(
+        seat=_CARD_SEAT,
+        card_ids=(lead_card.id,),
+        reason="played",
+    )
+    return {
+        SOEventType.HAND_DEALT: hand_dealt.model_dump(mode="json"),
+        SOEventType.PLAN_COMMITTED: plan_committed.model_dump(mode="json"),
+        SOEventType.REGISTER_RESOLVED: register_resolved.model_dump(mode="json"),
+        SOEventType.CARDS_DISCARDED: cards_discarded.model_dump(mode="json"),
+    }
+
 
 _ULID_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32 (ULID)
 
@@ -204,6 +281,9 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
                 {"action": "fire_weapon", "score": 0.9},
                 {"action": "move", "score": 0.4},
             ],
+            # card_id mirrors the real ``_decision_payload`` emitter (pilot_tick):
+            # always present, None for REMAIN and for non-card matches.
+            "card_id": None,
         },
         SOEventType.MOVE_INTENT: {"direction": "toward_enemy", "speed": "full"},
         SOEventType.WEAPON_FIRE_INTENT: {"weapon_id": "module.weapon.machine_gun"},
@@ -293,6 +373,9 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
         },
         SOEventType.MATCH_ENDED: {"reason": "last_mech_standing", "winner_id": "player.a"},
         SOEventType.MATCH_SCORED: scored.model_dump(mode="json"),
+        # Card-system events (Phase 1): HAND_DEALT is computed by the real
+        # DealerCompute; the rest are dumped from their typed payload models.
+        **_card_event_payloads(),
     }
 
 

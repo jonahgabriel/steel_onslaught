@@ -1,0 +1,39 @@
+---
+# ONEX Node Contract — Card dealer (compute node).
+#
+# Declares DealerCompute as an ONEX compute node: a pure, deterministic
+# seeded Fisher-Yates shuffle + draw. Pure in (match_seed, tick, seat,
+# deck_state) via the MatchRng seeded pure-function pattern — no wall-clock,
+# no global randomness, no I/O. hand_size is read from the deck contract,
+# never hardcoded. It COMPUTES the dealt hand + remaining deck state; the
+# runner/reducer publishes the HAND_DEALT / CARDS_DISCARDED evidence events.
+name: dealer_compute
+contract_version: {major: 1, minor: 0, patch: 0}
+node_type: compute
+node_version: {major: 1, minor: 0, patch: 0}
+
+description: >
+  Card dealer — ONEX compute node. Deterministic seeded Fisher-Yates shuffle
+  and draw over a deck contract, keyed BY SEAT (side-swap symmetry). Pure in
+  (match_seed, tick, seat, deck_state); hand_size comes from the deck
+  contract, never hardcoded. Computes only — publishing belongs to the runner.
+
+handler:
+  module: steel_onslaught.cards.dealer
+  class: DealerCompute
+
+handler_routing:
+  default_handler: steel_onslaught.cards.dealer:DealerCompute
+
+descriptor:
+  node_archetype: compute
+  purity: pure
+  idempotent: true
+  timeout_ms: 100
+
+event_bus:
+  subscribe_topics: []
+  publish_topics: []
+
+metadata:
+  transport_type: in_process

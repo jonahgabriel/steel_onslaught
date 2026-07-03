@@ -19,6 +19,7 @@ module-level integer literals survive as decision constants.
 
 from __future__ import annotations
 
+from steel_onslaught.cards.play import constrain_decision_to_hand
 from steel_onslaught.contracts.pilot import (
     ModelSOAggressivePilotParams,
     ModelSOPilotSpec,
@@ -99,6 +100,10 @@ class AggressivePilot:
         self._params: ModelSOAggressivePilotParams = spec.parameters
 
     def decide(self, observation: ModelSOPilotObservation) -> ModelSOPilotDecision:
+        """Decide, then constrain the choice to the hand (no-op if hand empty)."""
+        return constrain_decision_to_hand(self._decide_core(observation), observation)
+
+    def _decide_core(self, observation: ModelSOPilotObservation) -> ModelSOPilotDecision:
         params = self._params
         boiler = observation.boiler
         heat = boiler.heat_current

@@ -153,6 +153,14 @@ _PINNED_EVENT_TYPES = frozenset(
         # so learning ships zero *fold-visible* event-type changes.
         "llm_completion_requested",
         "llm_completion_resolved",
+        # Card system (Phase 1) hand/plan lifecycle events. First-class
+        # SOEventType members with their own closed payloads; the pure fold
+        # ignores all four via its default no-op case, so learning ships zero
+        # *fold-visible* event-type changes.
+        "hand_dealt",
+        "plan_committed",
+        "register_resolved",
+        "cards_discarded",
     }
 )
 

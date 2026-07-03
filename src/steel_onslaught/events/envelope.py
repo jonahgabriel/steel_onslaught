@@ -49,6 +49,13 @@ class SOEventType(StrEnum):
     # its default no-op case, so state equality / replay-validity are untouched).
     LLM_COMPLETION_REQUESTED = "llm_completion_requested"
     LLM_COMPLETION_RESOLVED = "llm_completion_resolved"
+    # Card system (Phase 1). Hand/plan lifecycle events; the pure fold ignores
+    # all four via its default no-op case, so state equality / replay-validity
+    # are untouched. Typed payloads live in events/card_payloads.py.
+    HAND_DEALT = "hand_dealt"
+    PLAN_COMMITTED = "plan_committed"
+    REGISTER_RESOLVED = "register_resolved"
+    CARDS_DISCARDED = "cards_discarded"
 
 
 class ModelSOEventSubject(BaseModel):

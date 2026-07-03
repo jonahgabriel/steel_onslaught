@@ -174,11 +174,17 @@ const GROUP_BY_EVENT: Record<string, FilterGroup> = {
   hit_resolved: "combat",
   armor_absorbed: "combat",
   damage_applied: "combat",
-  // decisions — pilot_decision_made + intents
+  // decisions — pilot_decision_made + intents + the card/programming layer
   pilot_decision_made: "decisions",
   move_intent: "decisions",
   weapon_fire_intent: "decisions",
   mode_switch_intent: "decisions",
+  // card system (Phase 1) — deal / discard / plan / register all ride the
+  // decisions family (the design renders PLAN_COMMITTED "expanded like decisions").
+  hand_dealt: "decisions",
+  cards_discarded: "decisions",
+  plan_committed: "decisions",
+  register_resolved: "decisions",
   // thermal — boiler / heat / vent (+ mode transitions carry heat cost)
   vent_intent: "thermal",
   boiler_updated: "thermal",
@@ -360,6 +366,22 @@ export function summarizeEnvelope(env: SOEventEnvelope): string {
       return `match ended · ${env.payload.reason}`;
     case "match_scored":
       return `scored · winner ${shortId(env.payload.winner_player_id)} ${env.payload.winner_score.toFixed(0)}`;
+    case "hand_dealt": {
+      const n = env.payload.card_ids.length;
+      const reshuffle = env.payload.reshuffled ? " · reshuffled" : "";
+      return `${n} card${n === 1 ? "" : "s"}${reshuffle} · deck ${env.payload.deck_remaining}`;
+    }
+    case "cards_discarded": {
+      const n = env.payload.card_ids.length;
+      return `${n} card${n === 1 ? "" : "s"} · ${env.payload.reason}`;
+    }
+    case "plan_committed":
+      return `${env.payload.registers.length} registers · conf ${(env.payload.confidence * 100).toFixed(0)}%`;
+    case "register_resolved": {
+      const card = env.payload.card_id !== null ? shortId(env.payload.card_id) : "REMAIN";
+      const auto = env.payload.fill_reason !== null ? ` (${env.payload.fill_reason})` : "";
+      return `reg ${env.payload.register_index} · ${card} · ${env.payload.action}${auto}`;
+    }
     default:
       return "event";
   }

@@ -34,13 +34,20 @@ from uuid import uuid4
 import yaml  # type: ignore[import-untyped]
 
 from steel_onslaught.bus.protocol import EventBus
+from steel_onslaught.cards.dealer import DealerCompute, ModelSODeckState
+from steel_onslaught.cards.registry import CardRegistry, DeckRegistry
 from steel_onslaught.contracts.arena import ModelSOArena, ModelSOArenaBlock
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
 from steel_onslaught.contracts.budget import ModelSOModuleBudget, validate_loadout_budgets
+from steel_onslaught.contracts.deck import ModelSODeck
 from steel_onslaught.contracts.gizmo import ModelSOGizmoConstraints
 from steel_onslaught.contracts.loadout import ModelSOLoadout
 from steel_onslaught.contracts.pilot import ModelSOPilotSpec
 from steel_onslaught.contracts.pilot_registry import PilotSpecRegistry
+from steel_onslaught.events.card_payloads import (
+    ModelSOCardsDiscardedPayload,
+    ModelSOHandDealtPayload,
+)
 from steel_onslaught.events.envelope import (
     ModelSOEventEnvelope,
     ModelSOEventSubject,
@@ -190,6 +197,9 @@ class MatchRunner:
         arena_size: int = ARENA_SIZE_CELLS,
         arena: ModelSOArena | None = None,
         pilots_override: dict[str, PilotProtocol] | None = None,
+        cards_enabled: bool = False,
+        card_registry: CardRegistry | None = None,
+        deck_registry: DeckRegistry | None = None,
     ) -> None:
         self._match_id = match_id
         # ONEX workflow correlation id — generated once per match, shared across
@@ -241,6 +251,35 @@ class MatchRunner:
         # instead of resolving pilots from the loadout spec — the clean injection
         # point for non-spec pilots (LLM, experimental). Keyed by mech_id.
         self._pilots_override = pilots_override
+
+        # Card system (Phase 1). Opt-in per match: when disabled (the default),
+        # no hands are dealt, observations carry an empty hand, and pilots behave
+        # exactly as before — so every non-card match (and the proof-of-life
+        # suite) is byte-identical. When enabled, the runner drives DealerCompute
+        # (pure) and PUBLISHES the HAND_DEALT / CARDS_DISCARDED evidence; the
+        # fold folds hands into match state and the pilots become hand-constrained.
+        self._cards_enabled = cards_enabled
+        if cards_enabled:
+            cards_dir = contracts_data_dir / "cards" if contracts_data_dir is not None else None
+            decks_dir = contracts_data_dir / "decks" if contracts_data_dir is not None else None
+            self._card_registry: CardRegistry | None = (
+                card_registry if card_registry is not None else CardRegistry.load(cards_dir)
+            )
+            self._deck_registry: DeckRegistry | None = (
+                deck_registry if deck_registry is not None else DeckRegistry.load(decks_dir)
+            )
+            self._deck_registry.validate_against_cards(self._card_registry)
+            self._dealer = DealerCompute()
+        else:
+            self._card_registry = None
+            self._deck_registry = None
+        # Per-seat card working state (keyed by mech_id): the resolved deck, the
+        # side label used for the deal-by-seat RNG, and the live draw/discard
+        # piles. The hand itself lives in folded match state (HAND_DEALT), not
+        # here — this holds only the piles the ledger events do not carry.
+        self._deck_of: dict[str, ModelSODeck] = {}
+        self._seat_of: dict[str, str] = {}
+        self._deck_states: dict[str, ModelSODeckState] = {}
 
         # Canonical state fold — the same fold the replay engine uses.
         # Subscribed at construction time so callers can order later
@@ -320,6 +359,13 @@ class MatchRunner:
             )
         )
 
+        # Card system (Phase 1): deal each seat its opening hand at spawn, BY
+        # SEAT (side-swap symmetry). Emitted AFTER MATCH_STARTED so the fold has
+        # the roster, and BEFORE the first tick so the pilot's first observation
+        # already carries its hand.
+        if self._cards_enabled:
+            self._deal_opening_hands(mech_a, mech_b)
+
         while self.fold.state.status is SOMatchStatus.RUNNING:
             next_tick = self.fold.state.tick + 1
             self._sensor_buffer.clear()
@@ -338,7 +384,7 @@ class MatchRunner:
                 correlation_id=self._correlation_id,
             ).apply(tick_event)
 
-            ReducerPilotTick(
+            pilot_tick = ReducerPilotTick(
                 self._match_id,
                 self.fold.state,
                 pilots,
@@ -348,7 +394,15 @@ class MatchRunner:
                 correlation_id=self._correlation_id,
                 obstacles=self._obstacles,
                 arena_size=self._arena_size,
-            ).apply(tick_event)
+                card_registry=self._card_registry,
+            )
+            pilot_tick.apply(tick_event)
+            # Card system (Phase 1): each pilot that played a card discards it and
+            # draws a seeded refill; the resulting HAND_DEALT feeds the next tick's
+            # observation. Done before intent resolution — it does not touch the
+            # already-emitted intents this tick resolves.
+            if self._cards_enabled:
+                self._process_card_plays(pilot_tick.card_plays, next_tick)
 
             # Resolve intents in initiative order. Initiative is a real combat
             # mechanic (match/initiative.py): lighter chassis and well-managed
@@ -823,6 +877,135 @@ class MatchRunner:
             correlation_id=self._correlation_id,
         )
 
+    # ------------------------------------------------------------------
+    # Card dealing (Phase 1) — the runner publishes; DealerCompute is pure
+    # ------------------------------------------------------------------
+
+    def _deal_opening_hands(
+        self, mech_a: ModelSOMechRuntimeState, mech_b: ModelSOMechRuntimeState
+    ) -> None:
+        """Resolve each seat's deck and deal + publish its opening hand (tick 0).
+
+        Deals are keyed BY SEAT (the side label), not by pilot, so the
+        evaluator's side-swap batteries stay symmetric. ``DealerCompute`` is
+        pure (seeded); this method is the effect boundary that publishes the
+        HAND_DEALT evidence.
+        """
+        assert self._deck_registry is not None  # cards_enabled invariant
+        for mech, loadout, seat in (
+            (mech_a, self._loadout_a, self._side_a),
+            (mech_b, self._loadout_b, self._side_b),
+        ):
+            deck = self._deck_registry.resolve(loadout)
+            self._deck_of[mech.mech_id] = deck
+            self._seat_of[mech.mech_id] = seat
+            result = self._dealer.spawn_deal_for_seat(deck=deck, match_rng=self._rng, seat=seat)
+            self._deck_states[mech.mech_id] = result.state
+            self._publish_card_event(
+                SOEventType.HAND_DEALT,
+                tick=self.fold.state.tick,
+                mech_id=mech.mech_id,
+                player_id=mech.player_id,
+                payload=ModelSOHandDealtPayload(
+                    seat=seat,
+                    deck_id=deck.id,
+                    card_ids=result.hand,
+                    hand_size=deck.hand_size,
+                    deck_remaining=len(result.state.draw_pile),
+                    reshuffled=result.reshuffled,
+                ).model_dump(mode="json"),
+            )
+
+    def _process_card_plays(self, plays: list[tuple[str, str, str]], tick: int) -> None:
+        """Discard each played card and draw a seeded refill (per-tick lifecycle).
+
+        For every ``(mech_id, player_id, card_id)`` the pilot played this tick:
+        publish CARDS_DISCARDED for the played card, move it to the discard pile,
+        draw one seeded replacement via ``DealerCompute`` (which reshuffles the
+        discard pile back in when the draw pile empties), and publish the new
+        full hand as HAND_DEALT. REMAIN plays no card, so a held seat keeps its
+        hand untouched — |hand| stays at the deck's ``hand_size``.
+        """
+        for mech_id, player_id, card_id in plays:
+            seat = self._seat_of[mech_id]
+            deck = self._deck_of[mech_id]
+            old_hand = self.fold.state.hands.get(mech_id, ())
+
+            self._publish_card_event(
+                SOEventType.CARDS_DISCARDED,
+                tick=tick,
+                mech_id=mech_id,
+                player_id=player_id,
+                payload=ModelSOCardsDiscardedPayload(
+                    seat=seat, card_ids=(card_id,), reason="played"
+                ).model_dump(mode="json"),
+            )
+
+            state = self._deck_states[mech_id]
+            state_with_discard = ModelSODeckState(
+                draw_pile=state.draw_pile, discard_pile=(*state.discard_pile, card_id)
+            )
+            result = self._dealer.deal_hand_for_seat(
+                deck=deck,
+                state=state_with_discard,
+                match_rng=self._rng,
+                tick=tick,
+                seat=seat,
+                count=1,
+            )
+            self._deck_states[mech_id] = result.state
+            new_hand = _remove_first(old_hand, card_id) + result.hand
+
+            self._publish_card_event(
+                SOEventType.HAND_DEALT,
+                tick=tick,
+                mech_id=mech_id,
+                player_id=player_id,
+                payload=ModelSOHandDealtPayload(
+                    seat=seat,
+                    deck_id=deck.id,
+                    card_ids=new_hand,
+                    hand_size=deck.hand_size,
+                    deck_remaining=len(result.state.draw_pile),
+                    reshuffled=result.reshuffled,
+                ).model_dump(mode="json"),
+            )
+
+    def _publish_card_event(
+        self,
+        event_type: SOEventType,
+        *,
+        tick: int,
+        mech_id: str,
+        player_id: str,
+        payload: dict[str, Any],
+    ) -> None:
+        """Publish a mech-subject card event (HAND_DEALT / CARDS_DISCARDED)."""
+        self._bus.publish(
+            make_event(
+                match_id=self._match_id,
+                tick=tick,
+                sequence_in_tick=0,  # bus re-stamps
+                event_type=event_type,
+                producer_node=_PRODUCER_NODE,
+                subject=ModelSOEventSubject(mech_id=mech_id, player_id=player_id),
+                payload=payload,
+                correlation_id=self._correlation_id,
+            )
+        )
+
+
+def _remove_first(cards: tuple[str, ...], target: str) -> tuple[str, ...]:
+    """Return *cards* with the first occurrence of *target* removed."""
+    out: list[str] = []
+    removed = False
+    for card in cards:
+        if not removed and card == target:
+            removed = True
+            continue
+        out.append(card)
+    return tuple(out)
+
 
 # ---------------------------------------------------------------------------
 # Budget validation (Task 34 entrypoint step: "validate budgets")
@@ -925,6 +1108,7 @@ def run_match(
     leaderboard_path: Path,
     contracts_data_dir: Path | None = None,
     arena: ModelSOArena | None = None,
+    cards_enabled: bool = False,
 ) -> ModelSOMatchState:
     """Wire the full Task 1-33 stack and drive one red-vs-blue duel to its end.
 
@@ -961,6 +1145,7 @@ def run_match(
         catalog=catalog,
         pilot_registry=pilot_registry,
         arena=arena,
+        cards_enabled=cards_enabled,
     )
     final = stack.runner.run()
 

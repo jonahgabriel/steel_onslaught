@@ -9,8 +9,10 @@
 import type React from "react";
 import { ChassisSprite, LampCooldown, LampReady, WEAPON_CLASS_GLYPH } from "../assets";
 import { type GaugeState, type MechStatus, mechStateOf, pilotDescriptor } from "../lib/gauges";
+import type { CardPriorities, HandState, Hands } from "../lib/hands";
 import type { Side } from "../lib/river";
 import { weaponClassOf, weaponLabel } from "../lib/weapons";
+import HandStrip from "./HandStrip";
 import HeatBar from "./HeatBar";
 
 const STATUS_LABEL: Record<MechStatus, string> = {
@@ -126,7 +128,15 @@ function WeaponRow({
   );
 }
 
-function MechSpec({ g }: { g: GaugeState }): React.JSX.Element {
+function MechSpec({
+  g,
+  hand,
+  priorities,
+}: {
+  g: GaugeState;
+  hand: HandState | undefined;
+  priorities: CardPriorities;
+}): React.JSX.Element {
   const armorPct =
     g.armorMax > 0 ? Math.max(0, Math.min(100, (g.armorValue / g.armorMax) * 100)) : 0;
   const hpPct = g.hpMax > 0 ? Math.max(0, Math.min(100, (g.hp / g.hpMax) * 100)) : 0;
@@ -243,24 +253,37 @@ function MechSpec({ g }: { g: GaugeState }): React.JSX.Element {
         {statLine("SHOTS", g.shotsFired, `spec-shots-${g.mechId}`)}
         {statLine("DECISIONS", g.decisions, `spec-decisions-${g.mechId}`)}
       </div>
+
+      {/* hand (card system Phase 1) — both hands render (single-observer ledger) */}
+      <HandStrip mechId={g.mechId} hand={hand} side={g.side} priorities={priorities} />
     </section>
   );
 }
 
 export interface SpecPanelProps {
   gauges: readonly GaugeState[];
+  /** Per-seat hands, folded from the same stream (card system Phase 1). */
+  hands?: Hands;
+  /** Event-sourced card priorities (Phase 2); empty in Phase 1. */
+  cardPriorities?: CardPriorities;
 }
 
 const SIDE_ORDER: Record<Side, number> = { red: 0, blue: 1, neutral: 2 };
 
-export default function SpecPanel({ gauges }: SpecPanelProps): React.JSX.Element {
+export default function SpecPanel({
+  gauges,
+  hands = {},
+  cardPriorities = {},
+}: SpecPanelProps): React.JSX.Element {
   const ordered = [...gauges].sort((a, b) => SIDE_ORDER[a.side] - SIDE_ORDER[b.side]);
   return (
     <div className="pd-rail" data-testid="spec-rail">
       {ordered.length === 0 ? (
         <div className="pd-earlier">awaiting match_started…</div>
       ) : (
-        ordered.map((g) => <MechSpec key={g.mechId} g={g} />)
+        ordered.map((g) => (
+          <MechSpec key={g.mechId} g={g} hand={hands[g.mechId]} priorities={cardPriorities} />
+        ))
       )}
     </div>
   );

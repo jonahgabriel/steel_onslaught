@@ -22,6 +22,7 @@ tunable constant and is structurally unchanged.
 
 from __future__ import annotations
 
+from steel_onslaught.cards.play import constrain_decision_to_hand
 from steel_onslaught.contracts.pilot import ModelSODefensivePilotParams, ModelSOPilotSpec
 from steel_onslaught.pilots.schemas import (
     ModelSOConsideredAction,
@@ -96,6 +97,10 @@ class DefensivePilot:
         self._params: ModelSODefensivePilotParams = spec.parameters
 
     def decide(self, observation: ModelSOPilotObservation) -> ModelSOPilotDecision:
+        """Decide, then constrain the choice to the hand (no-op if hand empty)."""
+        return constrain_decision_to_hand(self._decide_core(observation), observation)
+
+    def _decide_core(self, observation: ModelSOPilotObservation) -> ModelSOPilotDecision:
         """Apply the defensive decision tree and return the chosen action."""
         params = self._params
         boiler = observation.boiler

@@ -36,6 +36,8 @@ from collections.abc import Callable
 from typing import Any
 from uuid import UUID, uuid4
 
+from steel_onslaught.cards.registry import CardRegistry
+from steel_onslaught.contracts.card import ModelSOCard
 from steel_onslaught.contracts.weapon import ModelSOWeaponSpec
 from steel_onslaught.events.envelope import (
     ModelSOEventEnvelope,
@@ -84,6 +86,7 @@ def _build_observation(
     weapon_specs: dict[str, ModelSOWeaponSpec],
     obstacles: frozenset[tuple[int, int]] = frozenset(),
     arena_size: int = 40,
+    hand: tuple[ModelSOCard, ...] = (),
 ) -> ModelSOPilotObservation:
     """Build the observation passed to a pilot for one tick."""
     # Weapon views — empty if no weapon_cooldowns recorded on the mech.
@@ -151,6 +154,7 @@ def _build_observation(
         under_sensor_lock=mech.under_sensor_lock,
         has_line_of_sight_to_enemy=has_los,
         blocked_directions=blocked_directions(mech.position, arena_size, obstacles),
+        hand=hand,
         enemy_observations=enemy_readings,
     )
 
@@ -168,6 +172,10 @@ def _decision_payload(decision: ModelSOPilotDecision) -> dict[str, Any]:
         # their freeform natural-language reasoning. Flows through the ledger,
         # REST inspector, and WebSocket bridge automatically (untyped payload).
         "rationale": decision.rationale,
+        # card_id is the card played from hand (card system Phase 1); None for
+        # REMAIN and for non-card matches. Surfaced here so the river/ledger
+        # records which card produced the decision.
+        "card_id": decision.card_id,
     }
 
 
@@ -223,6 +231,7 @@ class ReducerPilotTick:
         correlation_id: UUID | None = None,
         obstacles: frozenset[tuple[int, int]] = frozenset(),
         arena_size: int = 40,
+        card_registry: CardRegistry | None = None,
     ) -> None:
         self._match_id = match_id
         self._correlation_id = correlation_id if correlation_id is not None else uuid4()
@@ -233,6 +242,14 @@ class ReducerPilotTick:
         self._weapon_specs = weapon_specs if weapon_specs is not None else {}
         self._obstacles = obstacles
         self._arena_size = arena_size
+        # Card system (Phase 1). When present, the reducer resolves each mech's
+        # folded hand (card ids on match state) into typed cards for the
+        # observation, and records the card each pilot played so the runner can
+        # drive the discard + draw lifecycle. Absent → non-card match (no hands).
+        self._card_registry = card_registry
+        # (mech_id, player_id, card_id) for every card played this tick; read by
+        # the runner after ``apply`` to emit CARDS_DISCARDED + draw a refill.
+        self.card_plays: list[tuple[str, str, str]] = []
 
     @property
     def state(self) -> ModelSOMatchState:
@@ -267,6 +284,18 @@ class ReducerPilotTick:
                 continue
             self._invoke_pilot(pilot, mech, state)
 
+    def _resolve_hand(self, mech: ModelSOMechRuntimeState) -> tuple[ModelSOCard, ...]:
+        """Resolve this mech's folded hand (card ids) into typed card contracts.
+
+        Empty when there is no card registry (non-card match) or the mech has no
+        dealt hand yet. Order is preserved from match state so the pilot sees the
+        hand in its canonical dealt order.
+        """
+        if self._card_registry is None:
+            return ()
+        card_ids = self._state.hands.get(mech.mech_id, ())
+        return tuple(self._card_registry.require(card_id) for card_id in card_ids)
+
     def _invoke_pilot(
         self,
         pilot: PilotProtocol,
@@ -280,8 +309,14 @@ class ReducerPilotTick:
             self._weapon_specs,
             self._obstacles,
             self._arena_size,
+            self._resolve_hand(mech),
         )
         decision = pilot.decide(observation)
+
+        # Record the played card (card system Phase 1) so the runner drives the
+        # discard + draw. REMAIN plays no card (card_id None) → nothing recorded.
+        if self._card_registry is not None and decision.card_id is not None:
+            self.card_plays.append((mech.mech_id, mech.player_id, decision.card_id))
 
         subject = ModelSOEventSubject(mech_id=mech.mech_id, player_id=mech.player_id)
 

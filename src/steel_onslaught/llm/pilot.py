@@ -21,6 +21,11 @@ import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from steel_onslaught.cards.play import (
+    card_is_playable,
+    constrain_decision_to_hand,
+    resolve_card_to_action,
+)
 from steel_onslaught.llm.personas import Persona, get_persona
 from steel_onslaught.llm.schemas import LlmResponse, ProtocolLlmClient
 
@@ -81,6 +86,18 @@ def _serialize_observation(obs: ModelSOPilotObservation) -> str:
             )
     else:
         lines.append("--- ENEMY: no sensor readings (enemy not detected) ---")
+    if obs.hand:
+        lines.append('--- YOUR HAND (play ONE card by its exact card_id, or "remain") ---')
+        for c in obs.hand:
+            lines.append(
+                f'  - {c.id}  "{c.display_name}"  category={c.category.value}'
+                f"  priority={c.priority}"
+            )
+        lines.append(
+            'Choose ONE card from your hand by putting its exact card_id in a "card" '
+            'field (or omit "card" / use action "remain" to hold). You may only act via '
+            "a card in your hand; REMAIN is always legal."
+        )
     return "\n".join(lines)
 
 
@@ -93,6 +110,26 @@ def _fallback_decision(reason: str) -> ModelSOPilotDecision:
         confidence=0.0,
         considered_actions=[ModelSOConsideredAction(action=SOPilotAction.REMAIN, score=0.0)],
         rationale=f"LLM fallback: {reason}",
+    )
+
+
+def _illegal_card_decision(card_id: str, why: str, rationale: str | None) -> ModelSOPilotDecision:
+    """A REMAIN decision for an LLM that named a card it cannot legally play.
+
+    Distinct from ``_fallback_decision`` (call/parse failure): the model
+    produced a well-formed choice, but it named a card that is not in hand or
+    cannot resolve this tick. Honestly logged with the ``LLM_ILLEGAL_CARD``
+    reason code so the ledger records the illegal choice rather than laundering
+    it into a generic fallback.
+    """
+    detail = f"LLM illegal card {card_id!r} ({why})"
+    return ModelSOPilotDecision(
+        action=SOPilotAction.REMAIN,
+        action_params={},
+        reason_code=SOPilotReasonCode.LLM_ILLEGAL_CARD,
+        confidence=0.0,
+        considered_actions=[ModelSOConsideredAction(action=SOPilotAction.REMAIN, score=0.0)],
+        rationale=f"{detail}: {rationale}" if rationale else detail,
     )
 
 
@@ -176,12 +213,72 @@ class LLMPilot:
     def _parse_response(
         self, response: LlmResponse, observation: ModelSOPilotObservation
     ) -> ModelSOPilotDecision:
-        """Parse the LLM's JSON text → validated decision, or REMAIN fallback."""
+        """Parse the LLM's JSON text → validated decision, or REMAIN fallback.
+
+        On a card match (``observation.hand`` non-empty) the choice is
+        HAND-CONSTRAINED: the model names a card by ``card_id`` (validated
+        against the hand — an illegal card is an honestly-logged REMAIN) or an
+        intent action (mapped onto an in-hand card). With an empty hand the
+        legacy action-vocabulary path runs unchanged.
+        """
         try:
             parsed: dict[str, Any] = json.loads(response.text)
         except (json.JSONDecodeError, TypeError) as exc:
             return _fallback_decision(f"malformed JSON: {exc}")
 
+        if observation.hand:
+            return self._parse_card_response(parsed, observation)
+        return self._parse_legacy_response(parsed, observation)
+
+    def _parse_card_response(
+        self, parsed: dict[str, Any], observation: ModelSOPilotObservation
+    ) -> ModelSOPilotDecision:
+        """Resolve a card-match response against the hand (Phase 1)."""
+        rationale = str(parsed.get("rationale", "")) or None
+        confidence = float(parsed.get("confidence", 0.5))
+
+        explicit = parsed.get("card")
+        if isinstance(explicit, str) and explicit.strip():
+            card_id = explicit.strip()
+            card = next((c for c in observation.hand if c.id == card_id), None)
+            if card is None:
+                return _illegal_card_decision(card_id, "not in hand", rationale)
+            if not card_is_playable(card, observation):
+                return _illegal_card_decision(card_id, "cannot resolve this tick", rationale)
+            action, params = resolve_card_to_action(card, observation)
+            return ModelSOPilotDecision(
+                action=action,
+                action_params=params,
+                card_id=card_id,
+                reason_code=SOPilotReasonCode.LLM_DECISION,
+                confidence=confidence,
+                considered_actions=[ModelSOConsideredAction(action=action, score=confidence)],
+                rationale=rationale,
+            )
+
+        # No explicit card: the model named an intent action (the stub personas
+        # do this). Map it onto an in-hand card via the shared hand constraint.
+        action_str = str(parsed.get("action", "")).strip().lower()
+        named_action = _LLM_ACTION_VOCAB.get(action_str)
+        if named_action is None:
+            return _fallback_decision(f"unknown action {action_str!r}")
+        action_params = parsed.get("action_params", {})
+        if not isinstance(action_params, dict):
+            action_params = {}
+        raw = ModelSOPilotDecision(
+            action=named_action,
+            action_params=action_params,
+            reason_code=SOPilotReasonCode.LLM_DECISION,
+            confidence=confidence,
+            considered_actions=[ModelSOConsideredAction(action=named_action, score=confidence)],
+            rationale=rationale,
+        )
+        return constrain_decision_to_hand(raw, observation)
+
+    def _parse_legacy_response(
+        self, parsed: dict[str, Any], observation: ModelSOPilotObservation
+    ) -> ModelSOPilotDecision:
+        """Parse a non-card-match response against the action vocabulary."""
         action_str = str(parsed.get("action", "")).strip().lower()
         action = _LLM_ACTION_VOCAB.get(action_str)
         if action is None:
