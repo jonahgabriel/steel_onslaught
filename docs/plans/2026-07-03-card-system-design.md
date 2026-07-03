@@ -130,6 +130,21 @@ riding the contract surface already specified above.
   stay deferred to the card-policy tuning follow-on already named above
   (Explicitly designed-in constraints) — this decision fixes the mechanism,
   not the numbers.
+- **Compensation channel: loadout/weapon power, not card-effect power.**
+  When a deck trades registers away (heavy asymmetry experiment), the
+  compensation lives in the WEAPON and CHASSIS contracts — which already
+  encode the tiering: weapon contracts carry
+  `compatibility.compatible_chassis_classes` (e.g.
+  `weapon.siege.artillery_mortar`: damage 45, range 50, heavy-only) and
+  chassis carry `max_module_slots` (scout 4 / hunter 6 / ironclad 8). Cards
+  stay POWER-NEUTRAL VERBS ("fire slot N", "move", "vent") — no per-chassis
+  card effects, so the balance surface stays in one place (weapon YAMLs) and
+  decks never double-compensate what loadouts already pay for. Two
+  evaluator watch-items when asymmetric decks are trialed: (a) big-weapon
+  heat (mortar: 15 heat, 5-tick cooldown) stacked on fewer registers is the
+  already-flagged heat-lock compounding hazard — heavy decks likely want a
+  vent-heavier mix; (b) fewer, bigger swings raise match variance and
+  therefore the decisive-n battery tax already documented.
 
 ## Drop-in extension model (operator, 2026-07-03: "plugins for themes and
 battle mechanics — just handlers right?")
