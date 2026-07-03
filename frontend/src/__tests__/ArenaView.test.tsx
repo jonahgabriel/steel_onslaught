@@ -16,8 +16,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest";
 import type { EnvelopeHandler, WebSocketLike } from "../lib/event_stream";
 import { EventStream } from "../lib/event_stream";
-import type { SOMechRuntimeState, SOPosition } from "../types";
-import ArenaView from "../views/ArenaView";
+import type { SOArenaBlock, SOMechRuntimeState, SOPosition } from "../types";
+import ArenaView, {
+  GRID_CELLS,
+  spriteOffsets,
+  spritePlacements,
+  spriteSizePct,
+} from "../views/ArenaView";
 import { makeEnvelope } from "./helpers";
 
 const FIXTURES_DIR = join(process.cwd(), "src/__tests__/fixtures");
@@ -150,6 +155,56 @@ describe("ArenaView", () => {
     });
     // The foundry fixture carries three obstacle cells: (19,19),(20,20),(10,14).
     expect(screen.getAllByTestId("arena-obstacle")).toHaveLength(3);
+  });
+
+  it("drives the plotting grid from arena.size on match_started (60-cell foundry)", async () => {
+    const { socket, subscribe } = makeStubStream();
+    render(<ArenaView subscribe={subscribe} />);
+    const arena: SOArenaBlock = {
+      arena_id: "foundry",
+      size: 60,
+      spawn_a: { x: 4, y: 4 },
+      spawn_b: { x: 55, y: 55 },
+      obstacles: [
+        { x: 30, y: 30 },
+        { x: 31, y: 30 },
+      ],
+    };
+    const started = makeEnvelope("match_started", {
+      seed: 12345,
+      max_ticks: 200,
+      mechs: [
+        fixtureMech("mech.a.01", "player.a", { x: 4, y: 4 }),
+        fixtureMech("mech.b.01", "player.b", { x: 55, y: 55 }),
+      ],
+      arena,
+    });
+    await act(async () => {
+      socket.emit(JSON.stringify(started));
+    });
+    // The viewBox — grid lines, sector marks, and cell→percent conversion all
+    // derive from the same state — spans the contract's 60 cells, not the 40
+    // fallback, and a mech beyond the old 40-cell edge still renders.
+    expect(screen.getByTestId("arena-grid")).toHaveAttribute("viewBox", "0 0 60 60");
+    expect(screen.getAllByTestId("arena-obstacle")).toHaveLength(2);
+    expect(screen.getByTestId("arena-mech-mech.b.01")).toBeInTheDocument();
+  });
+
+  it("falls back to the 40-cell grid for a pre-terrain match_started", async () => {
+    const { socket, subscribe } = makeStubStream();
+    render(<ArenaView subscribe={subscribe} />);
+    const preTerrain = makeEnvelope("match_started", {
+      seed: 12345,
+      max_ticks: 200,
+      mechs: [fixtureMech("mech.a.01", "player.a", { x: 5, y: 5 })],
+    });
+    await act(async () => {
+      socket.emit(JSON.stringify(preTerrain));
+    });
+    expect(screen.getByTestId("arena-grid")).toHaveAttribute(
+      "viewBox",
+      `0 0 ${GRID_CELLS} ${GRID_CELLS}`,
+    );
   });
 
   it("renders no obstacles for a pre-terrain match_started (no arena field)", async () => {
@@ -290,6 +345,56 @@ describe("ArenaView", () => {
     expect(polBanner.textContent).toContain("player.a");
   });
 
+  it("de-overlaps Chebyshev-adjacent mechs into a legible pair with true-cell anchors", async () => {
+    const { socket, subscribe } = makeStubStream();
+    render(<ArenaView subscribe={subscribe} />);
+    const started = makeEnvelope("match_started", {
+      seed: 12345,
+      max_ticks: 200,
+      mechs: [
+        fixtureMech("mech.a.01", "player.a", { x: 10, y: 10 }),
+        fixtureMech("mech.b.01", "player.b", { x: 11, y: 10 }),
+      ],
+    });
+    await act(async () => {
+      socket.emit(JSON.stringify(started));
+    });
+    const a = screen.getByTestId("arena-mech-mech.a.01");
+    const b = screen.getByTestId("arena-mech-mech.b.01");
+    // Both units flag paired (outline ring), shrink to the pair scale, and get
+    // pushed apart along the separation axis — never the same visual center.
+    expect(a).toHaveAttribute("data-paired", "true");
+    expect(b).toHaveAttribute("data-paired", "true");
+    expect(a.style.transform).toContain("scale(0.85)");
+    expect(a.style.left).not.toBe(b.style.left);
+    // The nudge is sprite-scaled: a sits LEFT of b, so a is pushed further left
+    // of its own cell center while b is pushed right of its base.
+    expect(Number.parseFloat(a.style.left)).toBeLessThan(((10 + 0.5) / 40) * 100);
+    expect(Number.parseFloat(b.style.left)).toBeGreaterThan(((11 + 0.5) / 40) * 100);
+    // The true cell stays inferable: one always-on cell anchor per mech.
+    expect(screen.getByTestId("arena-cell-anchor-mech.a.01")).toBeInTheDocument();
+    expect(screen.getByTestId("arena-cell-anchor-mech.b.01")).toBeInTheDocument();
+  });
+
+  it("applies no de-overlap when mechs are far apart", async () => {
+    const { socket, subscribe } = makeStubStream();
+    render(<ArenaView subscribe={subscribe} />);
+    const started = makeEnvelope("match_started", {
+      seed: 12345,
+      max_ticks: 200,
+      mechs: [
+        fixtureMech("mech.a.01", "player.a", { x: 5, y: 5 }),
+        fixtureMech("mech.b.01", "player.b", { x: 35, y: 35 }),
+      ],
+    });
+    await act(async () => {
+      socket.emit(JSON.stringify(started));
+    });
+    const a = screen.getByTestId("arena-mech-mech.a.01");
+    expect(a).toHaveAttribute("data-paired", "false");
+    expect(a.style.transform).toContain("scale(1)");
+  });
+
   it("does not issue any fetch or POST (pure projection)", async () => {
     const fetchCalls: string[] = [];
     const originalFetch = globalThis.fetch;
@@ -309,6 +414,90 @@ describe("ArenaView", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+describe("spriteSizePct", () => {
+  it("keeps the classic 10% unit box on the 40-cell grid", () => {
+    expect(spriteSizePct(40)).toBe(10);
+  });
+
+  it("tracks the cell scale on the 60-cell grid", () => {
+    expect(spriteSizePct(60)).toBeCloseTo((4 / 60) * 100, 6);
+  });
+
+  it("clamps to the legibility floor on huge grids", () => {
+    expect(spriteSizePct(400)).toBe(6);
+  });
+});
+
+describe("spriteOffsets", () => {
+  const anchor = (mechId: string, x: number, y: number) => ({ mechId, position: { x, y } });
+
+  it("pushes co-celled mechs apart along a deterministic diagonal", () => {
+    const offsets = spriteOffsets([anchor("mech.a.01", 12, 12), anchor("mech.b.01", 12, 12)]);
+    const a = offsets["mech.a.01"];
+    const b = offsets["mech.b.01"];
+    expect(a?.paired).toBe(true);
+    expect(b?.paired).toBe(true);
+    // Opposite nudges of equal magnitude — a mirrored, legible pair.
+    expect(a?.dx).toBeCloseTo(-(b?.dx ?? 0), 6);
+    expect(a?.dy).toBeCloseTo(-(b?.dy ?? 0), 6);
+    expect(Math.hypot(a?.dx ?? 0, a?.dy ?? 0)).toBeGreaterThan(0);
+  });
+
+  it("pushes Chebyshev-adjacent mechs apart along their separation axis", () => {
+    const offsets = spriteOffsets([anchor("mech.a.01", 10, 10), anchor("mech.b.01", 11, 10)]);
+    const a = offsets["mech.a.01"];
+    const b = offsets["mech.b.01"];
+    expect(a?.paired).toBe(true);
+    expect(a?.dx).toBeLessThan(0); // a sits left of b → nudged further left
+    expect(b?.dx).toBeGreaterThan(0);
+    expect(a?.dy).toBeCloseTo(0, 6);
+  });
+
+  it("tapers the nudge with distance and stops beyond the pair range", () => {
+    const near = spriteOffsets([anchor("mech.a.01", 10, 10), anchor("mech.b.01", 11, 10)]);
+    const far = spriteOffsets([anchor("mech.a.01", 10, 10), anchor("mech.b.01", 12, 10)]);
+    expect(Math.abs(far["mech.a.01"]?.dx ?? 0)).toBeLessThan(Math.abs(near["mech.a.01"]?.dx ?? 0));
+    const out = spriteOffsets([anchor("mech.a.01", 10, 10), anchor("mech.b.01", 13, 10)]);
+    expect(out["mech.a.01"]).toEqual({ dx: 0, dy: 0, paired: false });
+    expect(out["mech.b.01"]).toEqual({ dx: 0, dy: 0, paired: false });
+  });
+});
+
+describe("spritePlacements", () => {
+  const anchor = (mechId: string, x: number, y: number) => ({ mechId, position: { x, y } });
+
+  it("keeps unpaired sprites exactly on their true cell center", () => {
+    const placements = spritePlacements(
+      [anchor("mech.a.01", 5, 5), anchor("mech.b.01", 35, 35)],
+      40,
+    );
+    expect(placements["mech.a.01"]).toEqual({
+      left: ((5 + 0.5) / 40) * 100,
+      top: ((5 + 0.5) / 40) * 100,
+      paired: false,
+    });
+  });
+
+  it("shifts a corner-adjacent pair rigidly back inside the arena", () => {
+    // The live corner case: (58,58) vs (59,59) on the 60 grid — the outward
+    // nudge would push b past 100% and clip it off the board.
+    const placements = spritePlacements(
+      [anchor("mech.a.01", 58, 58), anchor("mech.b.01", 59, 59)],
+      60,
+    );
+    const a = placements["mech.a.01"];
+    const b = placements["mech.b.01"];
+    const half = (spriteSizePct(60) * 0.85) / 2;
+    for (const v of [a?.left, a?.top, b?.left, b?.top]) {
+      expect(v).toBeGreaterThanOrEqual(half);
+      expect(v).toBeLessThanOrEqual(100 - half);
+    }
+    // Rigid shift preserves the pair separation instead of re-merging the blob.
+    const separation = Math.hypot((b?.left ?? 0) - (a?.left ?? 0), (b?.top ?? 0) - (a?.top ?? 0));
+    expect(separation).toBeGreaterThan(spriteSizePct(60) * 0.85 * 0.6);
   });
 });
 
