@@ -181,6 +181,44 @@ Two non-negotiables the discovery registry must enforce:
    plugins may do I/O. A "theme" that ships code is rejected — themes are
    data.
 
+## Person vs AI (operator, 2026-07-03) — the Phase 2 payoff
+
+A human player is just another PILOT behind the existing Protocol seam — a
+`HumanPilot` handler whose `program(observation, hand)` is fed by UI ingress
+instead of a model call. No new primitive.
+
+**Sequencing decision: human play lands AFTER Phase 2 registers, not
+before.** The per-tick Phase 1 loop would force real-time input deadlines
+(twitch plumbing) — wrong shape for a person. The Phase 2 plan phase is async
+by nature: the engine pauses at the plan phase, the AI seat commits
+instantly, the human programs registers at leisure and commits, then the 5
+execution ticks resolve both plans in priority order. RoboRally is a board
+game; registers make person-vs-AI turn-based for free.
+
+**Replay honesty via the existing LLM-evidence precedent.** Human choices are
+the same class as LLM completions — non-deterministic external input recorded
+as first-class ledger events. Replay reads the recorded `PLAN_COMMITTED`; it
+never re-solicits input. Determinism boundaries do not move.
+
+**Required plumbing, in order:**
+
+1. The bridge grows an input lane. The WS is already bidirectional but the
+   deck is today a PURE projection that never publishes; the human seat
+   thin-publishes a plan-commit command and an ingress handler validates it
+   onto the in-process bus (canonical thin-publisher + ingress pattern, never
+   a bespoke endpoint). The existing backlog item "LIVE chip semantics for
+   genuinely live matches" is prerequisite plumbing here — a human match is
+   by definition live.
+2. `HumanPilot` handler implementing the pilot Protocol.
+3. The already-planned register strip UI becomes writable for the human seat
+   (drag cards to registers + commit button).
+
+**Evaluator hygiene.** Human matches are out-of-battery — flagged by pilot
+kind, never mixed into paired learning batteries.
+
+**Demo note.** Human vs an LLM persona is the showcase — the opponent
+explains its committed plan in the event river after each round resolves.
+
 ## Execution order (dispatch after terrain lands)
 
 1. **Contracts + dealer + events** (backend): card/deck contracts (including
