@@ -52,6 +52,8 @@ export const SO_EVENT_TYPES = [
   "victory_declared",
   "match_ended",
   "match_scored",
+  "llm_completion_requested",
+  "llm_completion_resolved",
 ] as const;
 
 export type SOEventType = (typeof SO_EVENT_TYPES)[number];
@@ -304,6 +306,28 @@ export interface SOScoredWinner {
   mech_id: string;
 }
 
+/**
+ * LLM effect-boundary evidence (mirror of the payload the real
+ * `steel_onslaught.llm.effect.LlmCompletionEffect` publishes). Closed payloads
+ * — the `kind` field is retained for backward-compat with ledger rows written
+ * before these events were promoted to first-class `SOEventType` members.
+ */
+export interface LlmCompletionRequestedPayload {
+  kind: string;
+  persona: string;
+  system_prompt_len: number;
+  user_prompt_len: number;
+}
+
+export interface LlmCompletionResolvedPayload {
+  kind: string;
+  model: string;
+  finish_reason: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  text_len: number;
+}
+
 export interface MatchScoredPayload {
   kind: string;
   match_id: string;
@@ -347,6 +371,8 @@ export interface PayloadMap {
   victory_declared: VictoryDeclaredPayload;
   match_ended: MatchEndedPayload;
   match_scored: MatchScoredPayload;
+  llm_completion_requested: LlmCompletionRequestedPayload;
+  llm_completion_resolved: LlmCompletionResolvedPayload;
 }
 
 // ---------------------------------------------------------------------------
@@ -1015,6 +1041,32 @@ const PAYLOAD_PARSERS: PayloadParsers = {
       duration_ticks: num(record, "duration_ticks", context),
       scored_at: str(record, "scored_at", context),
       is_draw: bool(record, "is_draw", context),
+    };
+  },
+  llm_completion_requested: (value, context) => {
+    const record = asRecord(value, context);
+    rejectUnknown(record, ["kind", "persona", "system_prompt_len", "user_prompt_len"], context);
+    return {
+      kind: str(record, "kind", context),
+      persona: str(record, "persona", context),
+      system_prompt_len: num(record, "system_prompt_len", context),
+      user_prompt_len: num(record, "user_prompt_len", context),
+    };
+  },
+  llm_completion_resolved: (value, context) => {
+    const record = asRecord(value, context);
+    rejectUnknown(
+      record,
+      ["kind", "model", "finish_reason", "prompt_tokens", "completion_tokens", "text_len"],
+      context,
+    );
+    return {
+      kind: str(record, "kind", context),
+      model: str(record, "model", context),
+      finish_reason: str(record, "finish_reason", context),
+      prompt_tokens: num(record, "prompt_tokens", context),
+      completion_tokens: num(record, "completion_tokens", context),
+      text_len: num(record, "text_len", context),
     };
   },
 };

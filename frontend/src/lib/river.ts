@@ -5,11 +5,12 @@
  * ordered, tick-grouped, side-attributed, filterable river the UI renders.
  * No React, no DOM — unit-tested directly (`__tests__/river.test.ts`).
  *
- * LLM evidence discrimination is intentionally structural: the effect node
- * (`steel_onslaught/llm/effect.py`) piggybacks a `kind` marker onto an
- * existing telemetry event type rather than adding a `SOEventType` member (a
- * pinned-member-set test forbids new members).  We read `payload.kind`
- * defensively so no enum change is ever required.
+ * LLM evidence is carried by two first-class `SOEventType` members
+ * (`llm_completion_requested` / `llm_completion_resolved`) emitted by the
+ * effect node (`steel_onslaught/llm/effect.py`).  We discriminate on
+ * `event_type`, and additionally accept the legacy `payload.kind` marker so
+ * rows written before the promotion (when the evidence piggybacked the
+ * `sensor_observation` telemetry slot) still render correctly.
  */
 import type { JsonValue, SOEventEnvelope } from "../types";
 
@@ -57,7 +58,7 @@ export function sideOf(env: SOEventEnvelope, sides: SideMap = EMPTY_SIDE_MAP): S
 }
 
 // ---------------------------------------------------------------------------
-// LLM evidence discrimination (payload.kind — never a new enum member)
+// LLM evidence discrimination (first-class event_type; legacy payload.kind)
 // ---------------------------------------------------------------------------
 
 export type LlmEvidenceKind = "requested" | "resolved";
@@ -83,8 +84,14 @@ export function payloadNumber(env: SOEventEnvelope, key: string): number | undef
   return typeof v === "number" ? v : undefined;
 }
 
-/** Discriminate LLM evidence purely on `payload.kind`. */
+/**
+ * Discriminate LLM evidence on the first-class `event_type`, falling back to
+ * the legacy `payload.kind` marker for rows written before the promotion.
+ */
 export function llmEvidenceKind(env: SOEventEnvelope): LlmEvidenceKind | null {
+  if (env.event_type === "llm_completion_requested") return "requested";
+  if (env.event_type === "llm_completion_resolved") return "resolved";
+  // Legacy: evidence piggybacked a telemetry event type with a `kind` marker.
   const kind = payloadRecord(env)["kind"];
   if (kind === LLM_REQUEST_KIND) return "requested";
   if (kind === LLM_RESOLVED_KIND) return "resolved";

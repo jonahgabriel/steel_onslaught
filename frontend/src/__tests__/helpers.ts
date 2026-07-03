@@ -1,12 +1,13 @@
 /**
  * Fixture builders for PRESSURE DECK tests.
  *
- * The 27 JSON fixtures under `./fixtures/` are pinned one-per-SOEventType by
+ * The JSON fixtures under `./fixtures/` are pinned one-per-SOEventType by
  * `types_parity.test.ts`, so river/causation tests build typed envelopes in
  * code instead (the same approach `DecisionInspector.test.tsx` already uses).
  * Every builder returns a fully-typed `SOEventEnvelope`; the LLM-evidence
- * builder mirrors `steel_onslaught/llm/effect.py` exactly (a `kind` marker on
- * the SENSOR_OBSERVATION telemetry slot).
+ * builders mirror `steel_onslaught/llm/effect.py` exactly — the first-class
+ * `llm_completion_requested` / `llm_completion_resolved` event types, with the
+ * `kind` payload marker retained for backward-compat.
  */
 import type {
   PayloadMap,
@@ -84,10 +85,10 @@ export function makeDecision(
   return makeEnvelope("pilot_decision_made", payload, o);
 }
 
-/** LLM request evidence — mirrors effect.py (sensor_observation slot + kind). */
+/** LLM request evidence — mirrors effect.py (first-class event type + kind). */
 export function makeLlmRequest(o: EnvelopeOverrides & { persona?: string } = {}): SOEventEnvelope {
   return {
-    ...baseLlm(o),
+    ...baseLlm(o, "llm_completion_requested"),
     payload: {
       kind: "llm_completion_requested",
       persona: o.persona ?? "aggressor",
@@ -114,11 +115,28 @@ export function makeLlmResolved(
     completion_tokens: o.completionTokens ?? 48,
     text_len: 210,
   };
+  // cost_usd is a UI-only defensive render field (the effect does not emit it);
+  // kept so EventRow's cost strip stays exercised.
   if (o.costUsd !== undefined) payload["cost_usd"] = o.costUsd;
-  return { ...baseLlm(o), payload } as unknown as SOEventEnvelope;
+  return { ...baseLlm(o, "llm_completion_resolved"), payload } as unknown as SOEventEnvelope;
 }
 
-function baseLlm(o: EnvelopeOverrides): Record<string, unknown> {
+/** A legacy-ledger LLM row: the pre-promotion piggybacked telemetry shape. */
+export function makeLegacyLlmRequest(
+  o: EnvelopeOverrides & { persona?: string } = {},
+): SOEventEnvelope {
+  return {
+    ...baseLlm(o, "sensor_observation"),
+    payload: {
+      kind: "llm_completion_requested",
+      persona: o.persona ?? "aggressor",
+      system_prompt_len: 120,
+      user_prompt_len: 340,
+    },
+  } as unknown as SOEventEnvelope;
+}
+
+function baseLlm(o: EnvelopeOverrides, eventType: SOEventType): Record<string, unknown> {
   const messageId = o.messageId ?? nextId("m");
   return {
     schema_version: "0.1.0",
@@ -128,7 +146,7 @@ function baseLlm(o: EnvelopeOverrides): Record<string, unknown> {
     sequence_in_tick: o.seq ?? 0,
     producer_node: "node.llm.effect",
     subject: { mech_id: o.mechId ?? "mech.red.01", player_id: "*" },
-    event_type: "sensor_observation",
+    event_type: eventType,
     envelope: {
       message_id: messageId,
       correlation_id: "corr-0001",

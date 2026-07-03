@@ -21,7 +21,8 @@ piecewise (tiny batteries: 2 search seeds, 2 holdout seeds, budget 6, small
   gate-evaluation ledger equals the live fold result.
 - **No live-match mutation (§4.5 / Decision #6):** ``contracts_data/`` is
   byte-identical after the runs (lineage root is tmp-redirected, so zero
-  additions), and ``SOEventType``'s member set equals the pinned pre-plan set.
+  additions), and ``SOEventType``'s member set equals the pinned set (which now
+  includes the two first-class LLM effect-boundary members).
 - **PoL untouched:** ``tests/integration/test_proof_of_life.py`` has no diff
   against the merge base.
 
@@ -111,8 +112,12 @@ _PERMISSIVE_THRESHOLDS = ModelSOPromotionThresholds(
     min_param_distance=0.0,
 )
 
-# The pre-plan SOEventType member set, pinned literally (Decision #6: no new
-# members, no schema drift — learning ships zero event-type changes).
+# The pinned SOEventType member set (change-detector). Decision #6 held the set
+# frozen while learning shipped; the LLM-evidence cross-layer parity work
+# (operator-approved: events are first-class, never piggybacked semantics)
+# deliberately extends it by exactly the two LLM effect-boundary members below,
+# with their TS mirror + Python-emitted fixtures landed in the same change.
+# Learning itself still ships zero *fold-visible* event-type changes.
 _PINNED_EVENT_TYPES = frozenset(
     {
         "match_started",
@@ -142,6 +147,12 @@ _PINNED_EVENT_TYPES = frozenset(
         "victory_declared",
         "match_ended",
         "match_scored",
+        # First-class LLM effect-boundary evidence (promoted from the piggybacked
+        # sensor_observation slot so the frontend parser treats them as their own
+        # closed payloads). The pure fold still ignores them (default no-op case),
+        # so learning ships zero *fold-visible* event-type changes.
+        "llm_completion_requested",
+        "llm_completion_resolved",
     }
 )
 

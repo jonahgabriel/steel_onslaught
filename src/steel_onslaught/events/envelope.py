@@ -45,6 +45,10 @@ class SOEventType(StrEnum):
     VICTORY_DECLARED = "victory_declared"
     MATCH_ENDED = "match_ended"
     MATCH_SCORED = "match_scored"
+    # LLM evidence (effect-boundary telemetry; the pure fold ignores these via
+    # its default no-op case, so state equality / replay-validity are untouched).
+    LLM_COMPLETION_REQUESTED = "llm_completion_requested"
+    LLM_COMPLETION_RESOLVED = "llm_completion_resolved"
 
 
 class ModelSOEventSubject(BaseModel):

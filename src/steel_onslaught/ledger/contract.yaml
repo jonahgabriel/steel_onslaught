@@ -42,6 +42,8 @@ event_bus:
     - onex.evt.steel-onslaught.victory-declared.v1
     - onex.evt.steel-onslaught.match-ended.v1
     - onex.evt.steel-onslaught.match-scored.v1
+    - onex.evt.steel-onslaught.llm-completion-requested.v1
+    - onex.evt.steel-onslaught.llm-completion-resolved.v1
   publish_topics: []
 
 db_io:

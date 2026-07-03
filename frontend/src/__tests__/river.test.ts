@@ -2,7 +2,7 @@
  * Event River logic tests — PRESSURE DECK (spec §constraints-4).
  *
  * Covers: ordering by (tick, sequence_in_tick); tick grouping; per-group
- * filter toggles; LLM-evidence `payload.kind` discrimination + pairing; side
+ * filter toggles; LLM-evidence event-type discrimination + pairing; side
  * attribution; windowing.
  */
 import { describe, expect, it } from "vitest";
@@ -24,7 +24,13 @@ import {
   summarizeEnvelope,
   windowRows,
 } from "../lib/river";
-import { makeDecision, makeEnvelope, makeLlmRequest, makeLlmResolved } from "./helpers";
+import {
+  makeDecision,
+  makeEnvelope,
+  makeLegacyLlmRequest,
+  makeLlmRequest,
+  makeLlmResolved,
+} from "./helpers";
 
 function row(env: RiverRow["env"], arrival: number): RiverRow {
   return { env, arrival };
@@ -148,8 +154,9 @@ describe("filter groups", () => {
 });
 
 describe("LLM evidence discrimination + pairing", () => {
-  it("discriminates on payload.kind, not on a new enum member", () => {
-    expect(makeLlmRequest().event_type).toBe("sensor_observation");
+  it("discriminates on the first-class LLM event type", () => {
+    expect(makeLlmRequest().event_type).toBe("llm_completion_requested");
+    expect(makeLlmResolved().event_type).toBe("llm_completion_resolved");
     expect(llmEvidenceKind(makeLlmRequest())).toBe("requested");
     expect(llmEvidenceKind(makeLlmResolved())).toBe("resolved");
     expect(
@@ -161,6 +168,13 @@ describe("LLM evidence discrimination + pairing", () => {
         }),
       ),
     ).toBeNull();
+  });
+
+  it("still discriminates a legacy piggybacked telemetry row on payload.kind", () => {
+    const legacy = makeLegacyLlmRequest();
+    expect(legacy.event_type).toBe("sensor_observation");
+    expect(llmEvidenceKind(legacy)).toBe("requested");
+    expect(groupOf(legacy)).toBe("llm");
   });
 
   it("pairs a request with the next resolve for the same mech", () => {

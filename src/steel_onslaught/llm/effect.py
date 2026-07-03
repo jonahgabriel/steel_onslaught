@@ -30,10 +30,12 @@ from steel_onslaught.llm.schemas import LlmResponse, ProtocolLlmClient
 _PRODUCER_NODE = "node.llm.effect"
 _MATCH_SUBJECT = ModelSOEventSubject(mech_id="*", player_id="*")
 
-# Evidence event types (re-used SOEventType values that the fold ignores).
-# We piggyback on existing telemetry event types rather than adding new
-# SOEventType members (which would break the pinned-member-set test). The
-# payload ``kind`` field distinguishes LLM evidence from other telemetry.
+# First-class LLM evidence event types. These are dedicated ``SOEventType``
+# members (not a telemetry slot), so the frontend parser treats them as their
+# own closed payload shapes. The payload ``kind`` field is retained purely for
+# backward-compatibility with rows already written to ledgers before the events
+# were promoted to first-class types. The pure fold ignores both event types
+# (its default no-op case), so state equality / replay-validity are untouched.
 _LLM_REQUEST_KIND = "llm_completion_requested"
 _LLM_RESOLVED_KIND = "llm_completion_resolved"
 
@@ -86,7 +88,7 @@ class LlmCompletionEffect:
                 match_id=self._match_id,
                 tick=tick,
                 sequence_in_tick=0,
-                event_type=SOEventType.SENSOR_OBSERVATION,  # telemetry slot
+                event_type=SOEventType.LLM_COMPLETION_REQUESTED,
                 producer_node=_PRODUCER_NODE,
                 subject=ModelSOEventSubject(mech_id=mech_id, player_id="*"),
                 payload={
@@ -111,7 +113,7 @@ class LlmCompletionEffect:
                 match_id=self._match_id,
                 tick=tick,
                 sequence_in_tick=0,
-                event_type=SOEventType.SENSOR_OBSERVATION,  # telemetry slot
+                event_type=SOEventType.LLM_COMPLETION_RESOLVED,
                 producer_node=_PRODUCER_NODE,
                 subject=ModelSOEventSubject(mech_id=mech_id, player_id="*"),
                 payload={

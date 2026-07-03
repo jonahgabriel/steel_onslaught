@@ -22,6 +22,9 @@ Payload shapes mirror the actual emitters:
     damage, and failure-cascade reducers
   - ARMOR_ABSORBED / PILOT_INJURED — declared in the design but not yet
     emitted by any reducer; samples carry the design-documented minimal shape
+  - LLM_COMPLETION_REQUESTED / LLM_COMPLETION_RESOLVED — emitted by running the
+    real ``LlmCompletionEffect`` over the deterministic ``StubLlmClient`` (the
+    payloads are effect-emitted, not hand-authored)
 """
 
 from __future__ import annotations
@@ -38,6 +41,8 @@ from steel_onslaught.events.envelope import (
     SOEventType,
     make_event,
 )
+from steel_onslaught.llm.effect import LlmCompletionEffect
+from steel_onslaught.llm.stub import StubLlmClient
 from steel_onslaught.match.state import ModelSOMechRuntimeState
 from steel_onslaught.pilots.schemas import ModelSOPosition
 from steel_onslaught.reducers.scoring import (
@@ -55,6 +60,13 @@ _EMITTED_AT_DT = datetime(2026, 4, 30, tzinfo=UTC)
 _PRODUCER = "node.fixture_emitter"
 _SUBJECT_A = ModelSOEventSubject(mech_id="mech.a.01", player_id="player.a")
 _SUBJECT_B = ModelSOEventSubject(mech_id="mech.b.01", player_id="player.b")
+
+# Fixed prompts driving the LLM-evidence fixtures. The StubLlmClient response —
+# and therefore the resolved payload's token counts / text_len — is a pure
+# function of these, so the fixtures stay deterministic across runs.
+_LLM_SYSTEM_PROMPT = "You are a berserker mech pilot. Decide the next action."
+_LLM_USER_PROMPT = "Enemy sighted. Report your intent as JSON."
+_LLM_PERSONA = "berserker"
 
 # Deterministic ONEX workflow correlation id, shared across every fixture
 # event (uuid5 from a fixed namespace + the fixture match id — stable across
@@ -276,6 +288,47 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
     }
 
 
+def _llm_effect_envelopes() -> dict[SOEventType, ModelSOEventEnvelope]:
+    """The two LLM-evidence fixtures, emitted by the ACTUAL effect node.
+
+    Runs :class:`LlmCompletionEffect` over the deterministic
+    :class:`StubLlmClient` and captures the events it publishes on the bus, so
+    the payloads are Python-effect-emitted (never hand-authored). Only the
+    non-deterministic identity fields (event_id / message_id / emitted_at) are
+    re-stamped to the fixture-canonical deterministic values; the effect's
+    payload, subject, and event_type are preserved verbatim.
+    """
+    captured: list[ModelSOEventEnvelope] = []
+    LlmCompletionEffect(
+        client=StubLlmClient(),
+        match_id=_MATCH_ID,
+        correlation_id=_CORRELATION_ID,
+        emit=captured.append,
+    ).complete(
+        tick=7,
+        mech_id="mech.a.01",
+        system_prompt=_LLM_SYSTEM_PROMPT,
+        user_prompt=_LLM_USER_PROMPT,
+        persona=_LLM_PERSONA,
+    )
+    result: dict[SOEventType, ModelSOEventEnvelope] = {}
+    for env in captured:
+        result[env.event_type] = make_event(
+            event_id=_event_id(env.event_type),
+            message_id=_message_id(env.event_type),
+            emitted_at=_EMITTED_AT_DT,
+            match_id=env.match_id,
+            correlation_id=_CORRELATION_ID,
+            tick=env.tick,
+            sequence_in_tick=env.sequence_in_tick,
+            producer_node=env.producer_node,
+            subject=env.subject,
+            event_type=env.event_type,
+            payload=env.payload,
+        )
+    return result
+
+
 def build_sample_envelopes() -> dict[SOEventType, ModelSOEventEnvelope]:
     """One deterministic envelope per event type."""
     envelopes: dict[SOEventType, ModelSOEventEnvelope] = {}
@@ -294,6 +347,9 @@ def build_sample_envelopes() -> dict[SOEventType, ModelSOEventEnvelope]:
             event_type=event_type,
             payload=payload,
         )
+    # The two LLM-evidence types are emitted by the real effect node (Python-
+    # emitted payloads), not the hand-written _sample_payloads table above.
+    envelopes.update(_llm_effect_envelopes())
     return envelopes
 
 
