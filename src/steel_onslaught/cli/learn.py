@@ -61,8 +61,6 @@ def _make_llm_client(provider: str) -> ProtocolLlmClient:
 
     return OpenAICompatibleClient()
 
-    return OpenAICompatibleClient()
-
 
 def _run_learn(
     *,
