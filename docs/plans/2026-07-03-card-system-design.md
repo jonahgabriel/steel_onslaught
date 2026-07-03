@@ -47,7 +47,7 @@ ledger exactly like any other match.
 | Hand/plan lifecycle | EVENTS | `HAND_DEALT` (seat, card ids), `PLAN_COMMITTED` (ordered registers + rationale + confidence), `REGISTER_RESOLVED` (register index, card, outcome, priority order), `CARDS_DISCARDED`. Added as **first-class `SOEventType` members** the honest way (the `0f2d575` precedent): Python enum + TS mirror + Python-emitted parity fixtures + pinned-member-set test updated in the same change. No payload piggybacking. |
 | Register execution | **REDUCER node** | `src/steel_onslaught/cards/reducer_contract.yaml` (`node_type: reducer`). Pure delta: folds all seats' `PLAN_COMMITTED` into per-register intent events in priority order (card priority desc; initiative as tiebreak). Integrates with `MatchStateFold` exactly like existing reducers. |
 | Pilot seam | existing Protocol, extended | `ModelSOPilotObservation` gains `hand` (typed card refs; Phase 2 adds `registers_locked`). Phase 1: `decide()` must choose an action legal for the hand (REMAIN always legal). Phase 2: `program(observation, hand) → ordered registers`. LLM prompt lists the hand + priorities; stub/heuristic pilots choose by rule. |
-| UI | projections only | Spec panels render hand/register strip; river renders `PLAN_COMMITTED` expanded like decisions (rationale quoted); register resolution rows chain to their plan via causation. Card faces = SVG asset-pack extension. |
+| UI | projections only | Spec panels render hand/register strip; river renders `PLAN_COMMITTED` expanded like decisions (rationale quoted); register resolution rows chain to their plan via causation. Card faces = SVG asset-pack extension. Phase 1 spec panel also gains a played-card display beat: a play slot shows the card just played, flash/flipping on `CARDS_DISCARDED` + the decision's `card_id`; the last-played card stays visible until the next play. Pure projection, designed to evolve into the Phase 2 register strip. |
 
 ## Phase 1 — action deck (constrained per-tick choice; small)
 
@@ -221,6 +221,20 @@ explains its committed plan in the event river after each round resolves.
 
 Human match ledgers double as exemplar sources for the learning loop — see
 2026-07-03-exemplar-cross-pollination-design.md.
+
+**Refinement (operator, 2026-07-03): CLI human pilot is a Phase-1-compatible
+quick path.** The original sequencing (human play after Phase 2) was about
+BROWSER play — the plan phase makes it turn-based over the WS input lane. But
+the match engine is synchronous: it BLOCKS on each pilot's `decide()`. A
+`HumanPilot` implementing the existing pilot Protocol, whose `decide()`
+prompts in the terminal (hand with categories/priorities, REMAIN always
+legal, same in-hand legality validation as the LLM pilot), needs NO bridge
+changes and has no real-time pressure — the match waits. `so play --seat b`
+records a normal ledger; human decisions are recorded events (replay honesty
+unchanged); pilot kind flagged human so those matches never enter learning
+batteries; the ledger doubles as a human exemplar source (cross-ref the
+exemplar doc line above). Browser-interactive play (clickable hand/register
+strip) still rides Phase 2 + the input lane — unchanged.
 
 ## Execution order (dispatch after terrain lands)
 
