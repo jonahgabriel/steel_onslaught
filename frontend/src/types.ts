@@ -138,10 +138,21 @@ export interface SOMechRuntimeState {
 // Per-event payloads
 // ---------------------------------------------------------------------------
 
+/** Mirror of steel_onslaught.contracts.arena.ModelSOArenaBlock. */
+export interface SOArenaBlock {
+  arena_id: string;
+  size: number;
+  spawn_a: SOPosition;
+  spawn_b: SOPosition;
+  obstacles: SOPosition[];
+}
+
 export interface MatchStartedPayload {
   seed: number;
   max_ticks: number;
   mechs: SOMechRuntimeState[];
+  /** Optional/additive: absent on pre-terrain ledgers (read as open field). */
+  arena?: SOArenaBlock;
 }
 
 export type MatchTickPayload = Record<string, never>;
@@ -238,6 +249,9 @@ export interface WeaponFiredPayload {
   hit_probability: number;
   pressure_cost: number;
   heat_generated: number;
+  /** Non-null when the shot could not connect regardless of the roll
+   * (e.g. "blocked_by_terrain"); null on a normal hit/miss. */
+  miss_reason: string | null;
 }
 
 export interface HitResult {
@@ -571,6 +585,24 @@ function parseSubject(value: unknown, context: string): SOEventSubject {
   };
 }
 
+function parseArenaBlock(value: unknown, context: string): SOArenaBlock {
+  const record = asRecord(value, context);
+  rejectUnknown(record, ["arena_id", "size", "spawn_a", "spawn_b", "obstacles"], context);
+  const obstacles = record["obstacles"];
+  if (!Array.isArray(obstacles)) {
+    fail(context, 'field "obstacles" must be an array');
+  }
+  return {
+    arena_id: str(record, "arena_id", context),
+    size: num(record, "size", context),
+    spawn_a: parsePosition(record["spawn_a"], `${context}.spawn_a`),
+    spawn_b: parsePosition(record["spawn_b"], `${context}.spawn_b`),
+    obstacles: obstacles.map((cell, index) =>
+      parsePosition(cell, `${context}.obstacles[${index}]`),
+    ),
+  };
+}
+
 const BOILER_FIELDS = [
   "schema_version",
   "kind",
@@ -715,16 +747,20 @@ type PayloadParsers = { [K in SOEventType]: (value: unknown, context: string) =>
 const PAYLOAD_PARSERS: PayloadParsers = {
   match_started: (value, context) => {
     const record = asRecord(value, context);
-    rejectUnknown(record, ["seed", "max_ticks", "mechs"], context);
+    rejectUnknown(record, ["seed", "max_ticks", "mechs", "arena"], context);
     const mechs = record["mechs"];
     if (!Array.isArray(mechs)) {
       fail(context, 'field "mechs" must be an array');
     }
-    return {
+    const payload: MatchStartedPayload = {
       seed: num(record, "seed", context),
       max_ticks: num(record, "max_ticks", context),
       mechs: mechs.map((mech, index) => parseMechState(mech, `${context}.mechs[${index}]`)),
     };
+    if (record["arena"] !== undefined && record["arena"] !== null) {
+      payload.arena = parseArenaBlock(record["arena"], `${context}.arena`);
+    }
+    return payload;
   },
   match_tick: (value, context) => {
     const record = asRecord(value, context);
@@ -882,7 +918,14 @@ const PAYLOAD_PARSERS: PayloadParsers = {
     const record = asRecord(value, context);
     rejectUnknown(
       record,
-      ["weapon_id", "target_id", "hit_probability", "pressure_cost", "heat_generated"],
+      [
+        "weapon_id",
+        "target_id",
+        "hit_probability",
+        "pressure_cost",
+        "heat_generated",
+        "miss_reason",
+      ],
       context,
     );
     return {
@@ -891,6 +934,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
       hit_probability: num(record, "hit_probability", context),
       pressure_cost: num(record, "pressure_cost", context),
       heat_generated: num(record, "heat_generated", context),
+      miss_reason: nullableStr(record, "miss_reason", context),
     };
   },
   hit_resolved: (value, context) => {

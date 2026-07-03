@@ -18,8 +18,39 @@ replays with the same seed and event sequence produce bit-identical outcomes.
 
 from __future__ import annotations
 
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict, Field
+
 from steel_onslaught.match.rng import MatchRng
 from steel_onslaught.reducers.errors import ReducerError
+
+
+class SOWeaponMissReason(StrEnum):
+    """Why a fired weapon could not connect independent of the accuracy roll."""
+
+    BLOCKED_BY_TERRAIN = "blocked_by_terrain"
+
+
+class ModelSOWeaponFiredPayload(BaseModel):
+    """Typed ``WEAPON_FIRED`` payload — the shot always fires (heat/cooldown
+    are spent by the fold), so terrain blocking is recorded HONESTLY here as a
+    first-class ``miss_reason`` rather than smuggled into an untyped dict.
+
+    On a terrain block the shot resolves as a guaranteed miss:
+    ``hit_probability`` is 0.0, ``miss_reason`` is ``blocked_by_terrain``, and
+    no ``HIT_RESOLVED`` follows. On a clear line ``miss_reason`` is ``None``
+    (a normal hit/miss is then decided by the roll).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    weapon_id: str
+    target_id: str
+    hit_probability: float = Field(ge=0.0, le=1.0)
+    pressure_cost: int = Field(ge=0)
+    heat_generated: int = Field(ge=0)
+    miss_reason: SOWeaponMissReason | None = None
 
 
 def interpolate_accuracy(

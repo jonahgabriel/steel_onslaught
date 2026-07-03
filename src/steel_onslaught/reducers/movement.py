@@ -101,9 +101,15 @@ class ReducerMovement:
     each ``apply`` call.
     """
 
-    def __init__(self, match_id: str, state: ModelSOMatchState) -> None:
+    def __init__(
+        self,
+        match_id: str,
+        state: ModelSOMatchState,
+        obstacles: frozenset[tuple[int, int]] = frozenset(),
+    ) -> None:
         self._match_id = match_id
         self._state = state
+        self._obstacles = obstacles
 
     @property
     def state(self) -> ModelSOMatchState:
@@ -185,6 +191,16 @@ class ReducerMovement:
                 f"speed_exceeded: mech {mech_id!r} has effective_speed={speed}, "
                 f"ticks_consumed={ticks_consumed} (max {max_cells} cells), "
                 f"but move covers {distance} cells"
+            )
+
+        # 3b. Obstacle occupancy invariant: a mech can never land on a terrain
+        # cell. Mirrors the other MOVEMENT_RESOLVED invariants (raise a stable
+        # snake_case ReducerError). The live runner never emits such a move (it
+        # walks the path around obstacles); this is the defense-in-depth gate
+        # that makes a malformed ledger fail loud rather than occupy terrain.
+        if (to_pos.x, to_pos.y) in self._obstacles:
+            raise ReducerError(
+                f"obstacle_blocked: mech {mech_id!r} move to {to_pos} lands on an obstacle cell"
             )
 
         # 4. Pressure availability.

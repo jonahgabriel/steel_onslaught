@@ -50,6 +50,7 @@ import yaml  # type: ignore[import-untyped]
 from pydantic import BaseModel
 
 from steel_onslaught.bus.protocol import EventBus
+from steel_onslaught.contracts.arena import ModelSOArenaBlock
 from steel_onslaught.contracts.boiler import ModelSOBoilerSpec
 from steel_onslaught.contracts.chassis import ModelSOChassisSpec
 from steel_onslaught.contracts.gizmo import GizmoCategory, ModelSOGizmoSpec
@@ -184,6 +185,10 @@ class MatchStateFold:
         )
         self._boilers: dict[str, ReducerBoiler] = {}
         self._mech_states: dict[str, ModelSOMechRuntimeState] = {}
+        # Obstacle terrain, captured from the MATCH_STARTED arena block (empty
+        # for open-field / pre-terrain ledgers). Ledger-derived, so the replay
+        # fold reconstructs identical terrain from the same event stream.
+        self._obstacles: frozenset[tuple[int, int]] = frozenset()
         # Active emission buffer; set per `apply` call (commit-then-emit).
         self._sink: list[ModelSOEventEnvelope] | None = None
 
@@ -251,7 +256,7 @@ class MatchStateFold:
 
             match event.event_type:
                 case SOEventType.MATCH_STARTED:
-                    self._on_match_started()
+                    self._on_match_started(event)
                 case SOEventType.MATCH_TICK:
                     self._on_match_tick(event)
                 case SOEventType.MOVEMENT_RESOLVED:
@@ -287,7 +292,10 @@ class MatchStateFold:
     # Event handlers
     # ------------------------------------------------------------------
 
-    def _on_match_started(self) -> None:
+    def _on_match_started(self, event: ModelSOEventEnvelope) -> None:
+        arena_raw = event.payload.get("arena")
+        if arena_raw is not None:
+            self._obstacles = ModelSOArenaBlock.model_validate(arena_raw).obstacle_cells
         self._mech_states = dict(self._lifecycle.state.mech_states)
         composite = self.state
         self._boilers = {
@@ -311,7 +319,7 @@ class MatchStateFold:
         self._mech_states = dict(working.mech_states)
 
     def _on_movement_resolved(self, event: ModelSOEventEnvelope) -> None:
-        reducer = ReducerMovement(self._match_id, self.state)
+        reducer = ReducerMovement(self._match_id, self.state, self._obstacles)
         new_state = reducer.apply(event)
         self._mech_states = dict(new_state.mech_states)
 

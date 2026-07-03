@@ -178,6 +178,13 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
             "seed": 12345,
             "max_ticks": 200,
             "mechs": [mech_a.model_dump(mode="json"), mech_b.model_dump(mode="json")],
+            "arena": {
+                "arena_id": "foundry",
+                "size": 40,
+                "spawn_a": {"x": 5, "y": 5},
+                "spawn_b": {"x": 35, "y": 35},
+                "obstacles": [{"x": 19, "y": 19}, {"x": 20, "y": 20}, {"x": 10, "y": 14}],
+            },
         },
         SOEventType.MATCH_TICK: {},
         SOEventType.MECH_SPAWNED: {"position": {"x": 5, "y": 5}, "facing": 90},
@@ -249,6 +256,7 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
             "hit_probability": 0.65,
             "pressure_cost": 4,
             "heat_generated": 6,
+            "miss_reason": None,
         },
         SOEventType.HIT_RESOLVED: {
             "attacker_id": "mech.a.01",

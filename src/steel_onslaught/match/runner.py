@@ -34,6 +34,7 @@ from uuid import uuid4
 import yaml  # type: ignore[import-untyped]
 
 from steel_onslaught.bus.protocol import EventBus
+from steel_onslaught.contracts.arena import ModelSOArena, ModelSOArenaBlock
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
 from steel_onslaught.contracts.budget import ModelSOModuleBudget, validate_loadout_budgets
 from steel_onslaught.contracts.gizmo import ModelSOGizmoConstraints
@@ -48,6 +49,7 @@ from steel_onslaught.events.envelope import (
     make_event,
 )
 from steel_onslaught.match.fold import MatchContractCatalog, MatchStateFold
+from steel_onslaught.match.geometry import chebyshev_line, greedy_sidestep, line_of_sight_clear
 from steel_onslaught.match.initiative import order_by_initiative
 from steel_onslaught.match.rng import MatchRng
 from steel_onslaught.match.state import (
@@ -73,6 +75,8 @@ from steel_onslaught.reducers.movement import chebyshev, effective_speed
 from steel_onslaught.reducers.pilot_tick import ReducerPilotTick
 from steel_onslaught.reducers.sensors import ReducerSensors
 from steel_onslaught.reducers.weapons import (
+    ModelSOWeaponFiredPayload,
+    SOWeaponMissReason,
     interpolate_accuracy,
     resolve_hit_probability,
     roll_hit,
@@ -184,6 +188,7 @@ class MatchRunner:
         facing_a: int = _FACING_A,
         facing_b: int = _FACING_B,
         arena_size: int = ARENA_SIZE_CELLS,
+        arena: ModelSOArena | None = None,
         pilots_override: dict[str, PilotProtocol] | None = None,
     ) -> None:
         self._match_id = match_id
@@ -198,11 +203,28 @@ class MatchRunner:
         self._max_ticks = max_ticks
         self._side_a = side_a
         self._side_b = side_b
-        self._spawn_a = spawn_a
-        self._spawn_b = spawn_b
         self._facing_a = facing_a
         self._facing_b = facing_b
-        self._arena_size = arena_size
+        # Arena terrain. An explicit arena is the source of truth for spawns,
+        # size, and obstacles; without one we synthesize an open-field block
+        # from the spawn/size params (back-compat: no obstacles).
+        if arena is not None:
+            self._spawn_a = arena.spawn_a
+            self._spawn_b = arena.spawn_b
+            self._arena_size = arena.size
+            self._obstacles = arena.obstacle_cells
+            self._arena_block = arena.to_block()
+        else:
+            self._spawn_a = spawn_a
+            self._spawn_b = spawn_b
+            self._arena_size = arena_size
+            self._obstacles = frozenset()
+            self._arena_block = ModelSOArenaBlock(
+                arena_id="open_field",
+                size=arena_size,
+                spawn_a=spawn_a,
+                spawn_b=spawn_b,
+            )
         self._catalog = (
             catalog if catalog is not None else MatchContractCatalog.load(contracts_data_dir)
         )
@@ -293,6 +315,7 @@ class MatchRunner:
                     "seed": self._seed,
                     "max_ticks": self._max_ticks,
                     "mechs": [mech.model_dump(mode="json") for mech in mechs],
+                    "arena": self._arena_block.model_dump(mode="json"),
                 },
             )
         )
@@ -323,6 +346,8 @@ class MatchRunner:
                 emit=self._bus.publish,
                 weapon_specs=self._catalog.weapons,
                 correlation_id=self._correlation_id,
+                obstacles=self._obstacles,
+                arena_size=self._arena_size,
             ).apply(tick_event)
 
             # Resolve intents in initiative order. Initiative is a real combat
@@ -421,13 +446,33 @@ class MatchRunner:
             dx = _clamp(from_pos.x - enemy.position.x, step)
             dy = _clamp(from_pos.y - enemy.position.y, step)
 
-        to_pos = ModelSOPosition(
+        intended = ModelSOPosition(
             x=min(max(from_pos.x + dx, 0), self._arena_size - 1),
             y=min(max(from_pos.y + dy, 0), self._arena_size - 1),
         )
+        # Walk the Chebyshev path toward the intended cell and stop before the
+        # first obstacle: a mech can never occupy (or leap over) terrain. With
+        # no obstacles this reaches ``intended`` unchanged (open-field parity).
+        to_pos = self._walk_to(from_pos, intended)
         moved = chebyshev(from_pos, to_pos)
+        if moved == 0 and self._obstacles:
+            # The direct step is walled off (``moved == 0`` with obstacles in
+            # play). Rather than butt against the terrain forever — the failure
+            # the old walk-and-stop exhibited — take one deterministic king-step
+            # that skirts the obstacle toward/away from the enemy. Never targets
+            # the enemy's own cell. On an open arena this branch is unreachable
+            # (a clear first step always moves), preserving open-field parity.
+            to_pos = greedy_sidestep(
+                from_pos,
+                enemy.position,
+                self._obstacles,
+                self._arena_size,
+                toward=direction == "toward_enemy",
+                forbidden=frozenset({(enemy.position.x, enemy.position.y)}),
+            )
+            moved = chebyshev(from_pos, to_pos)
         if moved == 0:
-            return  # pinned against the arena edge or already adjacent
+            return  # pinned against the arena edge, terrain, or already adjacent
 
         self._bus.publish(
             self._make_subject_event(
@@ -443,6 +488,20 @@ class MatchRunner:
                 caused_by_intent=intent,
             )
         )
+
+    def _walk_to(self, from_pos: ModelSOPosition, intended: ModelSOPosition) -> ModelSOPosition:
+        """Longest obstacle-free prefix of the Chebyshev path to *intended*.
+
+        Returns the last reachable cell before the first obstacle on the path
+        (``from_pos`` itself if the very first step is blocked). No obstacles ⇒
+        returns *intended* unchanged.
+        """
+        last = from_pos
+        for cx, cy in chebyshev_line(from_pos.x, from_pos.y, intended.x, intended.y):
+            if (cx, cy) in self._obstacles:
+                break
+            last = ModelSOPosition(x=cx, y=cy)
+        return last
 
     def _resolve_weapon_fire(
         self,
@@ -478,6 +537,27 @@ class MatchRunner:
         except ReducerError:
             return  # rejected: PILOT_DECISION_MADE already records the attempt
 
+        # Line-of-sight gate: an obstacle strictly between shooter and target
+        # blocks the shot. The weapon still FIRES (the fold spends heat +
+        # cooldown off WEAPON_FIRED), but it resolves as a guaranteed miss with
+        # an explicit, typed miss_reason — no HIT_RESOLVED, no damage.
+        los_clear = line_of_sight_clear(mech.position, target.position, self._obstacles)
+        if not los_clear:
+            self._publish_weapon_fired(
+                intent=intent,
+                state=state,
+                mech=mech,
+                payload=ModelSOWeaponFiredPayload(
+                    weapon_id=weapon_id,
+                    target_id=target.mech_id,
+                    hit_probability=0.0,
+                    pressure_cost=spec.pressure_cost,
+                    heat_generated=spec.heat_generated,
+                    miss_reason=SOWeaponMissReason.BLOCKED_BY_TERRAIN,
+                ),
+            )
+            return
+
         curve = [(point.range, point.hit_probability) for point in spec.accuracy_curve]
         base_accuracy = interpolate_accuracy(curve, distance)
         lock_confidence = max(
@@ -502,20 +582,17 @@ class MatchRunner:
             hit_probability=hit_probability,
         )
 
-        self._bus.publish(
-            self._make_subject_event(
-                SOEventType.WEAPON_FIRED,
-                tick=state.tick,
-                mech=mech,
-                payload={
-                    "weapon_id": weapon_id,
-                    "target_id": target.mech_id,
-                    "hit_probability": hit_probability,
-                    "pressure_cost": spec.pressure_cost,
-                    "heat_generated": spec.heat_generated,
-                },
-                caused_by_intent=intent,
-            )
+        self._publish_weapon_fired(
+            intent=intent,
+            state=state,
+            mech=mech,
+            payload=ModelSOWeaponFiredPayload(
+                weapon_id=weapon_id,
+                target_id=target.mech_id,
+                hit_probability=hit_probability,
+                pressure_cost=spec.pressure_cost,
+                heat_generated=spec.heat_generated,
+            ),
         )
         if not hit:
             return
@@ -589,6 +666,25 @@ class MatchRunner:
                     payload={"cause": "weapon_damage", "source_mech_id": mech.mech_id},
                 )
             )
+
+    def _publish_weapon_fired(
+        self,
+        *,
+        intent: ModelSOEventEnvelope,
+        state: ModelSOMatchState,
+        mech: ModelSOMechRuntimeState,
+        payload: ModelSOWeaponFiredPayload,
+    ) -> None:
+        """Emit WEAPON_FIRED from the typed payload (single construction site)."""
+        self._bus.publish(
+            self._make_subject_event(
+                SOEventType.WEAPON_FIRED,
+                tick=state.tick,
+                mech=mech,
+                payload=payload.model_dump(mode="json"),
+                caused_by_intent=intent,
+            )
+        )
 
     def _resolve_mode_switch(
         self,
@@ -828,6 +924,7 @@ def run_match(
     ledger_path: Path,
     leaderboard_path: Path,
     contracts_data_dir: Path | None = None,
+    arena: ModelSOArena | None = None,
 ) -> ModelSOMatchState:
     """Wire the full Task 1-33 stack and drive one red-vs-blue duel to its end.
 
@@ -863,6 +960,7 @@ def run_match(
         leaderboard_path=leaderboard_path,
         catalog=catalog,
         pilot_registry=pilot_registry,
+        arena=arena,
     )
     final = stack.runner.run()
 

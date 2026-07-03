@@ -146,7 +146,33 @@
         "overloaded": false,
         "overloaded_consecutive_ticks": 0
       }
-    ]
+    ],
+    "arena": {
+      "arena_id": "foundry",
+      "size": 40,
+      "spawn_a": {
+        "x": 5,
+        "y": 5
+      },
+      "spawn_b": {
+        "x": 35,
+        "y": 35
+      },
+      "obstacles": [
+        {
+          "x": 19,
+          "y": 19
+        },
+        {
+          "x": 20,
+          "y": 20
+        },
+        {
+          "x": 10,
+          "y": 14
+        }
+      ]
+    }
   },
   "envelope": {
     "message_id": "ec84dcf4-0385-5853-96ec-763be6e2bf4b",

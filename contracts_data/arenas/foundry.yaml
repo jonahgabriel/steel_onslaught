@@ -1,0 +1,50 @@
+schema_version: "0.1.0"
+kind: steel_onslaught.arena
+display_name: The Foundry
+arena_id: foundry
+# 40x40 industrial floor. Mechs start at TRUE opposite corners (3,3)/(36,36),
+# so the line of engagement is the main diagonal. Every obstacle below is
+# hand-placed so the whole layout is invariant under the arena's dihedral
+# symmetry group (reflection across the main diagonal AND 180-degree rotation
+# about the centre) — neither corner gets a positional edge (verified in
+# tests/contracts/test_arena.py). Coverage is ~10% of the floor.
+#
+# Design intent:
+#   * A solid central block (19-20,19-20) sits astride the main diagonal, so
+#     the direct corner-to-corner line is BLOCKED — a duel cannot be won by
+#     charging straight down the middle; you must commit to a flank.
+#   * A broken cross of four wall arms radiates from the centre with gaps at
+#     rows/cols 17-18 and 21-22. Those gaps are the flank LANES threading past
+#     the core (two inner lanes) plus the open map edges (outer routes) —
+#     2-3 viable approaches, none of them a straight shot.
+#   * Pillar clusters stud the flanks for intermediate cover, giving snipers
+#     and brawlers alike terrain to break line-of-sight against.
+size: 40
+spawn_a: {x: 3, y: 3}
+spawn_b: {x: 36, y: 36}
+obstacles: []
+rects:
+  # --- central block astride the main diagonal ---
+  - {x0: 19, y0: 19, x1: 20, y1: 20}
+  # --- broken cross: four wall arms (gaps at 17-18 / 21-22 form the lanes) ---
+  - {x0: 19, y0: 9,  x1: 20, y1: 16}   # north arm
+  - {x0: 19, y0: 23, x1: 20, y1: 30}   # south arm
+  - {x0: 9,  y0: 19, x1: 16, y1: 20}   # west arm
+  - {x0: 23, y0: 19, x1: 30, y1: 20}   # east arm
+  # --- flank pillar clusters (dihedral orbits of a handful of seeds) ---
+  - {x0: 10, y0: 14, x1: 11, y1: 16}
+  - {x0: 14, y0: 10, x1: 16, y1: 11}
+  - {x0: 28, y0: 23, x1: 29, y1: 25}
+  - {x0: 23, y0: 28, x1: 25, y1: 29}
+  - {x0: 6,  y0: 16, x1: 7,  y1: 18}
+  - {x0: 16, y0: 6,  x1: 18, y1: 7}
+  - {x0: 32, y0: 21, x1: 33, y1: 23}
+  - {x0: 21, y0: 32, x1: 23, y1: 33}
+  - {x0: 30, y0: 11, x1: 31, y1: 13}
+  - {x0: 11, y0: 30, x1: 13, y1: 31}
+  - {x0: 8,  y0: 26, x1: 9,  y1: 28}
+  - {x0: 26, y0: 8,  x1: 28, y1: 9}
+  - {x0: 13, y0: 23, x1: 15, y1: 24}
+  - {x0: 15, y0: 24, x1: 16, y1: 26}
+  - {x0: 24, y0: 15, x1: 26, y1: 16}
+  - {x0: 23, y0: 13, x1: 24, y1: 15}

@@ -25,6 +25,7 @@ from steel_onslaught.cli.balance import balance_command
 from steel_onslaught.cli.experiment import learn_experiment_command
 from steel_onslaught.cli.learn import learn_command
 from steel_onslaught.cli.serve import serve_command
+from steel_onslaught.contracts.arena import load_arena
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
 from steel_onslaught.match.runner import MatchRunner, load_loadout
 from steel_onslaught.pilots.schemas import PilotProtocol
@@ -65,6 +66,13 @@ main.add_command(adaptation_command)
     help="Append every event to this SQLite ledger (created if missing).",
 )
 @click.option("--max-ticks", type=click.IntRange(min=1), default=200, show_default=True)
+@click.option(
+    "--arena",
+    "arena_ref",
+    default="open_field",
+    show_default=True,
+    help="Arena id (open_field | foundry) or path to an arena contract YAML.",
+)
 @click.option("--no-color", is_flag=True, default=False, help="Disable ANSI colors.")
 @click.option(
     "--llm-persona-a",
@@ -93,6 +101,7 @@ def run_command(
     seed: int,
     ledger_path: Path | None,
     max_ticks: int,
+    arena_ref: str,
     no_color: bool,
     llm_persona_a: str | None,
     llm_persona_b: str | None,
@@ -142,6 +151,7 @@ def run_command(
         loadout_b=load_loadout(loadout_b_path),
         bus=bus,
         max_ticks=max_ticks,
+        arena=load_arena(arena_ref),
         pilots_override=pilots_override,
     )
     runner.run()

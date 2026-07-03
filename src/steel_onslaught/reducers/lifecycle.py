@@ -23,6 +23,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from steel_onslaught.bus.protocol import EventBus
+from steel_onslaught.contracts.arena import ModelSOArenaBlock
 from steel_onslaught.events.envelope import (
     ModelSOEventEnvelope,
     ModelSOEventSubject,
@@ -66,6 +67,11 @@ class ModelSOMatchStartedPayload(BaseModel):
     seed: int = Field(ge=0)
     max_ticks: int = Field(default=_DEFAULT_MAX_TICKS, gt=0)
     mechs: tuple[ModelSOMechRuntimeState, ...] = Field(min_length=1)
+    # Additive, optional: matches emitted from before the terrain feature (and
+    # hand-built payloads in older tests) carry no arena and read as open field.
+    arena: ModelSOArenaBlock | None = Field(
+        default=None, description="Arena terrain (obstacle cells + spawns); None = open field"
+    )
 
     @model_validator(mode="after")
     def _mech_ids_unique(self) -> ModelSOMatchStartedPayload:

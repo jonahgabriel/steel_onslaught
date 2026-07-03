@@ -16,7 +16,7 @@
     "finish_reason": "stop",
     "prompt_tokens": 10,
     "completion_tokens": 20,
-    "text_len": 150
+    "text_len": 165
   },
   "envelope": {
     "message_id": "a86eb264-690c-59e5-b267-246b740b96c4",

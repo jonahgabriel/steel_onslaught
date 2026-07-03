@@ -28,12 +28,12 @@ import ulid
 
 from steel_onslaught.bus.in_process import InProcessEventBus
 from steel_onslaught.bus.protocol import EventBus
+from steel_onslaught.contracts.arena import ModelSOArena, load_arena
 from steel_onslaught.contracts.loadout import ModelSOLoadout
 from steel_onslaught.events.envelope import ModelSOEventEnvelope, SOEventType
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
 from steel_onslaught.match.fold import MatchContractCatalog
-from steel_onslaught.match.runner import ARENA_SIZE_CELLS, MatchRunner
-from steel_onslaught.pilots.schemas import ModelSOPosition
+from steel_onslaught.match.runner import MatchRunner
 from steel_onslaught.projections.leaderboard.handler import LeaderboardHandler
 from steel_onslaught.reducers.scoring import ReducerScoring, verify_replay_validity
 
@@ -67,6 +67,7 @@ def assemble_match_live(
     leaderboard_path: Path,
     catalog: MatchContractCatalog | None = None,
     pilot_registry: Any = None,
+    arena: ModelSOArena | None = None,
 ) -> LiveMatchStack:
     """Wire the full match stack and return the named composition parts.
 
@@ -81,6 +82,8 @@ def assemble_match_live(
         from steel_onslaught.contracts.pilot_registry import PilotSpecRegistry
 
         pilot_registry = PilotSpecRegistry.load(None)
+    if arena is None:
+        arena = load_arena("open_field")
 
     bus: EventBus = InProcessEventBus()
     # 1. Ledger effect — every event lands in the append-only record first.
@@ -102,9 +105,7 @@ def assemble_match_live(
         loadout_dir_b=blue_loadout_dir,
         side_a="red",
         side_b="blue",
-        spawn_a=ModelSOPosition(x=5, y=5),
-        spawn_b=ModelSOPosition(x=35, y=35),  # Chebyshev 30 apart on a 40x40 grid
-        arena_size=ARENA_SIZE_CELLS,
+        arena=arena,
     )
 
     # 3. Scoring reducer — the replay-validity hard gate on the terminal event.

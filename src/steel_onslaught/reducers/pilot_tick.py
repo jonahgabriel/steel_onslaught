@@ -43,6 +43,7 @@ from steel_onslaught.events.envelope import (
     SOEventType,
     make_event,
 )
+from steel_onslaught.match.geometry import blocked_directions, line_of_sight_clear
 from steel_onslaught.match.state import ModelSOMatchState, ModelSOMechRuntimeState
 from steel_onslaught.pilots.schemas import (
     ModelSOPilotDecision,
@@ -56,11 +57,33 @@ from steel_onslaught.pilots.schemas import (
 _PRODUCER_NODE = "node.reducer.pilot_tick"
 
 
+def _nearest_living_enemy(
+    mech: ModelSOMechRuntimeState, state: ModelSOMatchState
+) -> ModelSOMechRuntimeState | None:
+    """The living enemy mech nearest *mech* by Chebyshev distance (or None)."""
+    enemies = [
+        other
+        for other in state.living_mechs()
+        if other.player_id != mech.player_id and other.mech_id != mech.mech_id
+    ]
+    if not enemies:
+        return None
+    return min(
+        enemies,
+        key=lambda e: (
+            max(abs(e.position.x - mech.position.x), abs(e.position.y - mech.position.y)),
+            e.mech_id,
+        ),
+    )
+
+
 def _build_observation(
     mech: ModelSOMechRuntimeState,
     state: ModelSOMatchState,
     sensor_events: list[ModelSOEventEnvelope],
     weapon_specs: dict[str, ModelSOWeaponSpec],
+    obstacles: frozenset[tuple[int, int]] = frozenset(),
+    arena_size: int = 40,
 ) -> ModelSOPilotObservation:
     """Build the observation passed to a pilot for one tick."""
     # Weapon views — empty if no weapon_cooldowns recorded on the mech.
@@ -104,6 +127,16 @@ def _build_observation(
     # Newest last (events are already in ledger order; sensor_events passed in
     # tick order so no additional sort needed).
 
+    # Terrain awareness (cheap, typed): blocked king-move directions are fully
+    # self-knowable; line-of-sight is computed against the nearest living enemy
+    # (terrain geometry — the one spatial fact cover play needs).
+    enemy = _nearest_living_enemy(mech, state)
+    has_los = (
+        line_of_sight_clear(mech.position, enemy.position, obstacles)
+        if enemy is not None
+        else False
+    )
+
     return ModelSOPilotObservation(
         match_id=state.match_id,
         mech_id=mech.mech_id,
@@ -116,6 +149,8 @@ def _build_observation(
         position=mech.position,
         hp_percent=mech.hp_percent,
         under_sensor_lock=mech.under_sensor_lock,
+        has_line_of_sight_to_enemy=has_los,
+        blocked_directions=blocked_directions(mech.position, arena_size, obstacles),
         enemy_observations=enemy_readings,
     )
 
@@ -186,6 +221,8 @@ class ReducerPilotTick:
         weapon_specs: dict[str, ModelSOWeaponSpec] | None = None,
         *,
         correlation_id: UUID | None = None,
+        obstacles: frozenset[tuple[int, int]] = frozenset(),
+        arena_size: int = 40,
     ) -> None:
         self._match_id = match_id
         self._correlation_id = correlation_id if correlation_id is not None else uuid4()
@@ -194,6 +231,8 @@ class ReducerPilotTick:
         self._sensor_events = sensor_events
         self._emit = emit
         self._weapon_specs = weapon_specs if weapon_specs is not None else {}
+        self._obstacles = obstacles
+        self._arena_size = arena_size
 
     @property
     def state(self) -> ModelSOMatchState:
@@ -234,7 +273,14 @@ class ReducerPilotTick:
         mech: ModelSOMechRuntimeState,
         state: ModelSOMatchState,
     ) -> None:
-        observation = _build_observation(mech, state, self._sensor_events, self._weapon_specs)
+        observation = _build_observation(
+            mech,
+            state,
+            self._sensor_events,
+            self._weapon_specs,
+            self._obstacles,
+            self._arena_size,
+        )
         decision = pilot.decide(observation)
 
         subject = ModelSOEventSubject(mech_id=mech.mech_id, player_id=mech.player_id)
