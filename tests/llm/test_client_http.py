@@ -16,6 +16,7 @@ import pytest
 
 from steel_onslaught.llm.client_http import (
     OpenAICompatibleClient,
+    ProviderEndpoint,
     ProviderRegistryError,
     client_for_provider,
     load_providers,
@@ -41,6 +42,7 @@ class _FakeResponse:
 class _FakeClient:
     last_url: str | None = None
     last_headers: dict[str, str] | None = None
+    last_json: dict[str, Any] | None = None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         pass
@@ -56,6 +58,7 @@ class _FakeClient:
     ) -> _FakeResponse:
         _FakeClient.last_url = url
         _FakeClient.last_headers = headers
+        _FakeClient.last_json = json
         return _FakeResponse()
 
 
@@ -63,6 +66,7 @@ class _FakeClient:
 def fake_httpx(monkeypatch: pytest.MonkeyPatch) -> type[_FakeClient]:
     _FakeClient.last_url = None
     _FakeClient.last_headers = None
+    _FakeClient.last_json = None
     monkeypatch.setattr(httpx, "Client", _FakeClient)
     return _FakeClient
 
@@ -212,3 +216,84 @@ def test_glm_client_from_registry_is_fail_closed(
     with pytest.raises(RuntimeError, match="missing_api_key"):
         client.complete("sys", "usr")
     assert fake_httpx.last_url is None
+
+
+# ---------------------------------------------------------------------------
+# max_tokens — contract-declared completion ceiling (per-provider, optional)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_max_tokens_in_payload_when_declared(fake_httpx: type[_FakeClient]) -> None:
+    """A declared cap is sent as ``max_tokens`` on the request payload."""
+    client = OpenAICompatibleClient(
+        base_url="https://api.test/v1/chat/completions", api_key_env=None, max_tokens=2048
+    )
+    client.complete("sys", "usr")
+    assert fake_httpx.last_json is not None
+    assert fake_httpx.last_json["max_tokens"] == 2048
+
+
+@pytest.mark.unit
+def test_max_tokens_absent_when_not_declared(fake_httpx: type[_FakeClient]) -> None:
+    """No cap declared → the payload omits ``max_tokens`` entirely (uncapped)."""
+    client = OpenAICompatibleClient(
+        base_url="https://api.test/v1/chat/completions", api_key_env=None
+    )
+    client.complete("sys", "usr")
+    assert fake_httpx.last_json is not None
+    assert "max_tokens" not in fake_httpx.last_json
+
+
+@pytest.mark.unit
+def test_max_tokens_per_call_opt_overrides_default(fake_httpx: type[_FakeClient]) -> None:
+    """``opts['max_tokens']`` overrides the instance default (mirrors model/temperature)."""
+    client = OpenAICompatibleClient(
+        base_url="https://api.test/v1/chat/completions", api_key_env=None, max_tokens=2048
+    )
+    client.complete("sys", "usr", max_tokens=512)
+    assert fake_httpx.last_json is not None
+    assert fake_httpx.last_json["max_tokens"] == 512
+
+
+@pytest.mark.unit
+def test_provider_endpoint_max_tokens_round_trips() -> None:
+    """The frozen config row parses + defaults ``max_tokens`` to None (absent)."""
+    capped = ProviderEndpoint.model_validate(
+        {
+            "provider_id": "p",
+            "endpoint_url": "http://h/v1/chat/completions",
+            "model": "m",
+            "max_tokens": 1234,
+        }
+    )
+    assert capped.max_tokens == 1234
+    uncapped = ProviderEndpoint.model_validate(
+        {"provider_id": "p", "endpoint_url": "http://h/v1/chat/completions", "model": "m"}
+    )
+    assert uncapped.max_tokens is None
+
+
+@pytest.mark.unit
+def test_deepseek_provider_declares_max_tokens_cap() -> None:
+    """The sniper-seat reasoning model carries the contract-declared 2048 cap."""
+    entry = load_providers()["deepseek"]
+    assert entry.max_tokens == 2048
+
+
+@pytest.mark.unit
+def test_uncapped_providers_have_no_max_tokens() -> None:
+    """Providers with no rescue need stay uncapped (qwen35 resolves 16/16)."""
+    registry = load_providers()
+    for pid in ("openai-compat", "qwen35", "qwen27", "glm-5.2"):
+        assert registry[pid].max_tokens is None
+
+
+@pytest.mark.unit
+def test_client_for_provider_plumbs_max_tokens(fake_httpx: type[_FakeClient]) -> None:
+    """The registry cap reaches the request payload through client_for_provider."""
+    client = client_for_provider("deepseek")
+    assert client._max_tokens == 2048
+    client.complete("sys", "usr")
+    assert fake_httpx.last_json is not None
+    assert fake_httpx.last_json["max_tokens"] == 2048

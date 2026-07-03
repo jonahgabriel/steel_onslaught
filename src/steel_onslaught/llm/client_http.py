@@ -2,10 +2,10 @@
 
 Posts to the **complete** chat-completions endpoint URL **verbatim** — the URL
 declared for the provider is sent byte-for-byte, with no base-url ``rstrip`` and
-no ``/chat/completions`` append. Endpoint, model, key-env, and timeout for every
-provider are declared in the contract file ``providers.yaml`` (loaded once,
-validated by the frozen :class:`ProviderEndpoint` model) — never hardcoded in
-Python source.
+no ``/chat/completions`` append. Endpoint, model, key-env, timeout, and an
+optional per-provider ``max_tokens`` cap for every provider are declared in the
+contract file ``providers.yaml`` (loaded once, validated by the frozen
+:class:`ProviderEndpoint` model) — never hardcoded in Python source.
 
 Auth is **fail-closed**: a provider that declares an ``api_key_env`` whose value
 is unset (or empty) raises before any network call — it never silently sends an
@@ -57,6 +57,14 @@ class ProviderEndpoint(BaseModel):
     model: str
     api_key_env: str | None = None
     timeout_s: float = _DEFAULT_TIMEOUT
+    # Optional per-provider completion-token ceiling sent as ``max_tokens`` on
+    # the chat-completions payload. ``None`` (the default) omits the field
+    # entirely — today's uncapped behavior, so existing entries/ledgers are
+    # unaffected. Set it only for a provider that needs a bounded ceiling (a
+    # reasoning model whose hidden reasoning tokens would otherwise run long);
+    # the cap must sit above the model's full reasoning+answer length or it
+    # truncates mid-reasoning and yields unparseable output. See providers.yaml.
+    max_tokens: int | None = None
 
 
 @lru_cache(maxsize=1)
@@ -99,6 +107,10 @@ class OpenAICompatibleClient:
         Default sampling temperature; overridable per-call.
     timeout:
         Per-request timeout (seconds).
+    max_tokens:
+        Optional default completion-token ceiling sent as ``max_tokens`` on the
+        payload; overridable per-call via ``opts["max_tokens"]``. ``None`` (the
+        default) omits the field entirely, preserving uncapped behavior.
     """
 
     def __init__(
@@ -109,6 +121,7 @@ class OpenAICompatibleClient:
         model: str = _DEFAULT_MODEL,
         temperature: float = 0.7,
         timeout: float = _DEFAULT_TIMEOUT,
+        max_tokens: int | None = None,
     ) -> None:
         # Posted verbatim — no rstrip, no path append.
         self._endpoint_url = base_url
@@ -116,6 +129,7 @@ class OpenAICompatibleClient:
         self._model = model
         self._temperature = temperature
         self._timeout = timeout
+        self._max_tokens = max_tokens
 
     def _resolve_auth_header(self) -> dict[str, str]:
         """Fail-closed key resolution → the Authorization header (or none).
@@ -148,6 +162,7 @@ class OpenAICompatibleClient:
         """
         model = opts.get("model", self._model)
         temperature = opts.get("temperature", self._temperature)
+        max_tokens = opts.get("max_tokens", self._max_tokens)
 
         headers = {"Content-Type": "application/json"}
         headers.update(self._resolve_auth_header())
@@ -160,6 +175,11 @@ class OpenAICompatibleClient:
             ],
             "temperature": temperature,
         }
+        # Contract-declared completion ceiling: only sent when a cap is declared
+        # (provider config or per-call opt). Absent means uncapped — the payload
+        # omits the field exactly as before, so uncapped providers are untouched.
+        if max_tokens is not None:
+            payload["max_tokens"] = max_tokens
         # Request JSON output if the caller asks for it (most compat servers
         # support response_format; older ones ignore it).
         if opts.get("json_mode"):
@@ -210,6 +230,7 @@ def client_for_provider(provider: str) -> OpenAICompatibleClient:
         api_key_env=entry.api_key_env,
         model=entry.model,
         timeout=entry.timeout_s,
+        max_tokens=entry.max_tokens,
     )
 
 

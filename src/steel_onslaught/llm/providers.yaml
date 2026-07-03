@@ -46,18 +46,42 @@ providers:
   #   deepseek-v4-pro:   24s / 27s / 36s(in-match) / 49s / 63s / 107s — 535..1547
   #                      completion tokens; straddles/exceeds the 60s ceiling and
   #                      caused a 5/6 REMAIN-fallback run at a 45s timeout.
-  #   deepseek-v4-flash: 32s / 36s / 42s — 777..1016 completion tokens; a much
-  #                      tighter distribution that clears a 60s timeout with
-  #                      ~18-28s headroom, so the sniper resolves reliably.
-  # => model pinned to the FLASH variant, timeout_s 30.0 -> 60.0 (observed peak
-  # 42s + ~40% margin, at the ~60s per-decision wall ceiling). qwen27 (:8001) is
-  # NOT tuned: its realistic decision call never returned within a 400s bound, so
-  # it is unusable for real-time decisions (that is why the sniper moved here).
+  #   deepseek-v4-flash: 28..58s — 609..1434 completion tokens across varied
+  #                      tactical prompts; the harder decisions (1360/1434 tokens,
+  #                      55/58s) sit right at the 60s edge, so under match
+  #                      contention some exceed 60s and fall back to REMAIN.
+  # => model pinned to the FLASH variant.
+  #
+  # timeout_s 60.0 -> 120.0: two rounds of probes confirmed the flash variant
+  # emits 425..1434 reasoning+answer tokens per decision REGARDLESS of settings
+  # (thinking:false / enable_thinking:false / reasoning_effort:low all silently
+  # ignored on this stack), so hard decisions take 55-58s uncontended and EXCEED
+  # 60s under match contention (13/16 ReadTimeout REMAIN fallbacks on mech.b in
+  # the last 60s-ceiling match). The 60s wall-clock is the sole remaining failure
+  # mode. Match RECORDING is offline (the UI replays ledgers at client-side
+  # 750ms/tick pacing), so slow recording costs the demo nothing — a 120s ceiling
+  # lets the real reasoning distribution resolve instead of falling back. The
+  # 2048 max_tokens cap below is retained purely as a bounded ceiling against a
+  # pathological reasoning runaway (now the thing that caps a worst-case single
+  # call at ~2048 tokens of generation time), NOT a latency cut.
+  #
+  # max_tokens cap (2048): the serving stack returns reasoning in a SEPARATE
+  # ``reasoning_content`` field and the clean JSON in ``content``, but the
+  # ``completion_tokens`` budget (what max_tokens bounds) counts BOTH. Probes:
+  # caps of 512 and 1024 truncate mid-reasoning (finish=length, partial reasoning
+  # leaks into ``content`` with no closing delimiter → unparseable → fallback);
+  # 2048 clears the observed 1434-token peak with 43% headroom (>=30% required)
+  # and never truncated a valid response, so it is a bounded ceiling against a
+  # pathological reasoning runaway, NOT a latency cut. Reasoning could NOT be
+  # disabled here: chat_template_kwargs {thinking|enable_thinking: false} and
+  # reasoning_effort:low were all silently ignored (reasoning_content still
+  # emitted), so cap-alone is the only lever available on this endpoint.
   - provider_id: deepseek
     endpoint_url: "http://100.99.174.19:8101/v1/chat/completions"
     model: "deepseek-v4-flash"
     api_key_env: null
-    timeout_s: 60.0
+    timeout_s: 120.0
+    max_tokens: 2048
 
   # z.ai frontier (GLM models, direct — fail-closed on missing key)
   - provider_id: glm-5.2
