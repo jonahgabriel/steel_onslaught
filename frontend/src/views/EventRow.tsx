@@ -38,6 +38,12 @@ const ROW_H = 34;
 const LANE_STEP = 5;
 const LANE_X0 = 5;
 
+// Within-tick reveal stagger: rows sharing a tick fade in sequentially rather
+// than as one block. Capped so a tick with many rows (a busy weapon exchange)
+// doesn't accrue a long visible tail — see `.pd-row` in deck.css for the
+// per-index delay and the `prefers-reduced-motion` override that zeroes it.
+const MAX_STAGGER_INDEX = 8;
+
 function laneX(lane: number): number {
   return LANE_X0 + lane * LANE_STEP;
 }
@@ -50,6 +56,8 @@ export interface EventRowProps {
   focused?: boolean;
   dimmed?: boolean;
   thinking?: boolean;
+  /** This row's position among rows sharing its tick (0-based); drives the reveal stagger. */
+  withinTickIndex?: number;
   onSelect: (env: SOEventEnvelope) => void;
   onHover?: (env: SOEventEnvelope | null) => void;
 }
@@ -161,6 +169,7 @@ export default function EventRow({
   focused = false,
   dimmed = false,
   thinking = false,
+  withinTickIndex = 0,
   onSelect,
   onHover,
 }: EventRowProps): React.JSX.Element {
@@ -168,11 +177,16 @@ export default function EventRow({
   const isDecision = env.event_type === "pilot_decision_made";
   const rationale = isDecision && env.payload.rationale !== null ? env.payload.rationale : null;
   const fallback = isDecision ? fallbackClassOf(env) : null;
+  const stagger = Math.max(0, Math.min(withinTickIndex, MAX_STAGGER_INDEX));
+  const rowStyle: React.CSSProperties & Record<"--pd-row-stagger", number> = {
+    "--pd-row-stagger": stagger,
+  };
 
   return (
     // biome-ignore lint/a11y/useSemanticElements: rich clickable row wraps block-level content a native <button> cannot legally contain
     <div
       className="pd-row"
+      style={rowStyle}
       data-testid={`event-row-${env.event_id}`}
       data-event-id={env.event_id}
       data-group={group}

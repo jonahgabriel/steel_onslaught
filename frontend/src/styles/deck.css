@@ -1091,6 +1091,12 @@ body {
 }
 .pd-row {
   animation: pd-enter 180ms ease-out both;
+  /* Within-tick reveal stagger: rows sharing a tick fade in sequentially
+     instead of popping in as one block. `--pd-row-stagger` is the row's
+     0-based index among its tick's rows (set inline, data-driven, capped
+     upstream in EventRow); the multiplier stays here so all timing tuning
+     lives in one place. Reset to 0 under reduced motion below. */
+  animation-delay: calc(var(--pd-row-stagger, 0) * 35ms);
 }
 @keyframes pd-flicker {
   0%,
@@ -1161,6 +1167,105 @@ body {
   }
 }
 
+/* ---- hand strip + card faces (card system Phase 1) ---- */
+.pd-hand {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.15rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--seam);
+}
+.pd-hand-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.pd-hand-label {
+  font-family: var(--font-stencil);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  font-size: 0.7rem;
+  color: var(--phosphor);
+}
+.pd-hand-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--ash);
+}
+.pd-hand-count {
+  color: var(--steam);
+}
+.pd-hand-reshuffle {
+  color: var(--vent);
+}
+.pd-hand-empty {
+  font-family: var(--font-prose);
+  font-size: 0.66rem;
+  color: var(--ash);
+  font-style: italic;
+}
+.pd-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.pd-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.2rem 0.1rem;
+  color: var(--steam);
+  transition: transform 140ms ease-out;
+}
+.pd-card:hover {
+  transform: translateY(-2px);
+}
+.pd-card-plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+.pd-card-glyph {
+  position: relative;
+  display: inline-flex;
+  margin-top: 0.28rem;
+  margin-bottom: auto;
+  color: var(--so-side, var(--phosphor));
+}
+.pd-card-prio {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  color: var(--phosphor);
+}
+.pd-card-name {
+  position: relative;
+  max-width: 100%;
+  padding: 0 1px;
+  font-family: var(--font-mono);
+  font-size: 0.46rem;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-align: center;
+  color: var(--ash);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /*
  * Reduced motion: state changes stay instant + visible.  This block is last in
  * the file, so at equal specificity these rules win over the animated defaults
@@ -1174,6 +1279,7 @@ body {
   .pd-digit span,
   .pd-thread,
   .pd-row[data-thinking="true"] .pd-rowmain,
+  .pd-card,
   .pd-armor-fill,
   .pd-hpbar-fill {
     animation: none;

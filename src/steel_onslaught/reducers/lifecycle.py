@@ -8,11 +8,13 @@ Emission vs replay
 ------------------
 When constructed with a bus, the reducer emits the terminal events the plan
 assigns to it (VICTORY_DECLARED on a single survivor at the bound; otherwise
-MATCH_ENDED + MATCH_SCORED for a draw). The terminal state transition is
-applied inline *before* emission, so a bus-less reducer (the replay path,
-Task 27) reaches the identical final state from the same event sequence —
-the emitted events are then idempotent re-statements when they come back
-around via the bus or the ledger.
+MATCH_ENDED for a draw). It does NOT emit MATCH_SCORED — the scoring reducer
+(Task 29) is the sole authority for that event and folds the terminal event
+into a schema-complete payload. The terminal state transition is applied
+inline *before* emission, so a bus-less reducer (the replay path, Task 27)
+reaches the identical final state from the same event sequence — the emitted
+events are then idempotent re-statements when they come back around via the
+bus or the ledger.
 """
 
 from __future__ import annotations
@@ -215,12 +217,12 @@ class ReducerMatchLifecycle:
             SOEventType.MATCH_ENDED,
             {"reason": SOMatchEndReason.DRAW_MAX_TICKS.value, "winner_id": None},
         )
-        # Draw scoring backstop: the scoring reducer (Task 29) zeroes the
-        # victory term for both players on draw_max_ticks.
-        self._emit(
-            SOEventType.MATCH_SCORED,
-            {"scores": {player_id: {"victory": 0} for player_id in sorted(state.player_ids())}},
-        )
+        # MATCH_SCORED is owned solely by the scoring reducer (Task 29): it folds
+        # this MATCH_ENDED into a schema-complete payload (both players' full
+        # score blocks, is_draw=True). This reducer must NOT emit a skinny
+        # backstop — a partial MATCH_SCORED lacking damage_dealt/the flattened
+        # leaderboard keys is a second, malformed event that the strict replay
+        # parser rightly rejects.
 
     def _apply_victory_declared(self, event: ModelSOEventEnvelope) -> None:
         payload = ModelSOVictoryDeclaredPayload.model_validate(event.payload)

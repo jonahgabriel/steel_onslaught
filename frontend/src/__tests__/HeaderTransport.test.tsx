@@ -15,22 +15,25 @@ import HeaderTransport, { type HeaderTransportProps } from "../views/HeaderTrans
 
 afterEach(cleanup);
 
-const MATCHES: MatchSummary[] = [
-  {
-    matchId: "match.alpha",
-    redLabel: "mech.red.01",
-    blueLabel: "mech.blue.01",
-    tickCount: 12,
-    eventCount: 40,
-  },
-  {
-    matchId: "match.bravo",
-    redLabel: "mech.red.02",
-    blueLabel: "mech.blue.02",
-    tickCount: 7,
-    eventCount: 25,
-  },
-];
+const ALPHA: MatchSummary = {
+  matchId: "match.alpha",
+  redLabel: "mech.red.01",
+  blueLabel: "mech.blue.01",
+  tickCount: 12,
+  eventCount: 40,
+  complete: false,
+};
+
+const BRAVO: MatchSummary = {
+  matchId: "match.bravo",
+  redLabel: "mech.red.02",
+  blueLabel: "mech.blue.02",
+  tickCount: 7,
+  eventCount: 25,
+  complete: false,
+};
+
+const MATCHES: MatchSummary[] = [ALPHA, BRAVO];
 
 function renderRail(overrides: Partial<HeaderTransportProps> = {}) {
   const props: HeaderTransportProps = {
@@ -141,6 +144,34 @@ describe("HeaderTransport — step / restart / live", () => {
     // play + speed always remain (an isolated deck still needs them).
     expect(screen.getByTestId("transport-play")).toBeInTheDocument();
     expect(screen.getByTestId("transport-speed-1")).toBeInTheDocument();
+  });
+});
+
+describe("HeaderTransport — honest LIVE vs finished replay", () => {
+  it("shows LIVE and presses the LIVE button for a genuinely in-progress match", () => {
+    renderRail({ live: true, activeMatchId: "match.alpha" });
+    expect(screen.getByTestId("transport-play")).toHaveTextContent("LIVE");
+    expect(screen.getByTestId("transport-live")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("downgrades LIVE to PLAY once the active match's buffer has closed (finished ledger)", () => {
+    const matches: MatchSummary[] = [{ ...ALPHA, complete: true }, BRAVO];
+    renderRail({ live: true, matches, activeMatchId: "match.alpha" });
+    const btn = screen.getByTestId("transport-play");
+    expect(btn).toHaveTextContent("PLAY");
+    expect(btn).not.toHaveTextContent("LIVE");
+    expect(screen.getByTestId("transport-live")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("does not downgrade LIVE for a still-open match even when another match in the picker is complete", () => {
+    const matches: MatchSummary[] = [ALPHA, { ...BRAVO, complete: true }];
+    renderRail({ live: true, matches, activeMatchId: "match.alpha" });
+    expect(screen.getByTestId("transport-play")).toHaveTextContent("LIVE");
+  });
+
+  it("trusts the live prop directly when no match summaries are available (isolated/fallback render)", () => {
+    renderRail({ live: true, matches: [], activeMatchId: null });
+    expect(screen.getByTestId("transport-play")).toHaveTextContent("LIVE");
   });
 });
 

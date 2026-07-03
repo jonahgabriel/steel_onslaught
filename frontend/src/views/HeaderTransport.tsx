@@ -60,7 +60,26 @@ export default function HeaderTransport(props: HeaderTransportProps): React.JSX.
   // A finished replay turns the play control into a REPLAY (↺) affordance that
   // restarts from tick 0; until then it is the usual play/pause/LIVE toggle.
   const replayMode = ended === true && onRestart !== undefined;
-  const playLabel = replayMode ? "↺ REPLAY" : playing ? (live ? "▶ LIVE" : "▶ PLAY") : "∥ HELD";
+
+  // Honest LIVE: `live` (status === "live") only means the engine is following
+  // the buffer end — it says nothing about whether that buffer is still a
+  // bridge streaming an in-progress match versus a fully-buffered replay of a
+  // finished ledger (e.g. LIVE clicked on an already-complete match jumps to
+  // the end and parks there, but nothing further will ever arrive). Cross-check
+  // against the active match's own `complete` flag so the chip never claims
+  // LIVE for a finished ledger. Falls back to trusting `live` when no
+  // per-match summary is available (isolated/fallback render with no picker
+  // data to be honest with).
+  const activeMatch = matches.find((m) => m.matchId === activeMatchId);
+  const genuineLive = activeMatch === undefined ? live : live && !activeMatch.complete;
+
+  const playLabel = replayMode
+    ? "↺ REPLAY"
+    : playing
+      ? genuineLive
+        ? "▶ LIVE"
+        : "▶ PLAY"
+      : "∥ HELD";
   const playAria = replayMode ? "Replay from tick 0" : playing ? "Pause" : "Play";
 
   return (
@@ -135,7 +154,7 @@ export default function HeaderTransport(props: HeaderTransportProps): React.JSX.
         <button
           type="button"
           className="pd-tbtn"
-          aria-pressed={live}
+          aria-pressed={genuineLive}
           aria-label="Jump to live"
           data-testid="transport-live"
           onClick={onGoLive}

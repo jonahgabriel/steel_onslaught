@@ -237,7 +237,16 @@ def test_match_tick_past_max_ticks_rejected() -> None:
 
 
 @pytest.mark.unit
-def test_max_ticks_draw_ends_match_and_emits_scored() -> None:
+def test_max_ticks_draw_ends_match_with_ended_and_no_scored() -> None:
+    """A draw at the bound emits MATCH_ENDED only — never MATCH_SCORED.
+
+    Regression: the lifecycle reducer used to also emit a skinny draw-backstop
+    MATCH_SCORED (``{"scores": {player: {"victory": 0}}}``) whose per-player
+    blocks lacked damage_dealt and whose top level lacked match_id/the flattened
+    leaderboard keys. That malformed second event tripped the strict replay
+    parser. MATCH_SCORED is now owned solely by the scoring reducer (Task 29),
+    which folds this MATCH_ENDED into a schema-complete payload.
+    """
     bus = InProcessEventBus()
     collected: list[ModelSOEventEnvelope] = []
     bus.subscribe(collected.append)
@@ -255,20 +264,15 @@ def test_max_ticks_draw_ends_match_and_emits_scored() -> None:
     assert state.end_reason is SOMatchEndReason.DRAW_MAX_TICKS
 
     types = [e.event_type for e in collected]
-    ended_idx = types.index(SOEventType.MATCH_ENDED)
-    scored_idx = types.index(SOEventType.MATCH_SCORED)
-    assert ended_idx < scored_idx, "MATCH_ENDED must precede MATCH_SCORED"
+    assert SOEventType.MATCH_SCORED not in types, (
+        "the lifecycle reducer must not emit a (malformed) MATCH_SCORED — "
+        "the scoring reducer owns that event"
+    )
 
-    ended = collected[ended_idx]
+    ended = collected[types.index(SOEventType.MATCH_ENDED)]
     assert ended.tick == 3
     assert ended.payload["reason"] == "draw_max_ticks"
     assert ended.payload["winner_id"] is None
-
-    scored = collected[scored_idx]
-    assert scored.payload["scores"] == {
-        "player.red": {"victory": 0},
-        "player.blue": {"victory": 0},
-    }
 
 
 @pytest.mark.unit

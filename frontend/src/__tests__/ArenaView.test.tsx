@@ -283,6 +283,11 @@ describe("ArenaView", () => {
     const banner = screen.getByTestId("arena-victory");
     expect(banner).toHaveAttribute("data-winner", "player.a");
     expect(banner.textContent).toContain("player.a");
+    // Proof-of-Life projection contract (Task 34): the headless harness waits on
+    // [data-testid="victory-banner"][data-winner=…] and reads its text.
+    const polBanner = screen.getByTestId("victory-banner");
+    expect(polBanner).toHaveAttribute("data-winner", "player.a");
+    expect(polBanner.textContent).toContain("player.a");
   });
 
   it("does not issue any fetch or POST (pure projection)", async () => {

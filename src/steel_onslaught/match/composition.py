@@ -68,6 +68,7 @@ def assemble_match_live(
     catalog: MatchContractCatalog | None = None,
     pilot_registry: Any = None,
     arena: ModelSOArena | None = None,
+    cards_enabled: bool = False,
 ) -> LiveMatchStack:
     """Wire the full match stack and return the named composition parts.
 
@@ -106,6 +107,7 @@ def assemble_match_live(
         side_a="red",
         side_b="blue",
         arena=arena,
+        cards_enabled=cards_enabled,
     )
 
     # 3. Scoring reducer — the replay-validity hard gate on the terminal event.
@@ -121,8 +123,8 @@ def assemble_match_live(
     leaderboard = LeaderboardHandler(leaderboard_path)
 
     def _on_match_scored(event: ModelSOEventEnvelope) -> None:
-        # The lifecycle reducer emits a skinny draw-backstop MATCH_SCORED;
-        # only the scoring reducer's full payload feeds the leaderboard.
+        # The scoring reducer is the sole MATCH_SCORED emitter; the kind guard
+        # keeps the projection defensive against any non-canonical payload.
         if event.payload.get("kind") == "steel_onslaught.match_scored":
             leaderboard.on_match_scored(event.payload)
 

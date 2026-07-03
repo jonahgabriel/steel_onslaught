@@ -511,7 +511,14 @@ export default function ArenaView({ subscribe }: ArenaViewProps): React.JSX.Elem
           data-testid="arena-victory"
           data-winner={state.victoryWinnerId}
         >
-          VICTORY · {state.victoryWinnerId}
+          {/* `victory-banner` is the Proof-of-Life projection contract (Task 34):
+              the headless harness waits for
+              [data-testid="victory-banner"][data-winner="<winner>"] and reads its
+              text. It is a nested span (not a second testid on the band) so the
+              `arena-victory` band keeps its own testid + styling. */}
+          <span data-testid="victory-banner" data-winner={state.victoryWinnerId}>
+            VICTORY · {state.victoryWinnerId}
+          </span>
         </div>
       ) : null}
     </div>

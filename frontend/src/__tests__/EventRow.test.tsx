@@ -67,6 +67,31 @@ describe("EventRow — decisions", () => {
   });
 });
 
+describe("EventRow — within-tick reveal stagger", () => {
+  it("defaults --pd-row-stagger to 0 when no index is supplied", () => {
+    const env = makeDecision();
+    row(env);
+    const el = screen.getByTestId(`event-row-${env.event_id}`) as HTMLElement;
+    expect(el.style.getPropertyValue("--pd-row-stagger")).toBe("0");
+  });
+
+  it("carries the within-tick index into the --pd-row-stagger custom property", () => {
+    const env = makeDecision();
+    row(env, { withinTickIndex: 3 });
+    const el = screen.getByTestId(`event-row-${env.event_id}`) as HTMLElement;
+    expect(el.style.getPropertyValue("--pd-row-stagger")).toBe("3");
+  });
+
+  it("clamps a large within-tick index rather than letting the delay grow unbounded", () => {
+    const env = makeDecision();
+    row(env, { withinTickIndex: 999 });
+    const el = screen.getByTestId(`event-row-${env.event_id}`) as HTMLElement;
+    const value = Number(el.style.getPropertyValue("--pd-row-stagger"));
+    expect(value).toBeLessThan(999);
+    expect(value).toBeGreaterThanOrEqual(0);
+  });
+});
+
 describe("EventRow — LLM evidence", () => {
   it("renders a request strip and marks it thinking while unresolved", () => {
     const env = makeLlmRequest({ persona: "aggressor" });

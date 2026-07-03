@@ -49,6 +49,13 @@ export interface MatchSummary {
   /** Highest tick + 1 buffered so far (0 before any event). */
   tickCount: number;
   eventCount: number;
+  /**
+   * A terminal event (`match_ended`/`victory_declared`) has been ingested for
+   * this match — i.e. its buffer is a finished ledger, not an in-progress
+   * bridge stream. Consumers use this (alongside `status === "live"`) to tell
+   * a genuinely live match from LIVE-mode parked at the end of a replay.
+   */
+  complete: boolean;
 }
 
 export interface TransportSnapshot {
@@ -395,7 +402,14 @@ export class MatchTransport {
     return this.order.map((matchId) => {
       const buf = this.buffers.get(matchId);
       if (buf === undefined) {
-        return { matchId, redLabel: "", blueLabel: "", tickCount: 0, eventCount: 0 };
+        return {
+          matchId,
+          redLabel: "",
+          blueLabel: "",
+          tickCount: 0,
+          eventCount: 0,
+          complete: false,
+        };
       }
       return {
         matchId,
@@ -403,6 +417,7 @@ export class MatchTransport {
         blueLabel: buf.blueLabel,
         tickCount: buf.maxTick + 1,
         eventCount: buf.events.length,
+        complete: buf.complete,
       };
     });
   }

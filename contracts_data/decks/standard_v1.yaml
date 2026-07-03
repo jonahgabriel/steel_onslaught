@@ -1,0 +1,32 @@
+schema_version: "0.1.0"
+kind: "steel_onslaught.deck"
+id: "deck.standard.v1"
+display_name: "Standard Action Deck"
+# Action-economy fields are CONTRACT DATA (2026-07-03 decision), read by
+# DealerCompute + the Phase-2 register reducer — never hardcoded. Phase 1 ships
+# a uniform hand_size: 5. register_count is declared now, unused until Phase 2.
+hand_size: 5
+register_count: 5
+# Composition (2026-07-03 balance pass): movement + attack are the MAJORITY of
+# the deck (18/26 = 69%) so pilots close distance and trade fire instead of
+# stalling on a hand of non-combat cards. Movement is advance-weighted (6 vs 3)
+# so aggressive doctrines actually reach range. Vent stays present (4) for the
+# boiler economy; mode cards are spice (4, all three modes) — the earlier
+# mode-heavy mix let unplayed mode cards clog a persona's hand and freeze it.
+cards:
+  - card_id: "card.attack.fire_primary"
+    count: 5
+  - card_id: "card.attack.fire_secondary"
+    count: 4
+  - card_id: "card.movement.advance"
+    count: 6
+  - card_id: "card.movement.reposition"
+    count: 3
+  - card_id: "card.vent.emergency_vent"
+    count: 4
+  - card_id: "card.special.mode_assault"
+    count: 2
+  - card_id: "card.special.mode_evasion"
+    count: 1
+  - card_id: "card.special.mode_recon"
+    count: 1

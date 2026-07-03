@@ -111,7 +111,7 @@ export default function EventRiver({
             <div className="pd-tick-sep" data-testid={`tick-sep-${group.tick}`}>
               <span className="pd-tick-tab">TICK {String(group.tick).padStart(3, "0")}</span>
             </div>
-            {group.rows.map((row) => {
+            {group.rows.map((row, withinTickIndex) => {
               const mid = row.env.envelope.message_id;
               const parent = parentIdOf(row.env);
               const parentLane =
@@ -127,6 +127,7 @@ export default function EventRiver({
                   focused={row.env.event_id === focusedEventId}
                   dimmed={highlight !== null && !highlight.has(mid)}
                   thinking={requested && unresolved.has(mid)}
+                  withinTickIndex={withinTickIndex}
                   onSelect={onSelect}
                   onHover={onHover}
                 />

@@ -26,10 +26,13 @@ from steel_onslaught.cli.experiment import learn_experiment_command
 from steel_onslaught.cli.learn import learn_command
 from steel_onslaught.cli.serve import serve_command
 from steel_onslaught.contracts.arena import load_arena
+from steel_onslaught.events.envelope import ModelSOEventEnvelope, SOEventType
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
 from steel_onslaught.match.runner import MatchRunner, load_loadout
 from steel_onslaught.pilots.schemas import PilotProtocol
 from steel_onslaught.projections.cli.renderer import CliTextRenderer
+from steel_onslaught.projections.leaderboard.handler import LeaderboardHandler
+from steel_onslaught.reducers.scoring import ReducerScoring, verify_replay_validity
 
 _LOADOUT_PATH = click.Path(exists=True, dir_okay=False, path_type=Path)
 _LEDGER_PATH_EXISTING = click.Path(exists=True, dir_okay=False, path_type=Path)
@@ -112,6 +115,10 @@ def run_command(
     bus = InProcessEventBus()
     renderer = CliTextRenderer(out=click.get_text_stream("stdout"), color=not no_color)
     renderer.attach(bus)
+    # The ledger effect subscribes BEFORE the runner's fold so every event lands
+    # in the append-only record in canonical order (a fold that emits derived
+    # events mid-handling must not front-run the record — see composition.py).
+    ledger: SQLiteLedger | None = None
     if ledger_path is not None:
         ledger = SQLiteLedger(ledger_path)
         bus.subscribe(ledger.append)
@@ -154,6 +161,38 @@ def run_command(
         arena=load_arena(arena_ref),
         pilots_override=pilots_override,
     )
+
+    # Wire the scoring reducer + leaderboard projection onto the same bus so
+    # every recorded match materialises a leaderboard_entries row — mirroring
+    # the ONEX-faithful reducer-wiring in match/composition.py (steps 3-4).
+    # Subscriber order stays ledger -> fold -> scoring -> leaderboard. The
+    # leaderboard is written into the ledger file itself, so
+    # `so leaderboard --ledger <path>` reads it straight back. Only a recorded
+    # run is scored: both scoring's replay-validity gate and the projection
+    # need the durable event record.
+    if ledger_path is not None:
+        assert ledger is not None  # created above whenever ledger_path is set
+        recorded_ledger = ledger
+        scoring = ReducerScoring(
+            match_id,
+            runner._correlation_id,
+            emit=bus.publish,
+            replay_validity_check=lambda: verify_replay_validity(
+                recorded_ledger, match_id, runner.fold.state
+            ),
+        )
+        bus.subscribe(scoring.handle)
+
+        leaderboard = LeaderboardHandler(ledger_path)
+
+        def _on_match_scored(event: ModelSOEventEnvelope) -> None:
+            # Only the scoring reducer's fully-typed (kind-tagged) payload feeds
+            # the projection.
+            if event.payload.get("kind") == "steel_onslaught.match_scored":
+                leaderboard.on_match_scored(event.payload)
+
+        bus.subscribe(_on_match_scored, event_types=[SOEventType.MATCH_SCORED])
+
     runner.run()
     click.echo(f"match_id: {match_id}", err=True)
 
