@@ -8,6 +8,10 @@
 > decisive-n variance tax this doc's sizing guidance must respect).
 > **Operator brief (2026-07-03):** "I want to be able to run the system
 > continuously so we can get statistically significant results."
+> **Cross-ref:** `2026-07-03-mechanic-measurement-design.md` rides this
+> doc's runner as its execution substrate — card ablations, mechanic
+> design-intent verification, and the auto-balance loop are all this
+> runner plus new metric/threshold wiring, not a second runner.
 
 ## 1. Thesis
 
