@@ -12,6 +12,17 @@
 # Routing doctrine: GLM routes direct to z.ai; OpenRouter is reserved for
 # genuinely free models only (none declared today), so paid-via-OpenRouter
 # entries were dropped.
+#
+# Local endpoint overlay (portability / no-leak): providers that point at a
+# private LAN / Tailscale / lab server declare NO ``endpoint_url`` here. Their
+# real address is supplied at runtime by a gitignored overlay file
+# ``providers.local.yaml`` (sibling of this file), keyed by ``provider_id`` under
+# an ``endpoints:`` map. Copy the committed ``providers.local.yaml.example`` to
+# ``providers.local.yaml`` and fill in your addresses. A provider that declares
+# no ``endpoint_url`` and has no overlay entry FAILS CLOSED when requested
+# (``client_for_provider`` raises and names the missing file) — never a silent
+# fallback. Providers with a committed ``endpoint_url`` (the ``stub`` sentinel,
+# a ``localhost`` server, or a public cloud URL) need no overlay.
 providers:
   - provider_id: stub
     endpoint_url: ""
@@ -25,15 +36,15 @@ providers:
     api_key_env: null
     timeout_s: 30.0
 
-  # AI PC lab (local, keyless by declaration)
+  # AI PC lab (local, keyless by declaration). endpoint_url is supplied by the
+  # gitignored providers.local.yaml overlay (see header) — omitted here so no
+  # private address is committed.
   - provider_id: qwen35
-    endpoint_url: "http://100.109.203.94:8000/v1/chat/completions"
     model: "Qwen3.6-35B-A3B"
     api_key_env: null
     timeout_s: 30.0
 
   - provider_id: qwen27
-    endpoint_url: "http://100.109.203.94:8001/v1/chat/completions"
     model: "Qwen3.6-27B-MTP-IQ4_XS.gguf"
     api_key_env: null
     timeout_s: 30.0
@@ -76,8 +87,8 @@ providers:
   # disabled here: chat_template_kwargs {thinking|enable_thinking: false} and
   # reasoning_effort:low were all silently ignored (reasoning_content still
   # emitted), so cap-alone is the only lever available on this endpoint.
+  # endpoint_url supplied by the gitignored providers.local.yaml overlay.
   - provider_id: deepseek
-    endpoint_url: "http://100.99.174.19:8101/v1/chat/completions"
     model: "deepseek-v4-flash"
     api_key_env: null
     timeout_s: 120.0

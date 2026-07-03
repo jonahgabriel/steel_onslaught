@@ -256,7 +256,7 @@ infrastructure; run these as fast as the local machine allows.
 
 **LLM arms hit shared inference infra and need a policy, not just a
 knob.** The deepseek provider (`providers.yaml`: `deepseek` →
-`http://100.99.174.19:8101/...`, the ".200" ds4 box per memory
+`http://<tailscale-host>:8101/...`, the ".200" ds4 box per memory
 `project_ds4_flash_200_migration.md`) is **single-slot FIFO** — one
 in-flight request at a time on that host. A continuous, unattended battery
 hammering it starves every other consumer of that box for the battery's
@@ -295,7 +295,7 @@ single-slot/inter-match-delay policy above loosens accordingly — that is a
 policy parameter change, not a design change.
 
 **qwen35/qwen27 tolerate more concurrency.** Both live on a separate lab
-host (`100.109.203.94:8000`/`:8001`, `providers.yaml`) from deepseek's
+host (`<tailscale-host>:8000`/`:8001`, `providers.yaml`) from deepseek's
 `.200` box, served via vLLM rather than the single-slot stack — a battery
 arm resolving to either can run with a looser concurrency policy than the
 deepseek default above, though still bounded (this doc does not propose

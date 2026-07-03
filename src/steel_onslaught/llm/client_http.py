@@ -36,10 +36,20 @@ _DEFAULT_MODEL = "llama3.1"
 _DEFAULT_TIMEOUT = 30.0
 
 _PROVIDERS_YAML = Path(__file__).parent / "providers.yaml"
+# Gitignored local overlay supplying endpoint_url values for providers that
+# declare none in the committed registry (private LAN/Tailscale/lab servers).
+# Committed sibling ``providers.local.yaml.example`` documents the format.
+_LOCAL_OVERLAY_YAML = Path(__file__).parent / "providers.local.yaml"
+_LOCAL_OVERLAY_EXAMPLE = Path(__file__).parent / "providers.local.yaml.example"
 
 
 class ProviderRegistryError(ValueError):
     """``providers.yaml`` is malformed, or names a duplicate/unknown provider."""
+
+
+class ProviderOverlayMissingError(ProviderRegistryError):
+    """A requested provider declares no committed ``endpoint_url`` and no local
+    overlay entry supplies one — fail-closed (never a silent fallback)."""
 
 
 class ProviderEndpoint(BaseModel):
@@ -53,7 +63,13 @@ class ProviderEndpoint(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     provider_id: str
-    endpoint_url: str
+    # COMPLETE chat-completions URL, posted verbatim. ``None`` means the address
+    # is not committed and must be supplied by the gitignored local overlay
+    # (private LAN/Tailscale/lab servers); requesting such a provider without an
+    # overlay entry fails closed in :func:`client_for_provider`. Providers with a
+    # committed URL (the ``stub`` sentinel, ``localhost``, or a public cloud URL)
+    # leave this populated and need no overlay.
+    endpoint_url: str | None = None
     model: str
     api_key_env: str | None = None
     timeout_s: float = _DEFAULT_TIMEOUT
@@ -67,14 +83,48 @@ class ProviderEndpoint(BaseModel):
     max_tokens: int | None = None
 
 
+def _load_local_overlay() -> dict[str, str]:
+    """Read the gitignored ``providers.local.yaml`` overlay (or ``{}`` if absent).
+
+    Returns a ``provider_id -> endpoint_url`` map from the file's ``endpoints``
+    section. Absent file → empty map (the private providers then fail closed
+    only when *requested*, not at load time — CI loads the registry on the stub).
+    A present-but-malformed file raises ``ProviderRegistryError``.
+    """
+    if not _LOCAL_OVERLAY_YAML.exists():
+        return {}
+    raw: Any = yaml.safe_load(_LOCAL_OVERLAY_YAML.read_text(encoding="utf-8"))
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or not isinstance(raw.get("endpoints"), dict):
+        raise ProviderRegistryError(
+            f"local overlay must map 'endpoints' -> dict ({_LOCAL_OVERLAY_YAML})"
+        )
+    endpoints: dict[str, str] = {}
+    for pid, url in raw["endpoints"].items():
+        if not isinstance(pid, str) or not isinstance(url, str):
+            raise ProviderRegistryError(
+                f"local overlay 'endpoints' must map str provider_id -> str url "
+                f"({_LOCAL_OVERLAY_YAML})"
+            )
+        endpoints[pid] = url
+    return endpoints
+
+
 @lru_cache(maxsize=1)
 def load_providers() -> dict[str, ProviderEndpoint]:
-    """Load + validate ``providers.yaml`` once; return a ``provider_id`` map."""
+    """Load + validate ``providers.yaml`` once; return a ``provider_id`` map.
+
+    Providers that declare no committed ``endpoint_url`` have their address
+    filled in from the gitignored ``providers.local.yaml`` overlay when present;
+    when absent they keep ``endpoint_url=None`` and fail closed on request.
+    """
     raw: Any = yaml.safe_load(_PROVIDERS_YAML.read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or not isinstance(raw.get("providers"), list):
         raise ProviderRegistryError(
             f"providers.yaml must map 'providers' -> list ({_PROVIDERS_YAML})"
         )
+    overlay = _load_local_overlay()
     registry: dict[str, ProviderEndpoint] = {}
     for item in raw["providers"]:
         entry = ProviderEndpoint.model_validate(item)
@@ -83,7 +133,27 @@ def load_providers() -> dict[str, ProviderEndpoint]:
                 f"duplicate_provider_id: {entry.provider_id!r} declared more than "
                 f"once in {_PROVIDERS_YAML}"
             )
+        # Resolve an overlay-supplied endpoint for providers that committed none.
+        # An overlay entry that targets a provider already carrying a committed
+        # endpoint_url is a misconfiguration (fail fast, never silently shadow).
+        overlay_url = overlay.get(entry.provider_id)
+        if overlay_url is not None:
+            if entry.endpoint_url is not None:
+                raise ProviderRegistryError(
+                    f"overlay_conflict: {entry.provider_id!r} declares a committed "
+                    f"endpoint_url in {_PROVIDERS_YAML}; the local overlay must not "
+                    f"override it ({_LOCAL_OVERLAY_YAML})"
+                )
+            entry = entry.model_copy(update={"endpoint_url": overlay_url})
         registry[entry.provider_id] = entry
+    # Overlay keys that match no committed provider are almost always a typo —
+    # fail fast rather than let a mis-keyed override sit inert.
+    unknown = set(overlay) - set(registry)
+    if unknown:
+        raise ProviderRegistryError(
+            f"overlay_unknown_provider: {sorted(unknown)} in {_LOCAL_OVERLAY_YAML} "
+            f"match no provider declared in {_PROVIDERS_YAML}"
+        )
     return registry
 
 
@@ -225,6 +295,14 @@ def client_for_provider(provider: str) -> OpenAICompatibleClient:
             f"unknown_provider: {provider!r} is not declared in {_PROVIDERS_YAML} "
             f"(known: {sorted(registry)})"
         )
+    if entry.endpoint_url is None:
+        raise ProviderOverlayMissingError(
+            f"missing_local_endpoint: provider {provider!r} declares no committed "
+            f"endpoint_url and no local overlay supplies one. Copy "
+            f"{_LOCAL_OVERLAY_EXAMPLE.name} to {_LOCAL_OVERLAY_YAML} and set its "
+            f"endpoint URL (private LAN/Tailscale/lab address); refusing to "
+            f"fall back to a default."
+        )
     return OpenAICompatibleClient(
         base_url=entry.endpoint_url,
         api_key_env=entry.api_key_env,
@@ -237,6 +315,7 @@ def client_for_provider(provider: str) -> OpenAICompatibleClient:
 __all__ = [
     "OpenAICompatibleClient",
     "ProviderEndpoint",
+    "ProviderOverlayMissingError",
     "ProviderRegistryError",
     "client_for_provider",
     "load_providers",

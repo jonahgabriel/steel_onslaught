@@ -9,9 +9,10 @@ dependencies = [
     "click>=8.1",
     "ulid-py>=1.1",
     "websockets>=12.0",  # used by Task 31's WebSocket bridge to the frontend
-    # OmniNode ONEX primitives — workspace siblings (local path sources; see
-    # [tool.uv.sources] below). Core provides the event/envelope/reducer/intent
-    # models + in-process bus; SPI provides the protocol contracts.
+    # OmniNode ONEX primitives — resolved from PyPI (published packages, no
+    # local path override, so the project builds on any machine). Core provides
+    # the event/envelope/reducer/intent models + in-process bus; SPI provides the
+    # protocol contracts.
     "omnibase-core>=0.46.2",
     "omnibase-spi>=0.22.0",
     # httpx is the LLM client transport (transitive via omnibase-core, but
@@ -58,8 +59,4 @@ select = ["E", "F", "I", "B", "UP", "N", "RUF"]
 strict = true
 python_version = "3.12"
 files = ["src/", "tests/"]
-
-[tool.uv.sources]
-omnibase-core = { path = "/Users/jonah/Code/omni_home/omnibase_core" }
-omnibase-spi = { path = "/Users/jonah/Code/omni_home/omnibase_spi" }
 
