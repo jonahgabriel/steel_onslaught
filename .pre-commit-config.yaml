@@ -1,5 +1,8 @@
 # Hook revs are pinned to the same tool versions as the project venv (uv.lock)
 # so hook results match `uv run ruff` / `uv run mypy` exactly.
+#
+# One-time install (survives fresh clones only if you run it):
+#   uv run pre-commit install --hook-type pre-commit --hook-type pre-push
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.16
@@ -16,6 +19,12 @@ repos:
         # ulid-py ships py.typed; click is typed — both are imported from src.
         # websockets is imported by src/steel_onslaught/cli/serve.py + its tests.
         # playwright is imported by tests/integration/test_proof_of_life.py.
+        # httpx is the LLM client transport (src/steel_onslaught/llm/client_http.py
+        # + tests/llm); omnibase-core supplies the event/envelope/reducer models
+        # the pilot/effect nodes import. Both were absent from the hook env, so the
+        # isolated hook flagged ~25 phantom import-not-found errors that `uv run
+        # mypy` (which sees the full venv) never reports — adding them here aligns
+        # the hook verdict with the project verdict.
         additional_dependencies:
           [
             pydantic>=2.6,
@@ -25,5 +34,48 @@ repos:
             click>=8.1,
             websockets>=12.0,
             playwright>=1.40,
+            httpx>=0.27,
+            omnibase-core>=0.46.2,
           ]
         args: [--strict]
+        # Type-check the WHOLE configured tree (pyproject files = src/, tests/)
+        # on every run rather than only the staged subset. Matches the CI
+        # `python-test` job (`uv run mypy src/ tests/`) exactly, and — because
+        # the isolated hook venv does not install this package — keeps a partial
+        # commit (e.g. a test file whose src imports are not co-staged) from
+        # spuriously failing with phantom `steel_onslaught.*` import-not-found.
+        pass_filenames: false
+
+  # Local, repo-specific gates.
+  - repo: local
+    hooks:
+      # Public-repo leak gate: no absolute developer-machine paths, no private
+      # Tailscale (CGNAT 100.64/10) / LAN (192.168/16) IP literals, no embedded
+      # ssh host recipes in committed content. Blocking. See the script.
+      - id: check-sanitization
+        name: Sanitization gate (public-repo leak detector)
+        # Stdlib-only by design (see the script docstring), so invoke the system
+        # python3 directly. `uv run` would re-sync the project venv mid-hook —
+        # and when pre-commit stashes an unstaged pyproject/uv.lock change that
+        # re-sync rewrites uv.lock, tripping "files were modified by this hook".
+        # This also matches the CI `sanitize-text` job (`python3 ... --all`).
+        entry: python3 scripts/check_sanitization.py
+        language: system
+        pass_filenames: true
+        types: [text]
+        require_serial: true
+
+      # No-faked-boundary inference/dispatch detector from omnibase_core 0.46.4
+      # (importable from this repo's venv). Scoped to the LLM seam — the exact
+      # "handler-isolation passes while live fails" boundary it targets. Runs
+      # REPORT-ONLY (always exit 0) during initial adoption, mirroring
+      # omnibase_core's own OMN-13497 burn-down; flip to blocking by dropping
+      # --report-only once findings are triaged to zero.
+      - id: check-no-faked-boundary
+        name: No faked inference/dispatch boundary (report-only)
+        entry: uv run python -m omnibase_core.validation.no_faked_boundary.runtime_no_faked_boundary --report-only
+        language: system
+        pass_filenames: true
+        types: [python]
+        files: ^(src/steel_onslaught/llm/|tests/llm/)
+        require_serial: true

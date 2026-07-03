@@ -8,6 +8,7 @@ with a hand the chosen action is realized via a card the seat actually holds
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -40,11 +41,12 @@ def _spec(archetype: str) -> ModelSOPilotSpec:
 
 def _pilot(archetype: str) -> PilotProtocol:
     spec = _spec(archetype)
-    return {
+    pilots: dict[str, Callable[..., PilotProtocol]] = {
         "aggressive": AggressivePilot,
         "defensive": DefensivePilot,
         "predictive": PredictivePilot,
-    }[archetype](spec=spec)
+    }
+    return pilots[archetype](spec=spec)
 
 
 def _boiler() -> ModelSOBoilerState:

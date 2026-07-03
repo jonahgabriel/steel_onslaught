@@ -24,7 +24,11 @@ from steel_onslaught.events.envelope import (
 )
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
 from steel_onslaught.match.runner import MatchRunner, load_loadout, run_match
-from steel_onslaught.match.state import ModelSOMatchState, ModelSOMechRuntimeState
+from steel_onslaught.match.state import (
+    ModelSOMatchState,
+    ModelSOMechRuntimeState,
+    SOMatchStatus,
+)
 from steel_onslaught.pilots.schemas import ModelSOPosition, SOCompassDirection
 from steel_onslaught.reducers.errors import ReducerError
 from steel_onslaught.reducers.lifecycle import ModelSOMatchStartedPayload
@@ -90,7 +94,7 @@ def _two_mech_state() -> ModelSOMatchState:
     return ModelSOMatchState(
         match_id=mid,
         tick=1,
-        status="running",
+        status=SOMatchStatus.RUNNING,
         seed=1,
         max_ticks=50,
         mech_states={a.mech_id: a, b.mech_id: b},
@@ -337,7 +341,7 @@ def test_observation_no_enemy_has_no_line_of_sight() -> None:
     state = ModelSOMatchState(
         match_id=mid,
         tick=1,
-        status="running",
+        status=SOMatchStatus.RUNNING,
         seed=1,
         max_ticks=50,
         mech_states={a.mech_id: a},

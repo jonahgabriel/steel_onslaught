@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # Python dependencies. This repo uses uv (uv.lock at the root); Dependabot's
+  # native `uv` ecosystem reads pyproject.toml + uv.lock and opens lock-aware
+  # version-update PRs. (If a runner ever rejects `uv`, switch this to `pip`,
+  # which reads pyproject.toml but does not maintain uv.lock.)
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Frontend (Vite + React) npm dependencies.
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Keep the GitHub Actions workflow pins fresh too (checkout/setup-uv/setup-node).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
