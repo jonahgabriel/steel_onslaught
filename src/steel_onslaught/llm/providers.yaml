@@ -38,11 +38,26 @@ providers:
     api_key_env: null
     timeout_s: 30.0
 
+  # deepseek serves the LLM sniper seat (qwen27 substitute — see below).
+  # Both deepseek variants on :8101 are REASONING models (they emit hundreds of
+  # hidden reasoning tokens before a ~150-char JSON answer), so wall latency is
+  # driven by variable reasoning length, not answer size. Measured on realistic
+  # decision prompts:
+  #   deepseek-v4-pro:   24s / 27s / 36s(in-match) / 49s / 63s / 107s — 535..1547
+  #                      completion tokens; straddles/exceeds the 60s ceiling and
+  #                      caused a 5/6 REMAIN-fallback run at a 45s timeout.
+  #   deepseek-v4-flash: 32s / 36s / 42s — 777..1016 completion tokens; a much
+  #                      tighter distribution that clears a 60s timeout with
+  #                      ~18-28s headroom, so the sniper resolves reliably.
+  # => model pinned to the FLASH variant, timeout_s 30.0 -> 60.0 (observed peak
+  # 42s + ~40% margin, at the ~60s per-decision wall ceiling). qwen27 (:8001) is
+  # NOT tuned: its realistic decision call never returned within a 400s bound, so
+  # it is unusable for real-time decisions (that is why the sniper moved here).
   - provider_id: deepseek
     endpoint_url: "http://100.99.174.19:8101/v1/chat/completions"
-    model: "deepseek-v4-pro"
+    model: "deepseek-v4-flash"
     api_key_env: null
-    timeout_s: 30.0
+    timeout_s: 60.0
 
   # z.ai frontier (GLM models, direct — fail-closed on missing key)
   - provider_id: glm-5.2

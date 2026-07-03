@@ -467,17 +467,6 @@ export default function PressureDeck({
           />
         ) : null}
 
-        {state.victoryPlayer !== null ? (
-          <div className="pd-victory" data-side={state.victorySide} data-testid="victory-stamp">
-            <span>
-              VICTORY ·{" "}
-              {state.victorySide === "neutral"
-                ? state.victoryPlayer
-                : state.victorySide.toUpperCase()}
-            </span>
-          </div>
-        ) : null}
-
         {state.flashKey > 0 && !reducedMotion ? (
           <div
             key={`flash-${state.flashKey}`}
