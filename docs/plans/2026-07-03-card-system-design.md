@@ -236,6 +236,129 @@ batteries; the ledger doubles as a human exemplar source (cross-ref the
 exemplar doc line above). Browser-interactive play (clickable hand/register
 strip) still rides Phase 2 + the input lane — unchanged.
 
+## Phase 3 — the heat market: drafting + trashing
+
+> **Operator briefs (2026-07-03):**
+> > "card drafting like Dominion; allow players to trash cards"
+> > "draft cards based on how cool your mech is"
+> > "clear trade off between taking actions and building your deck"
+> > "essentially buying cards becomes heat"
+
+This section is the SYNTHESIZED heat economy those four briefs resolve to —
+it supersedes any earlier gating-only framing of "cool mech unlocks cards."
+
+### 1. Heat headroom is the wallet; a card's price is heat absorbed on purchase
+
+Every supply card carries an **acquisition heat cost**. Buying it immediately
+**adds** that heat to your boiler — the purchase itself is the thermal event,
+not a side effect of it. Affordability is therefore **current headroom**
+(distance from redline / rupture): "how cool your mech is" literally IS the
+purchasing budget. Venting is earning purchasing power, not just avoiding a
+register lock.
+
+- **No new currency.** Rejected explicitly: a scrap/salvage resource
+  parallel to heat. Extra currency is complexity budget the design doesn't
+  need and a snowball risk (whoever wins early accumulates a second
+  resource, compounding the lead) — heat-as-price avoids both.
+- **Cards carry TWO heat numbers**, deliberately: **buy-cost** (acquisition,
+  new) and the existing **`heat_cost`** (play, already in the card contract
+  per the Node decomposition table above). This opens real design space:
+  cheap-to-buy/hot-to-play cards vs. expensive-to-buy/heat-efficient cards
+  are different deck-building strategies, not the same lever twice.
+- **OPEN DECISION (recorded, not resolved here):** is buying INTO redline
+  legal? Recommendation: allow it — registers lock (the existing Phase 2
+  consequence) but the purchase itself is a real gamble a player can choose
+  to take. Buying **past rupture** is never legal, regardless. Either way,
+  affordability is a fail-fast legality check at the moment of purchase, the
+  same shape as every other contract-legality gate in this system (in-hand
+  legality, speed-exceeded, pressure-availability).
+- **Naturally anti-snowball, with no special-case rule.** The winning
+  aggressor runs hot and therefore *cannot afford* premium cards; the
+  pressured mech that plays cool out-builds its deck instead. Comeback
+  texture falls directly out of the thermodynamics already in the boiler
+  economy — no separate rubber-banding mechanic needed.
+- **Persona differentiation for free.** A berserker (runs hot by doctrine)
+  rarely has headroom to draft; a sniper (plays cool, vents deliberately)
+  drafts between shots. This is the same doctrine split already driving
+  cover-seeking behavior (terrain Rev 2) and hand/register play, extended to
+  a third axis without new per-persona code.
+- **Intended rhythm:** vent -> cool -> buy -> strike. Heat becomes the
+  single central tension of the whole system: high heat locks registers
+  (Phase 2) AND high heat is what buying a card costs you room for — one
+  resource, two consequences, both already load-bearing.
+
+### 2. Draft is an ACTION — the Dominion tradeoff
+
+Drafting **consumes the action**, not a free side-channel:
+
+- Phase 1 shape: drafting costs a tick (the same unit a hand-play costs).
+- Phase 2 shape: drafting costs a register slot (the same unit a programmed
+  move/attack/vent costs).
+
+Every turn becomes a real choice: act now (play a card that moves/attacks/
+vents) vs. invest in the deck (draft). This is the Dominion tension the
+operator named, mapped onto register economy this game already has instead
+of inventing a parallel "buy phase."
+
+**Trashing rides the draft moment**: spending a draft opportunity can
+instead trash a card from the deck — deck-thinning toward a persona's
+doctrine (a sniper trashing brawl cards, a berserker trashing vent cards)
+rather than pure accumulation.
+
+### 3. Timing: round boundaries
+
+Draft/trash moments hang on **Phase 2 round boundaries** — every plan phase
+(the existing 5-tick round structure) offers one draft/trash opportunity.
+This guarantees deck evolution has predictable cadence even in short
+matches, rather than depending on random tick-level availability. Gained
+cards enter the **discard pile** and arrive via the existing seeded reshuffle
+(no new shuffle mechanism).
+
+### 4. Mechanics as contracts + events
+
+- **Supply piles** are data: `contracts_data/supplies/*.yaml` — card ids,
+  heat buy-costs, per-pile counts. Overlayable per the existing overlay
+  decision (theme/content packs are contracts-only, per the Drop-in
+  extension model above).
+- **`CARD_GAINED`** and **`CARD_TRASHED`** are new first-class
+  `SOEventType` members, added the honest way established at `0f2d575` and
+  already named as the pattern for this system's other new events (Node
+  decomposition table, `HAND_DEALT` etc. above): Python enum + TS mirror +
+  Python-emitted parity fixtures + pinned-member-set test, all in the same
+  change. No payload piggybacking on existing events.
+- **Deck-state fold extends** to track supply piles and per-player
+  deck/discard/trash composition — the same `MatchStateFold` pattern every
+  other reducer already integrates with.
+- **`DealerCompute` is unchanged in kind** — still a pure seeded compute
+  node; drafting/trashing are new reducer-level transitions on top of the
+  same deck-state shape, not a new engine.
+- Ships ideally as the **first drop-in mechanic pack** exercising the
+  `plugins.d` discovery registry named in the Drop-in extension model above
+  — a real test case for contract+handler drop-in rather than the first one
+  landing bundled with core.
+
+**Explicitly skipped from Dominion** (deliberate, not oversight):
+victory-point cards, treasure cards, and the action/buy turn anatomy —
+registers already ARE this game's turn structure, so grafting Dominion's
+turn phases on top would duplicate a primitive this system already has.
+
+### 5. Learning tie-in
+
+Deck trajectory and draft/trash choices are a revealed strategic
+preference — deck-composition-over-time joins the existing
+behavioral-drift metrics (cross-ref the exemplar and battery docs:
+`2026-07-03-exemplar-cross-pollination-design.md`,
+`2026-07-03-battery-statsig-design.md`). A pilot's drafting pattern becomes
+another signal the learning loop can read, alongside plan rationale and
+register choices.
+
+**Sequencing:** Phase 3 lands after Phase 2 registers (drafting needs the
+round-boundary structure Phase 2 establishes). Terrain Rev 2's longer
+matches (`2026-07-03-terrain-rev2-cover-scale.md`) are this phase's runway —
+more ticks per match means more round boundaries, means more draft/trash
+opportunities to actually exercise deck evolution within a single match
+instead of matches ending before the deck has changed shape.
+
 ## Execution order (dispatch after terrain lands)
 
 1. **Contracts + dealer + events** (backend): card/deck contracts (including
