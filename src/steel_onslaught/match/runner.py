@@ -158,6 +158,7 @@ class MatchRunner:
         facing_a: int = _FACING_A,
         facing_b: int = _FACING_B,
         arena_size: int = ARENA_SIZE_CELLS,
+        pilots_override: dict[str, PilotProtocol] | None = None,
     ) -> None:
         self._match_id = match_id
         # ONEX workflow correlation id — generated once per match, shared across
@@ -188,6 +189,10 @@ class MatchRunner:
         )
         self._loadout_dir_a = loadout_dir_a
         self._loadout_dir_b = loadout_dir_b
+        # Optional pilot override (e.g. LLM pilots). When set, run() uses these
+        # instead of resolving pilots from the loadout spec — the clean injection
+        # point for non-spec pilots (LLM, experimental). Keyed by mech_id.
+        self._pilots_override = pilots_override
 
         # Canonical state fold — the same fold the replay engine uses.
         # Subscribed at construction time so callers can order later
@@ -224,14 +229,21 @@ class MatchRunner:
             facing=self._facing_b,
         )
         mechs = (mech_a, mech_b)
-        pilots: dict[str, PilotProtocol] = {
-            mech_a.mech_id: _pilot_from_spec(
-                self._pilot_registry.resolve(self._loadout_a, base_dir=self._loadout_dir_a)
-            ),
-            mech_b.mech_id: _pilot_from_spec(
-                self._pilot_registry.resolve(self._loadout_b, base_dir=self._loadout_dir_b)
-            ),
-        }
+        if self._pilots_override is not None:
+            # LLM or experimental pilots injected by the caller (keyed by mech_id).
+            pilots: dict[str, PilotProtocol] = {
+                mech_a.mech_id: self._pilots_override[mech_a.mech_id],
+                mech_b.mech_id: self._pilots_override[mech_b.mech_id],
+            }
+        else:
+            pilots = {
+                mech_a.mech_id: _pilot_from_spec(
+                    self._pilot_registry.resolve(self._loadout_a, base_dir=self._loadout_dir_a)
+                ),
+                mech_b.mech_id: _pilot_from_spec(
+                    self._pilot_registry.resolve(self._loadout_b, base_dir=self._loadout_dir_b)
+                ),
+            }
 
         self._bus.publish(
             self._make_match_event(

@@ -25,6 +25,7 @@ from steel_onslaught.cli.learn import learn_command
 from steel_onslaught.cli.serve import serve_command
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
 from steel_onslaught.match.runner import MatchRunner, load_loadout
+from steel_onslaught.pilots.schemas import PilotProtocol
 from steel_onslaught.projections.cli.renderer import CliTextRenderer
 
 _LOADOUT_PATH = click.Path(exists=True, dir_okay=False, path_type=Path)
@@ -61,6 +62,27 @@ main.add_command(learn_command)
 )
 @click.option("--max-ticks", type=click.IntRange(min=1), default=200, show_default=True)
 @click.option("--no-color", is_flag=True, default=False, help="Disable ANSI colors.")
+@click.option(
+    "--llm-persona-a",
+    default=None,
+    help="Override side A with an LLM persona: berserker|sniper|opportunist.",
+)
+@click.option(
+    "--llm-persona-b",
+    default=None,
+    help="Override side B's pilot with an LLM persona (berserker|sniper|opportunist).",
+)
+@click.option(
+    "--llm-provider",
+    type=click.Choice(["stub", "openai-compat"]),
+    default="stub",
+    help="LLM provider: stub (deterministic, offline) or openai-compat (real HTTP).",
+)
+@click.option(
+    "--llm-base-url",
+    default=None,
+    help="OpenAI-compatible base URL (default: http://localhost:11434/v1 for Ollama).",
+)
 def run_command(
     loadout_a_path: Path,
     loadout_b_path: Path,
@@ -68,14 +90,45 @@ def run_command(
     ledger_path: Path | None,
     max_ticks: int,
     no_color: bool,
+    llm_persona_a: str | None,
+    llm_persona_b: str | None,
+    llm_provider: str,
+    llm_base_url: str | None,
 ) -> None:
-    """Run a live match between two loadouts."""
+    """Run a live match between two loadouts (heuristic or LLM pilots)."""
     bus = InProcessEventBus()
     renderer = CliTextRenderer(out=click.get_text_stream("stdout"), color=not no_color)
     renderer.attach(bus)
     if ledger_path is not None:
         ledger = SQLiteLedger(ledger_path)
         bus.subscribe(ledger.append)
+
+    # Build LLM pilot overrides if requested.
+    pilots_override: dict[str, PilotProtocol] | None = None
+    if llm_persona_a is not None or llm_persona_b is not None:
+        from steel_onslaught.llm.pilot import LLMPilot
+        from steel_onslaught.llm.schemas import ProtocolLlmClient
+
+        client: ProtocolLlmClient
+        if llm_provider == "stub":
+            from steel_onslaught.llm.stub import StubLlmClient
+
+            client = StubLlmClient()
+        else:
+            from steel_onslaught.llm.client_http import OpenAICompatibleClient
+
+            client = OpenAICompatibleClient(base_url=llm_base_url or "http://localhost:11434/v1")
+        # The mech_ids are deterministic: f"mech.{side_a}.01" / f"mech.{side_b}.01"
+        # (set in MatchRunner.run via _build_mech). Side A = "a", Side B = "b" by default.
+        pilots_override = {}
+        if llm_persona_a is not None:
+            pilots_override["mech.a.01"] = LLMPilot.from_persona_id(
+                client=client, persona_id=llm_persona_a
+            )
+        if llm_persona_b is not None:
+            pilots_override["mech.b.01"] = LLMPilot.from_persona_id(
+                client=client, persona_id=llm_persona_b
+            )
 
     match_id = f"match.{ulid.new().str}"
     runner = MatchRunner(
@@ -85,6 +138,7 @@ def run_command(
         loadout_b=load_loadout(loadout_b_path),
         bus=bus,
         max_ticks=max_ticks,
+        pilots_override=pilots_override,
     )
     runner.run()
     click.echo(f"match_id: {match_id}", err=True)

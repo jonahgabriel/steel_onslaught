@@ -129,6 +129,10 @@ def _decision_payload(decision: ModelSOPilotDecision) -> dict[str, Any]:
         "considered_actions": [
             {"action": c.action.value, "score": c.score} for c in decision.considered_actions
         ],
+        # rationale is None for heuristic pilots; populated by LLM pilots with
+        # their freeform natural-language reasoning. Flows through the ledger,
+        # REST inspector, and WebSocket bridge automatically (untyped payload).
+        "rationale": decision.rationale,
     }
 
 
