@@ -1,0 +1,139 @@
+# Card System — RoboRally-style programmed randomness (design)
+
+> **Status:** design locked (2026-07-03), dispatch AFTER the terrain/dynamics
+> workflow lands. Companion to `2026-07-02-llm-pilot-plan.md` and
+> `2026-07-02-pressure-deck-ui-design.md`.
+> **Operator brief:** "a card system to add some randomness… think RoboRally.
+> Make sure all card mechanics are node based as well — just like everything
+> else."
+
+## Binding principle: everything is CONTRACT + NODE + HANDLER
+
+No bespoke card engine, no manager/dealer service, no hidden state. Cards are
+**data contracts**, dealing is a **pure compute node**, register execution is
+a **reducer node**, every card state transition is an **event in the
+append-only ledger**, and the UI renders **projections of those events**.
+Replay validity is untouched by construction — a card match replays from its
+ledger exactly like any other match.
+
+## Why this fits (assessment summary)
+
+- **Zero determinism conflict.** Shuffles/deals are seeded pure functions
+  (the existing `MatchRng` pattern — pure in `(seed, tick, seat, kind)`).
+  Same seed ⇒ same deals ⇒ byte-identical state. Deals are ledger events, so
+  replay and the golden chains hold with no gate changes.
+- **The programming phase is made for LLM pilots.** `PLAN_COMMITTED` carries
+  the model's programmed register sequence AND its rationale; execution then
+  shows intent colliding with the opponent's plan, terrain, and heat — the
+  RoboRally drama, rendered natively by the event river as causation chains.
+- **Composes with what exists.** Initiative (chassis agility + boiler) is the
+  register-priority tiebreak. Terrain (just landing) is the board-element
+  substrate — conveyors/pushers/hazards later are terrain-contract entries
+  with fold rules. Redline heat locking registers maps onto the boiler
+  economy; venting becomes a card decision.
+- **Honest costs:** (1) largest action-model change yet — pilot seam, tick
+  structure, all pilots, UI; (2) card luck raises match variance, so the
+  learning loop's decisive-n effectively demands larger seed batteries, and
+  deals MUST be dealt **by seat, not by pilot**, so side-swap symmetry in the
+  evaluator survives. Both are design inputs here, not later surprises.
+
+## Node decomposition
+
+| Piece | Primitive | Where |
+|---|---|---|
+| Card definitions | CONTRACT (data) | `contracts_data/cards/*.yaml` — id, category (movement/rotate/attack/vent/special), priority (int, unique per card instance rank), typed effect params, heat_cost |
+| Deck composition | CONTRACT (data) | `contracts_data/decks/*.yaml` — deck_id, card counts; a loadout/chassis references a deck_id (heavier chassis ⇒ slower-priority-skewed decks) |
+| Dealer | **COMPUTE node** (pure) | `src/steel_onslaught/cards/contract.yaml` (`node_type: compute, purity: pure, idempotent: true` — the `contract_aggressive.yaml` template). Handler `DealerCompute`: seeded Fisher–Yates + draw, pure in `(seed, match_id, tick, seat, deck_state)`. It computes; the runner/reducer publishes. |
+| Hand/plan lifecycle | EVENTS | `HAND_DEALT` (seat, card ids), `PLAN_COMMITTED` (ordered registers + rationale + confidence), `REGISTER_RESOLVED` (register index, card, outcome, priority order), `CARDS_DISCARDED`. Added as **first-class `SOEventType` members** the honest way (the `0f2d575` precedent): Python enum + TS mirror + Python-emitted parity fixtures + pinned-member-set test updated in the same change. No payload piggybacking. |
+| Register execution | **REDUCER node** | `src/steel_onslaught/cards/reducer_contract.yaml` (`node_type: reducer`). Pure delta: folds all seats' `PLAN_COMMITTED` into per-register intent events in priority order (card priority desc; initiative as tiebreak). Integrates with `MatchStateFold` exactly like existing reducers. |
+| Pilot seam | existing Protocol, extended | `ModelSOPilotObservation` gains `hand` (typed card refs; Phase 2 adds `registers_locked`). Phase 1: `decide()` must choose an action legal for the hand (REMAIN always legal). Phase 2: `program(observation, hand) → ordered registers`. LLM prompt lists the hand + priorities; stub/heuristic pilots choose by rule. |
+| UI | projections only | Spec panels render hand/register strip; river renders `PLAN_COMMITTED` expanded like decisions (rationale quoted); register resolution rows chain to their plan via causation. Card faces = SVG asset-pack extension. |
+
+## Phase 1 — action deck (constrained per-tick choice; small)
+
+Keep the per-tick loop. Deal H=5 per seat at spawn; each tick the pilot
+chooses an action **from its hand** (played card → discard; draw 1 per tick,
+seeded; seeded reshuffle when the deck empties). REMAIN is always legal.
+
+- Changes: card/deck contracts, DealerCompute, `HAND_DEALT`/`CARDS_DISCARDED`
+  events + parity, `observation.hand`, hand-constrained `available_actions`,
+  all pilots (heuristic rule: best in-hand category per current tree branch;
+  stub personas per doctrine; LLM prompt lists hand), UI hand strip.
+- Payoff: kills degenerate spam equilibria (no infinite machine-gun), forces
+  adaptation, immediate variety — and it is the plumbing Phase 2 needs.
+
+## Phase 2 — programmed registers (the RoboRally payoff)
+
+Round structure: every R=5 ticks, a **plan phase** — deal 7–9, program 5
+registers, commit (`PLAN_COMMITTED` with rationale). Execution ticks resolve
+register k for ALL mechs simultaneously in priority order (card priority
+desc, initiative tiebreak) — movement conflicts and pushes resolve by that
+order.
+
+- **Damage/heat locks registers:** sustained redline locks register 5 (then
+  4…); locked registers repeat their previous program (RoboRally's rule,
+  adapted); a vent card in-hand is the way out. This welds the card system to
+  the boiler economy instead of floating beside it.
+- Board elements (conveyors, pushers, hazards) come later as terrain-contract
+  extensions with fold rules — same substrate the obstacle work established.
+
+## Explicitly designed-in constraints
+
+- Deals by SEAT (side-swap symmetry for the evaluator's paired batteries).
+- All randomness through the seeded pure-function pattern; the purity
+  source-scan and AST tests extend to `cards/` (no wall-clock, no global
+  random, no I/O in DealerCompute or the reducer).
+- Both hands live in one ledger (single-observer record). The UI may hide the
+  opponent's hand as presentation; the engine keeps no hidden state.
+- Learning loop: Phase 1/2 ship WITHOUT card-policy tuning; the tuner's
+  bounds design for card weights is a separate follow-on. Document the
+  decisive-n variance tax in the determinism-boundaries doc when Phase 1
+  lands.
+
+## Drop-in extension model (operator, 2026-07-03: "plugins for themes and
+battle mechanics — just handlers right?")
+
+Yes — two tiers, both already half-built by this branch's conventions:
+
+- **Theme / content packs = contracts only, zero code.** Personas, arenas,
+  decks, cards, chassis, weapons, loadouts are all YAML data contracts loaded
+  by registries (`PilotSpecRegistry`, persona registry, arena registry, card
+  registry). A theme pack is a directory of YAMLs — drop it in, registries
+  pick it up. UI theming the same way: the deck's palette is CSS variables;
+  a theme contract can carry the variable overrides as data.
+- **Battle mechanics = contract + handler — nothing else.** Every mechanic
+  handler already declares itself via a colocated `contract.yaml` with
+  `handler_routing.default_handler: "module:Class"` (the ledger/pilot/
+  leaderboard pattern). A drop-in mechanic is a directory containing
+  `contract.yaml` + the handler module implementing the seam it claims
+  (PilotProtocol / reducer delta / card-effect / ProtocolLlmClient). The one
+  missing piece is a **discovery registry**: scan a `plugins.d/` root for
+  contract.yamls, import the declared handler, validate it against the
+  declared archetype's protocol (fail fast on mismatch), and wire its
+  subscribe/publish topics on the in-process bus. No base classes, no plugin
+  framework — contracts + handlers + the existing bus, per canonical doctrine.
+
+Two non-negotiables the discovery registry must enforce:
+
+1. **Replay honesty.** `MATCH_STARTED` records the active plugin contract ids
+   + content hashes. Replaying a ledger on an install missing (or differing
+   from) a recorded plugin fails LOUDLY — never silently re-fold with
+   different mechanics.
+2. **Archetype honesty.** A plugin contract's declared
+   `node_archetype`/`purity` is enforced: compute/reducer plugin handlers get
+   the same source-scan/AST purity gates as the built-ins; only effect
+   plugins may do I/O. A "theme" that ships code is rejected — themes are
+   data.
+
+## Execution order (dispatch after terrain lands)
+
+1. **Contracts + dealer + events** (backend): card/deck contracts,
+   `DealerCompute` + contract.yaml, four event types end-to-end (enum, TS
+   mirror, Python-emitted fixtures, parity + pinned tests), fold no-op cases.
+2. **Phase 1 pilots + UI**: observation.hand, hand-constrained decisions in
+   all pilots, hand strip in spec panels, river rows for deals/discards.
+3. **Phase 2**: plan phase + register reducer node + priority execution +
+   heat locks; `PLAN_COMMITTED` river rendering; register strip UI.
+4. **Demo + verification**: fresh multi-match ledger (stub + one real-model
+   match), screenshot-verified per the now-standing rule (pixels, not
+   selectors).
