@@ -168,6 +168,11 @@ ON/OFF and source-A-vs-source-B, run on identical seeds/loadouts per the
 existing paired-seed-battery pattern (`cli/adaptation.py`'s McNemar-test
 harness is the direct precedent). Headline: win-rate delta.
 
+Running this continuously, at pre-registered battery sizes large enough to
+be statistically honest, is a separate concern from the measurement itself
+— see `2026-07-03-battery-statsig-design.md` for the resumable runner and
+CI-based decisiveness this section presumes.
+
 **Behavioral-drift metrics computed from the ledger (new, because win rate
 cannot distinguish "got better" from "became the exemplar").** A pilot that
 converges on its exemplar source's exact play pattern and *also* wins more
