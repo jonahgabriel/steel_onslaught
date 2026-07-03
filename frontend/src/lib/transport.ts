@@ -22,7 +22,7 @@
 import type { SOEventEnvelope } from "../types";
 
 /** Wall-clock milliseconds a single tick occupies at ×1 speed. */
-export const BASE_MS_PER_TICK = 500;
+export const BASE_MS_PER_TICK = 750;
 
 export type TransportSpeed = 1 | 2 | 4;
 export const TRANSPORT_SPEEDS: readonly TransportSpeed[] = [1, 2, 4];

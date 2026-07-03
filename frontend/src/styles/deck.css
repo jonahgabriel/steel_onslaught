@@ -363,26 +363,29 @@ body {
   animation: pd-arena-burst 700ms ease-out forwards;
 }
 .pd-arena-victory {
+  /* A compact band near the top edge — NOT a full-inset overlay. The final
+     mech positions must stay fully readable at match end (D2), so the dark
+     backdrop sits behind the TEXT ONLY, with no full-arena wash. */
   position: absolute;
-  inset: 0;
+  top: 7%;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
-  /* Lighter wash than before (was 0.72): the final mech positions must stay
-     visible under the banner (D2). */
-  background: radial-gradient(
-    ellipse at center,
-    rgba(5, 6, 8, 0.5) 0%,
-    rgba(5, 6, 8, 0.28) 60%,
-    rgba(5, 6, 8, 0.16) 100%
-  );
+  max-width: 90%;
+  padding: 0.4rem 1.1rem;
+  background: rgba(5, 6, 8, 0.82);
+  border: 1px solid var(--seam);
+  border-radius: 2px;
   font-family: var(--font-stencil);
   font-weight: 700;
-  font-size: 2.4rem;
+  font-size: 1.6rem;
   letter-spacing: 0.14em;
+  white-space: nowrap;
   color: var(--phosphor);
-  text-shadow: 0 0 24px currentColor;
+  text-shadow: 0 0 16px currentColor;
   animation: pd-stamp 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes pd-shimmer {

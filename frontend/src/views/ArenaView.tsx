@@ -61,6 +61,8 @@ interface Shimmer {
 
 export interface ArenaState {
   mechs: Record<string, ArenaMech>;
+  /** Static foundry-map obstacle cells (open field when the ledger predates terrain). */
+  obstacles: SOPosition[];
   trails: Record<string, SOPosition[]>;
   tracers: ArenaTracer[];
   shimmers: Shimmer[];
@@ -71,6 +73,7 @@ export interface ArenaState {
 
 export const ARENA_INITIAL_STATE: ArenaState = {
   mechs: {},
+  obstacles: [],
   trails: {},
   tracers: [],
   shimmers: [],
@@ -130,7 +133,9 @@ export function arenaReduce(state: ArenaState, action: ArenaAction): ArenaState 
     case "match_started": {
       const mechs: Record<string, ArenaMech> = {};
       for (const m of envelope.payload.mechs) mechs[m.mech_id] = mechFromRuntime(m);
-      return { ...ARENA_INITIAL_STATE, mechs };
+      // Terrain is additive: pre-terrain ledgers omit `arena` → open field.
+      const obstacles = envelope.payload.arena?.obstacles ?? [];
+      return { ...ARENA_INITIAL_STATE, mechs, obstacles };
     }
 
     case "movement_resolved": {
@@ -239,6 +244,27 @@ export function arenaReduce(state: ArenaState, action: ArenaAction): ArenaState 
 // ---------------------------------------------------------------------------
 
 const pct = (cell: number): string => `${((cell + 0.5) / GRID_CELLS) * 100}%`;
+
+/** Obstacle-block inset from the cell edge (grid units). */
+const OBSTACLE_INSET = 0.08;
+/** Corner-notch depth (grid units) — the asset-pack signature plate cut. */
+const OBSTACLE_NOTCH = 0.22;
+
+/**
+ * Notched iron-block outline for the obstacle cell whose top-left is (x, y),
+ * in grid coordinates (1 unit = 1 cell). Mirrors the favicon signature plate
+ * (`M3 3 H23 L29 9 V29 H9 L3 23 Z`): a square with two opposite corners cut.
+ */
+function obstaclePath(x: number, y: number): string {
+  const left = x + OBSTACLE_INSET;
+  const right = x + 1 - OBSTACLE_INSET;
+  const top = y + OBSTACLE_INSET;
+  const bottom = y + 1 - OBSTACLE_INSET;
+  return (
+    `M${left} ${top} H${right - OBSTACLE_NOTCH} L${right} ${top + OBSTACLE_NOTCH} ` +
+    `V${bottom} H${left + OBSTACLE_NOTCH} L${left} ${bottom - OBSTACLE_NOTCH} Z`
+  );
+}
 
 function SteamBurst({ mechId }: { mechId: string }): React.JSX.Element {
   return (
@@ -350,6 +376,32 @@ export default function ArenaView({ subscribe }: ArenaViewProps): React.JSX.Elem
             />
           ))}
         </g>
+
+        {/* obstacle terrain — notched iron blocks (foundry map). Drawn above
+            the grid but below trails/sprites so units read over the walls. */}
+        {state.obstacles.map((o) => (
+          <g key={`obstacle-${o.x}-${o.y}`} data-testid="arena-obstacle">
+            <path
+              d={obstaclePath(o.x, o.y)}
+              fill="var(--iron)"
+              stroke="var(--seam)"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+            {/* interior seam — an ash diagonal so the low-contrast iron block
+                reads unmistakably against the coal floor. */}
+            <line
+              x1={o.x + 0.3}
+              y1={o.y + 0.3}
+              x2={o.x + 0.7}
+              y2={o.y + 0.7}
+              stroke="var(--ash)"
+              strokeWidth={1}
+              opacity={0.55}
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        ))}
 
         {/* movement trails — most recent brightest */}
         {mechs.map((mech) => {

@@ -16,6 +16,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest";
 import type { EnvelopeHandler, WebSocketLike } from "../lib/event_stream";
 import { EventStream } from "../lib/event_stream";
+import type { SOMechRuntimeState, SOPosition } from "../types";
 import ArenaView from "../views/ArenaView";
 import { makeEnvelope } from "./helpers";
 
@@ -54,6 +55,71 @@ function makeStubStream(): {
   return { socket, subscribe: stream.subscribe.bind(stream) };
 }
 
+/**
+ * A fully-typed light-scout mech mirroring the `match_started` fixture's mech
+ * payload shape — used to build a pre-terrain (no `arena`) match_started via
+ * makeEnvelope for the back-compat obstacle test.
+ */
+function fixtureMech(mechId: string, playerId: string, position: SOPosition): SOMechRuntimeState {
+  return {
+    schema_version: "0.1.0",
+    kind: "steel_onslaught.mech_runtime_state",
+    mech_id: mechId,
+    player_id: playerId,
+    loadout_id: "loadout.fixture.alpha",
+    pilot_id: "pilot.aggressive",
+    chassis_id: "chassis.light_scout_mk1",
+    chassis_class: "light",
+    sensor_ids: ["module.sensor.short_range_scanner"],
+    gizmo_ids: ["module.gizmo.targeting_assist"],
+    base_speed: 3,
+    position,
+    facing: 90,
+    speed: 3,
+    hp: 100,
+    hp_max: 100,
+    armor_value: 10,
+    armor_max: 10,
+    alive: true,
+    pilot_alive: true,
+    current_mode: "recon",
+    mode_lock_until: 0,
+    transition_ticks_remaining: 0,
+    transition_to_mode: null,
+    sensor_dropout_ticks_remaining: 0,
+    mode_switch_disabled_until: 0,
+    weapon_cooldowns: { "module.weapon.machine_gun": 0 },
+    evasion: 0,
+    accuracy_penalty_next_fire: 0,
+    jamming_intensity: 0,
+    under_sensor_lock: false,
+    boiler: {
+      schema_version: "0.1.0",
+      kind: "steel_onslaught.boiler_state",
+      match_id: "match.test.0001",
+      mech_id: mechId,
+      tick: 0,
+      pressure_current: 45,
+      pressure_maximum: 90,
+      regeneration_per_tick: 5,
+      heat_current: 0,
+      heat_redline_threshold: 70,
+      heat_rupture_threshold: 100,
+      heat_vent_rate: 8,
+      status_redline: false,
+      status_rupture_warning: false,
+      status_disabled: false,
+      status_ruptured: false,
+      modifier_heat_weapon_pressure: 1.0,
+      modifier_venting_penalty: 0.0,
+      modifier_mode_switch_heat_delta: 0,
+    },
+    redline_consecutive_ticks: 0,
+    overloaded: false,
+    overloaded_consecutive_ticks: 0,
+  };
+}
+
 describe("ArenaView", () => {
   it("renders a chassis sprite for each mech after match_started", async () => {
     const { socket, subscribe } = makeStubStream();
@@ -74,6 +140,32 @@ describe("ArenaView", () => {
     const { subscribe } = makeStubStream();
     render(<ArenaView subscribe={subscribe} />);
     expect(screen.getByTestId("arena-grid")).toBeInTheDocument();
+  });
+
+  it("renders one notched iron block per arena obstacle after match_started", async () => {
+    const { socket, subscribe } = makeStubStream();
+    render(<ArenaView subscribe={subscribe} />);
+    await act(async () => {
+      socket.emit(fixtureText("match_started"));
+    });
+    // The foundry fixture carries three obstacle cells: (19,19),(20,20),(10,14).
+    expect(screen.getAllByTestId("arena-obstacle")).toHaveLength(3);
+  });
+
+  it("renders no obstacles for a pre-terrain match_started (no arena field)", async () => {
+    const { socket, subscribe } = makeStubStream();
+    render(<ArenaView subscribe={subscribe} />);
+    const preTerrain = makeEnvelope("match_started", {
+      seed: 12345,
+      max_ticks: 200,
+      mechs: [fixtureMech("mech.a.01", "player.a", { x: 5, y: 5 })],
+    });
+    await act(async () => {
+      socket.emit(JSON.stringify(preTerrain));
+    });
+    // The mech still renders; the arena simply reads as an open field.
+    expect(screen.getByTestId("arena-mech-mech.a.01")).toBeInTheDocument();
+    expect(screen.queryAllByTestId("arena-obstacle")).toHaveLength(0);
   });
 
   it("draws a per-weapon-class tracer after WEAPON_FIRED", async () => {
