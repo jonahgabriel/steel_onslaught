@@ -26,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from steel_onslaught.bus.protocol import EventBus
 from steel_onslaught.contracts.arena import ModelSOArenaBlock
+from steel_onslaught.contracts.pilot_overlay import ModelSOResolvedPilotRecord
 from steel_onslaught.events.envelope import (
     ModelSOEventEnvelope,
     ModelSOEventSubject,
@@ -73,6 +74,24 @@ class ModelSOMatchStartedPayload(BaseModel):
     # hand-built payloads in older tests) carry no arena and read as open field.
     arena: ModelSOArenaBlock | None = Field(
         default=None, description="Arena terrain (obstacle cells + spawns); None = open field"
+    )
+    # Additive, optional (W-C, frontier-provider-matrix §5): per-seat resolved
+    # pilot-spec provenance — the resolved spec's content hash + each applied
+    # overlay id/hash — so a replayed ledger can never silently re-fold with a
+    # different model binding. Pre-W-C ledgers carry none and keep folding.
+    pilots: tuple[ModelSOResolvedPilotRecord, ...] | None = Field(
+        default=None,
+        description="Resolved pilot-spec provenance per seat; None = pre-provenance ledger "
+        "or fully caller-injected pilots with no spec identity",
+    )
+    # Additive, optional (rode the same W-C payload change so W-D does not have
+    # to grow this payload again): experiment/arm identity for battery runs.
+    # The emitter OMITS both when unset — non-experiment payloads are unchanged.
+    experiment_id: str | None = Field(
+        default=None, description="Experiment this match belongs to (battery runs); None = ad hoc"
+    )
+    arm_id: str | None = Field(
+        default=None, description="Experiment arm within experiment_id; None = ad hoc"
     )
 
     @model_validator(mode="after")

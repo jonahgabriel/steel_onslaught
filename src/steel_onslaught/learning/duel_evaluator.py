@@ -11,7 +11,7 @@ the evaluator binds to exactly these mechanisms — Architectural Decision #1):
     ``pilot_spec_path``, resolved relative to the loadout file's directory,
     must declare ``id == loadout.pilot_id``), and the resolved
     ``ModelSOPilotSpec`` constructs the archetype implementation through
-    ``match/runner.py::_pilot_from_spec``.
+    ``match/runner.py::pilot_from_spec``.
 
 (b) Which helper runs one seeded pairing against a temp ledger: the balance
     harness used the CLI-private ``cli/balance.py::_run_duel``

@@ -87,12 +87,22 @@ providers:
   # disabled here: chat_template_kwargs {thinking|enable_thinking: false} and
   # reasoning_effort:low were all silently ignored (reasoning_content still
   # emitted), so cap-alone is the only lever available on this endpoint.
+  #
+  # reasoning_effort "none" (2026-07-03 follow-up probe): the earlier rounds
+  # only tried reasoning_effort:LOW (silently ignored, above). A later live
+  # probe on the same :8101 stack showed the value "none" IS honored — it
+  # collapsed a 27-reasoning-token response to 1 reasoning token — so it is now
+  # contract-declared here. The timeout/max_tokens evidence above predates this
+  # setting and is retained verbatim as the recorded probe history; both caps
+  # stay as declared safety ceilings against a reasoning regression on the
+  # serving stack (the field is stack-honored config, not a guarantee).
   # endpoint_url supplied by the gitignored providers.local.yaml overlay.
   - provider_id: deepseek
     model: "deepseek-v4-flash"
     api_key_env: null
     timeout_s: 120.0
     max_tokens: 2048
+    reasoning_effort: "none"
 
   # z.ai frontier (GLM models, direct — fail-closed on missing key)
   - provider_id: glm-5.2

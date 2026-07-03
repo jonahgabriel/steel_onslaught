@@ -6,7 +6,7 @@ position when ``direction`` was absent — so a defensive pilot "decided" to mov
 but never did.  These tests pin the fix: the defensive pilot now names a
 direction, and ``_resolve_move`` fails loud on a malformed direction.
 
-Also covers ``_pilot_from_spec`` raising on an unknown archetype (previously it
+Also covers ``pilot_from_spec`` raising on an unknown archetype (previously it
 returned ``None`` implicitly, leaving a mech that silently never acted).
 """
 
@@ -24,7 +24,7 @@ from omnibase_core.models.common.model_envelope import ModelEnvelope
 from steel_onslaught.bus.in_process import InProcessEventBus
 from steel_onslaught.contracts.pilot import ModelSOPilotSpec
 from steel_onslaught.events.envelope import ModelSOEventEnvelope, ModelSOEventSubject, SOEventType
-from steel_onslaught.match.runner import MatchRunner, _pilot_from_spec, load_loadout
+from steel_onslaught.match.runner import MatchRunner, load_loadout, pilot_from_spec
 from steel_onslaught.pilots.schemas import ModelSOPosition
 from steel_onslaught.reducers.errors import ReducerError
 
@@ -213,10 +213,10 @@ def test_resolve_move_raises_on_missing_direction() -> None:
 
 
 @pytest.mark.unit
-def test_pilot_from_spec_raises_on_unknown_archetype() -> None:
+def testpilot_from_spec_raises_on_unknown_archetype() -> None:
     """An unknown archetype fails loud rather than yielding a None pilot.
 
-    ``_pilot_from_spec`` previously returned ``None`` implicitly for an unknown
+    ``pilot_from_spec`` previously returned ``None`` implicitly for an unknown
     archetype, and ``ReducerPilotTick`` silently skips mechs with no pilot entry
     — so the mech would never act.  We bypass validation with ``model_construct``
     (archetype is a Literal, so normal construction rejects this earlier).
@@ -231,7 +231,7 @@ def test_pilot_from_spec_raises_on_unknown_archetype() -> None:
         parameters=None,
     )
     with pytest.raises(ValueError, match="unknown pilot archetype"):
-        _pilot_from_spec(spec)
+        pilot_from_spec(spec)
 
 
 # ---------------------------------------------------------------------------

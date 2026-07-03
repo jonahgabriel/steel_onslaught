@@ -38,6 +38,15 @@ from steel_onslaught.cards.actions import action_for_card
 from steel_onslaught.cards.dealer import DealerCompute
 from steel_onslaught.cards.registry import CardRegistry, DeckRegistry
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
+from steel_onslaught.contracts.pilot import ModelSOPilotSpec
+from steel_onslaught.contracts.pilot_overlay import (
+    ModelSOAppliedOverlay,
+    ModelSOPilotOverlay,
+    ModelSOResolvedPilotRecord,
+    compose,
+    overlay_content_hash,
+    spec_content_hash,
+)
 from steel_onslaught.events.card_payloads import (
     ModelSOCardsDiscardedPayload,
     ModelSOHandDealtPayload,
@@ -148,6 +157,61 @@ def _card_event_payloads() -> dict[SOEventType, dict[str, Any]]:
         SOEventType.REGISTER_RESOLVED: register_resolved.model_dump(mode="json"),
         SOEventType.CARDS_DISCARDED: cards_discarded.model_dump(mode="json"),
     }
+
+
+def _resolved_pilot_records() -> list[dict[str, Any]]:
+    """MATCH_STARTED per-seat provenance, computed by the REAL composition
+    machinery (``compose`` + content hashes), never hand-authored hashes.
+
+    Built from an inline base spec + overlay (not the shipped contract files)
+    so the fixture stays deterministic and does not churn when contract data
+    is rebalanced. Seat A demonstrates an overlay-bound pilot; seat B a plain
+    spec-resolved pilot (empty overlays).
+    """
+    base = ModelSOPilotSpec.model_validate(
+        {
+            "id": "pilot.llm.berserker",
+            "display_name": "LLM Berserker (Fixture)",
+            "archetype": "llm",
+            "lineage": {"parent": "pilot.template.llm"},
+            "parameters": {"persona": "berserker", "provider": "stub"},
+        }
+    )
+    overlay = ModelSOPilotOverlay.model_validate(
+        {"target": "pilot.llm.berserker", "parameters": {"provider": "glm-5.2"}}
+    )
+    composed = compose(base, overlay)
+    record_a = ModelSOResolvedPilotRecord(
+        mech_id="mech.a.01",
+        pilot_spec_id=composed.id,
+        pilot_spec_hash=spec_content_hash(composed),
+        overlays=(
+            ModelSOAppliedOverlay(overlay_id="glm", overlay_hash=overlay_content_hash(overlay)),
+        ),
+    )
+    record_b = ModelSOResolvedPilotRecord(
+        mech_id="mech.b.01",
+        pilot_spec_id="pilot.template.aggressive",
+        pilot_spec_hash=spec_content_hash(
+            ModelSOPilotSpec.model_validate(
+                {
+                    "id": "pilot.template.aggressive",
+                    "display_name": "Aggressive Template (Fixture)",
+                    "archetype": "aggressive",
+                    "lineage": {"parent": None},
+                    "parameters": {
+                        "vent_at_heat_margin": 8,
+                        "idle_vent_heat_threshold": 60,
+                        "mode_switch_pressure_floor": 30,
+                        "mode_switch_heat_ceiling": 70,
+                        "weapon_preference": "highest_damage",
+                    },
+                }
+            )
+        ),
+        overlays=(),
+    )
+    return [record_a.model_dump(mode="json"), record_b.model_dump(mode="json")]
 
 
 _ULID_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32 (ULID)
@@ -262,6 +326,13 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
                 "spawn_b": {"x": 35, "y": 35},
                 "obstacles": [{"x": 19, "y": 19}, {"x": 20, "y": 20}, {"x": 10, "y": 14}],
             },
+            # W-C resolved-contract provenance + experiment identity. All three
+            # are OPTIONAL on the wire (the runner omits them when absent —
+            # pre-W-C ledgers keep parsing); the fixture carries them so the TS
+            # parity test pins the present-case parse.
+            "pilots": _resolved_pilot_records(),
+            "experiment_id": "exp.fixture.ctx-arms-v1",
+            "arm_id": "arm.exemplar_on",
         },
         SOEventType.MATCH_TICK: {},
         SOEventType.MECH_SPAWNED: {"position": {"x": 5, "y": 5}, "facing": 90},

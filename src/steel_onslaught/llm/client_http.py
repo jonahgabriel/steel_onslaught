@@ -81,6 +81,13 @@ class ProviderEndpoint(BaseModel):
     # the cap must sit above the model's full reasoning+answer length or it
     # truncates mid-reasoning and yields unparseable output. See providers.yaml.
     max_tokens: int | None = None
+    # Optional per-provider reasoning-effort directive sent as
+    # ``reasoning_effort`` on the chat-completions payload. ``None`` (the
+    # default) omits the field entirely, so non-reasoning providers and every
+    # existing ledger are byte-identical (same plumbing pattern as timeout_s /
+    # max_tokens). Live evidence on the deepseek :8101 stack: "low" is silently
+    # ignored but "none" collapses reasoning to ~1 token — see providers.yaml.
+    reasoning_effort: str | None = None
 
 
 def _load_local_overlay() -> dict[str, str]:
@@ -181,6 +188,11 @@ class OpenAICompatibleClient:
         Optional default completion-token ceiling sent as ``max_tokens`` on the
         payload; overridable per-call via ``opts["max_tokens"]``. ``None`` (the
         default) omits the field entirely, preserving uncapped behavior.
+    reasoning_effort:
+        Optional reasoning-effort directive sent as ``reasoning_effort`` on the
+        payload; overridable per-call via ``opts["reasoning_effort"]``. ``None``
+        (the default) omits the field entirely, so non-reasoning providers and
+        existing ledgers are byte-identical.
     """
 
     def __init__(
@@ -192,6 +204,7 @@ class OpenAICompatibleClient:
         temperature: float = 0.7,
         timeout: float = _DEFAULT_TIMEOUT,
         max_tokens: int | None = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         # Posted verbatim — no rstrip, no path append.
         self._endpoint_url = base_url
@@ -200,6 +213,7 @@ class OpenAICompatibleClient:
         self._temperature = temperature
         self._timeout = timeout
         self._max_tokens = max_tokens
+        self._reasoning_effort = reasoning_effort
 
     def _resolve_auth_header(self) -> dict[str, str]:
         """Fail-closed key resolution → the Authorization header (or none).
@@ -233,6 +247,7 @@ class OpenAICompatibleClient:
         model = opts.get("model", self._model)
         temperature = opts.get("temperature", self._temperature)
         max_tokens = opts.get("max_tokens", self._max_tokens)
+        reasoning_effort = opts.get("reasoning_effort", self._reasoning_effort)
 
         headers = {"Content-Type": "application/json"}
         headers.update(self._resolve_auth_header())
@@ -250,6 +265,11 @@ class OpenAICompatibleClient:
         # omits the field exactly as before, so uncapped providers are untouched.
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
+        # Contract-declared reasoning suppression: only sent when declared
+        # (provider config or per-call opt). Absent means the payload omits the
+        # field exactly as before, so non-reasoning providers are untouched.
+        if reasoning_effort is not None:
+            payload["reasoning_effort"] = reasoning_effort
         # Request JSON output if the caller asks for it (most compat servers
         # support response_format; older ones ignore it).
         if opts.get("json_mode"):
@@ -309,6 +329,7 @@ def client_for_provider(provider: str) -> OpenAICompatibleClient:
         model=entry.model,
         timeout=entry.timeout_s,
         max_tokens=entry.max_tokens,
+        reasoning_effort=entry.reasoning_effort,
     )
 
 

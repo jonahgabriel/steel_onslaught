@@ -151,12 +151,36 @@ export interface SOArenaBlock {
   obstacles: SOPosition[];
 }
 
+/** Mirror of steel_onslaught.contracts.pilot_overlay.ModelSOAppliedOverlay. */
+export interface SOAppliedOverlay {
+  overlay_id: string;
+  /** sha256 hex of the overlay's canonical JSON. */
+  overlay_hash: string;
+}
+
+/** Mirror of steel_onslaught.contracts.pilot_overlay.ModelSOResolvedPilotRecord. */
+export interface SOResolvedPilotRecord {
+  mech_id: string;
+  pilot_spec_id: string;
+  /** sha256 hex of the RESOLVED (post-composition) pilot spec's canonical JSON. */
+  pilot_spec_hash: string;
+  /** Applied overlays in application order; empty = base spec as-is. */
+  overlays: SOAppliedOverlay[];
+}
+
 export interface MatchStartedPayload {
   seed: number;
   max_ticks: number;
   mechs: SOMechRuntimeState[];
   /** Optional/additive: absent on pre-terrain ledgers (read as open field). */
   arena?: SOArenaBlock;
+  /** Optional/additive (W-C): per-seat resolved pilot-spec provenance —
+   * absent on pre-provenance ledgers and for fully caller-injected pilots. */
+  pilots?: SOResolvedPilotRecord[];
+  /** Optional/additive (W-C/W-D): experiment identity for battery runs;
+   * the emitter omits both for ad hoc matches. */
+  experiment_id?: string;
+  arm_id?: string;
 }
 
 export type MatchTickPayload = Record<string, never>;
@@ -671,6 +695,32 @@ function parseArenaBlock(value: unknown, context: string): SOArenaBlock {
   };
 }
 
+function parseAppliedOverlay(value: unknown, context: string): SOAppliedOverlay {
+  const record = asRecord(value, context);
+  rejectUnknown(record, ["overlay_id", "overlay_hash"], context);
+  return {
+    overlay_id: str(record, "overlay_id", context),
+    overlay_hash: str(record, "overlay_hash", context),
+  };
+}
+
+function parseResolvedPilotRecord(value: unknown, context: string): SOResolvedPilotRecord {
+  const record = asRecord(value, context);
+  rejectUnknown(record, ["mech_id", "pilot_spec_id", "pilot_spec_hash", "overlays"], context);
+  const overlays = record["overlays"];
+  if (!Array.isArray(overlays)) {
+    fail(context, 'field "overlays" must be an array');
+  }
+  return {
+    mech_id: str(record, "mech_id", context),
+    pilot_spec_id: str(record, "pilot_spec_id", context),
+    pilot_spec_hash: str(record, "pilot_spec_hash", context),
+    overlays: overlays.map((overlay, index) =>
+      parseAppliedOverlay(overlay, `${context}.overlays[${index}]`),
+    ),
+  };
+}
+
 const BOILER_FIELDS = [
   "schema_version",
   "kind",
@@ -815,7 +865,11 @@ type PayloadParsers = { [K in SOEventType]: (value: unknown, context: string) =>
 const PAYLOAD_PARSERS: PayloadParsers = {
   match_started: (value, context) => {
     const record = asRecord(value, context);
-    rejectUnknown(record, ["seed", "max_ticks", "mechs", "arena"], context);
+    rejectUnknown(
+      record,
+      ["seed", "max_ticks", "mechs", "arena", "pilots", "experiment_id", "arm_id"],
+      context,
+    );
     const mechs = record["mechs"];
     if (!Array.isArray(mechs)) {
       fail(context, 'field "mechs" must be an array');
@@ -827,6 +881,23 @@ const PAYLOAD_PARSERS: PayloadParsers = {
     };
     if (record["arena"] !== undefined && record["arena"] !== null) {
       payload.arena = parseArenaBlock(record["arena"], `${context}.arena`);
+    }
+    if (record["pilots"] !== undefined && record["pilots"] !== null) {
+      const pilots = record["pilots"];
+      if (!Array.isArray(pilots)) {
+        fail(context, 'field "pilots" must be an array');
+      }
+      payload.pilots = pilots.map((pilot, index) =>
+        parseResolvedPilotRecord(pilot, `${context}.pilots[${index}]`),
+      );
+    }
+    const experimentId = optionalStr(record, "experiment_id", context);
+    if (experimentId !== undefined) {
+      payload.experiment_id = experimentId;
+    }
+    const armId = optionalStr(record, "arm_id", context);
+    if (armId !== undefined) {
+      payload.arm_id = armId;
     }
     return payload;
   },

@@ -43,6 +43,10 @@ from steel_onslaught.contracts.deck import ModelSODeck
 from steel_onslaught.contracts.gizmo import ModelSOGizmoConstraints
 from steel_onslaught.contracts.loadout import ModelSOLoadout
 from steel_onslaught.contracts.pilot import ModelSOPilotSpec
+from steel_onslaught.contracts.pilot_overlay import (
+    ModelSOResolvedPilotRecord,
+    spec_content_hash,
+)
 from steel_onslaught.contracts.pilot_registry import PilotSpecRegistry
 from steel_onslaught.events.card_payloads import (
     ModelSOCardsDiscardedPayload,
@@ -129,7 +133,7 @@ def load_loadout(path: Path) -> ModelSOLoadout:
     return ModelSOLoadout.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def _pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
+def pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
     """Construct the archetype implementation a resolved pilot spec drives."""
     match spec.archetype:
         case "aggressive":
@@ -201,6 +205,9 @@ class MatchRunner:
         arena_size: int = ARENA_SIZE_CELLS,
         arena: ModelSOArena | None = None,
         pilots_override: dict[str, PilotProtocol] | None = None,
+        pilot_records_override: dict[str, ModelSOResolvedPilotRecord] | None = None,
+        experiment_id: str | None = None,
+        arm_id: str | None = None,
         cards_enabled: bool = False,
         card_registry: CardRegistry | None = None,
         deck_registry: DeckRegistry | None = None,
@@ -251,10 +258,18 @@ class MatchRunner:
         )
         self._loadout_dir_a = loadout_dir_a
         self._loadout_dir_b = loadout_dir_b
-        # Optional pilot override (e.g. LLM pilots). When set, run() uses these
-        # instead of resolving pilots from the loadout spec — the clean injection
-        # point for non-spec pilots (LLM, experimental). Keyed by mech_id.
+        # Optional pilot override (e.g. LLM pilots), keyed by mech_id — the
+        # clean injection point for non-spec pilots (LLM, experimental). May be
+        # PARTIAL: seats absent from the map still resolve from their loadout
+        # spec. Callers that inject a spec-derived pilot (the CLI overlay path)
+        # supply that seat's provenance via pilot_records_override; seats with
+        # no record simply record no provenance (never a fabricated hash).
         self._pilots_override = pilots_override
+        self._pilot_records_override = pilot_records_override
+        # Optional experiment identity (W-D battery runs) recorded verbatim on
+        # MATCH_STARTED; omitted from the payload entirely when unset.
+        self._experiment_id = experiment_id
+        self._arm_id = arm_id
 
         # Card system (Phase 1). Opt-in per match: when disabled (the default),
         # no hands are dealt, observations carry an empty hand, and pilots behave
@@ -320,21 +335,39 @@ class MatchRunner:
             facing=self._facing_b,
         )
         mechs = (mech_a, mech_b)
-        if self._pilots_override is not None:
-            # LLM or experimental pilots injected by the caller (keyed by mech_id).
-            pilots: dict[str, PilotProtocol] = {
-                mech_a.mech_id: self._pilots_override[mech_a.mech_id],
-                mech_b.mech_id: self._pilots_override[mech_b.mech_id],
-            }
-        else:
-            pilots = {
-                mech_a.mech_id: _pilot_from_spec(
-                    self._pilot_registry.resolve(self._loadout_a, base_dir=self._loadout_dir_a)
-                ),
-                mech_b.mech_id: _pilot_from_spec(
-                    self._pilot_registry.resolve(self._loadout_b, base_dir=self._loadout_dir_b)
-                ),
-            }
+        # Per-seat pilot resolution with PARTIAL override support: an overridden
+        # seat takes the injected pilot (plus its caller-supplied provenance
+        # record, if any); every other seat resolves from its loadout spec and
+        # records runner-computed provenance (resolved spec content hash) so
+        # MATCH_STARTED pins the exact contract each seat ran (§5 of the
+        # frontier-provider-matrix design).
+        pilots: dict[str, PilotProtocol] = {}
+        pilot_records: list[ModelSOResolvedPilotRecord] = []
+        overrides = self._pilots_override if self._pilots_override is not None else {}
+        records_override = (
+            self._pilot_records_override if self._pilot_records_override is not None else {}
+        )
+        for mech, loadout, loadout_dir in (
+            (mech_a, self._loadout_a, self._loadout_dir_a),
+            (mech_b, self._loadout_b, self._loadout_dir_b),
+        ):
+            injected = overrides.get(mech.mech_id)
+            if injected is not None:
+                pilots[mech.mech_id] = injected
+                injected_record = records_override.get(mech.mech_id)
+                if injected_record is not None:
+                    pilot_records.append(injected_record)
+                continue
+            spec = self._pilot_registry.resolve(loadout, base_dir=loadout_dir)
+            pilots[mech.mech_id] = pilot_from_spec(spec)
+            pilot_records.append(
+                ModelSOResolvedPilotRecord(
+                    mech_id=mech.mech_id,
+                    pilot_spec_id=spec.id,
+                    pilot_spec_hash=spec_content_hash(spec),
+                    overlays=(),
+                )
+            )
 
         # Wire every LLM pilot's calls to the match bus so LLM_COMPLETION_REQUESTED
         # / _RESOLVED evidence is published into the ledger (D5). Covers both the
@@ -350,17 +383,23 @@ class MatchRunner:
                     correlation_id=self._correlation_id,
                 )
 
+        started_payload: dict[str, Any] = {
+            "seed": self._seed,
+            "max_ticks": self._max_ticks,
+            "mechs": [mech.model_dump(mode="json") for mech in mechs],
+            "arena": self._arena_block.model_dump(mode="json"),
+        }
+        # Optional provenance/experiment fields are OMITTED (not null) when
+        # absent, so non-provenance payloads keep the pre-W-C byte shape and
+        # pre-W-C ledgers keep folding (the payload model defaults them).
+        if pilot_records:
+            started_payload["pilots"] = [record.model_dump(mode="json") for record in pilot_records]
+        if self._experiment_id is not None:
+            started_payload["experiment_id"] = self._experiment_id
+        if self._arm_id is not None:
+            started_payload["arm_id"] = self._arm_id
         self._bus.publish(
-            self._make_match_event(
-                SOEventType.MATCH_STARTED,
-                tick=0,
-                payload={
-                    "seed": self._seed,
-                    "max_ticks": self._max_ticks,
-                    "mechs": [mech.model_dump(mode="json") for mech in mechs],
-                    "arena": self._arena_block.model_dump(mode="json"),
-                },
-            )
+            self._make_match_event(SOEventType.MATCH_STARTED, tick=0, payload=started_payload)
         )
 
         # Card system (Phase 1): deal each seat its opening hand at spawn, BY

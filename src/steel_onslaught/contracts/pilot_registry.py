@@ -27,6 +27,7 @@ import yaml  # type: ignore[import-untyped]
 
 from steel_onslaught.contracts.loadout import ModelSOLoadout
 from steel_onslaught.contracts.pilot import ModelSOPilotSpec
+from steel_onslaught.contracts.pilot_overlay import ModelSOPilotOverlay, compose
 
 DEFAULT_PILOTS_DIR = Path(__file__).parent.parent.parent.parent / "contracts_data" / "pilots"
 
@@ -69,6 +70,23 @@ class PilotSpecRegistry:
     def get(self, spec_id: str) -> ModelSOPilotSpec | None:
         """Return the registered spec for *spec_id*, or None."""
         return self._specs.get(spec_id)
+
+    def resolve_overlay(self, overlay: ModelSOPilotOverlay) -> ModelSOPilotSpec:
+        """Compose *overlay* onto its registered base spec (load-time site).
+
+        This is THE composition site (frontier-provider-matrix §2): overlays
+        resolve here, once, against the registry — never scattered across call
+        sites. Fails fast on an unknown ``target``; the merge itself
+        re-validates through the frozen spec models (see ``compose``).
+        """
+        base = self._specs.get(overlay.target)
+        if base is None:
+            raise PilotResolutionError(
+                f"unknown_overlay_target: overlay targets {overlay.target!r} but no "
+                f"spec with that id is registered (known llm/base specs are keyed by "
+                f"their contract id)"
+            )
+        return compose(base, overlay)
 
     def resolve(self, loadout: ModelSOLoadout, *, base_dir: Path | None = None) -> ModelSOPilotSpec:
         """Resolve *loadout*'s pilot to a spec per Architectural Decision #5.

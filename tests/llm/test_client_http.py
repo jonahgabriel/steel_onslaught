@@ -402,3 +402,91 @@ def test_overlay_unknown_provider_fails_fast(
     with_local_overlay({"nope": "http://overlay.test/v1/chat/completions"})
     with pytest.raises(ProviderRegistryError, match="overlay_unknown_provider"):
         load_providers()
+
+
+# ---------------------------------------------------------------------------
+# reasoning_effort — contract-declared reasoning suppression (per-provider,
+# optional). Plumbed exactly like timeout_s/max_tokens: omitted from the
+# request payload when None so uncapped providers + old ledgers stay
+# byte-identical (the 5fdbced precedent).
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_reasoning_effort_in_payload_when_declared(fake_httpx: type[_FakeClient]) -> None:
+    """A declared value is sent as ``reasoning_effort`` on the request payload."""
+    client = OpenAICompatibleClient(
+        base_url="https://api.test/v1/chat/completions", api_key_env=None, reasoning_effort="none"
+    )
+    client.complete("sys", "usr")
+    assert fake_httpx.last_json is not None
+    assert fake_httpx.last_json["reasoning_effort"] == "none"
+
+
+@pytest.mark.unit
+def test_reasoning_effort_absent_when_not_declared(fake_httpx: type[_FakeClient]) -> None:
+    """Not declared → the payload omits ``reasoning_effort`` entirely."""
+    client = OpenAICompatibleClient(
+        base_url="https://api.test/v1/chat/completions", api_key_env=None
+    )
+    client.complete("sys", "usr")
+    assert fake_httpx.last_json is not None
+    assert "reasoning_effort" not in fake_httpx.last_json
+
+
+@pytest.mark.unit
+def test_reasoning_effort_per_call_opt_overrides_default(fake_httpx: type[_FakeClient]) -> None:
+    """``opts['reasoning_effort']`` overrides the instance default."""
+    client = OpenAICompatibleClient(
+        base_url="https://api.test/v1/chat/completions", api_key_env=None, reasoning_effort="none"
+    )
+    client.complete("sys", "usr", reasoning_effort="low")
+    assert fake_httpx.last_json is not None
+    assert fake_httpx.last_json["reasoning_effort"] == "low"
+
+
+@pytest.mark.unit
+def test_provider_endpoint_reasoning_effort_round_trips() -> None:
+    """The frozen config row parses + defaults ``reasoning_effort`` to None."""
+    declared = ProviderEndpoint.model_validate(
+        {
+            "provider_id": "p",
+            "endpoint_url": "https://api.test/v1/chat/completions",
+            "model": "m",
+            "reasoning_effort": "none",
+        }
+    )
+    assert declared.reasoning_effort == "none"
+    undeclared = ProviderEndpoint.model_validate(
+        {"provider_id": "p", "endpoint_url": "https://api.test/v1/chat/completions", "model": "m"}
+    )
+    assert undeclared.reasoning_effort is None
+
+
+@pytest.mark.unit
+def test_deepseek_provider_declares_reasoning_effort_none() -> None:
+    """Live-proven on the :8101 serving stack: reasoning_effort:"none" (unlike
+    the silently-ignored "low") collapses reasoning to ~1 token."""
+    entry = load_providers()["deepseek"]
+    assert entry.reasoning_effort == "none"
+
+
+@pytest.mark.unit
+def test_other_providers_declare_no_reasoning_effort() -> None:
+    """Only the deepseek reasoning row opts in; everyone else stays untouched."""
+    registry = load_providers()
+    for pid in ("stub", "openai-compat", "qwen35", "qwen27", "glm-5.2", "glm-5.1", "glm-5"):
+        assert registry[pid].reasoning_effort is None
+
+
+@pytest.mark.unit
+def test_client_for_provider_plumbs_reasoning_effort(
+    fake_httpx: type[_FakeClient],
+    with_local_overlay: Callable[[dict[str, str]], None],
+) -> None:
+    """The registry value reaches the request payload through client_for_provider."""
+    with_local_overlay({"deepseek": "http://overlay.test:8101/v1/chat/completions"})
+    client = client_for_provider("deepseek")
+    client.complete("sys", "usr")
+    assert fake_httpx.last_json is not None
+    assert fake_httpx.last_json["reasoning_effort"] == "none"

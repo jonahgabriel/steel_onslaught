@@ -26,9 +26,18 @@ from steel_onslaught.cli.experiment import learn_experiment_command
 from steel_onslaught.cli.learn import learn_command
 from steel_onslaught.cli.serve import serve_command
 from steel_onslaught.contracts.arena import load_arena
+from steel_onslaught.contracts.pilot_overlay import (
+    ModelSOAppliedOverlay,
+    ModelSOPilotOverlay,
+    ModelSOResolvedPilotRecord,
+    load_overlay,
+    overlay_content_hash,
+    spec_content_hash,
+)
+from steel_onslaught.contracts.pilot_registry import DEFAULT_PILOTS_DIR, PilotSpecRegistry
 from steel_onslaught.events.envelope import ModelSOEventEnvelope, SOEventType
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
-from steel_onslaught.match.runner import MatchRunner, load_loadout
+from steel_onslaught.match.runner import MatchRunner, load_loadout, pilot_from_spec
 from steel_onslaught.pilots.schemas import PilotProtocol
 from steel_onslaught.projections.cli.renderer import CliTextRenderer
 from steel_onslaught.projections.leaderboard.handler import LeaderboardHandler
@@ -44,6 +53,31 @@ SELECT match_id, winner_player_id, winner_loadout_id, winner_score, duration_tic
  ORDER BY winner_score DESC, match_id ASC
  LIMIT ?
 """
+
+
+# Named overlay refs resolve under this directory (sibling of the pilot specs;
+# the registry's non-recursive *.yaml glob never picks these up as specs).
+_OVERLAYS_DIR = DEFAULT_PILOTS_DIR / "overlays"
+
+
+def _resolve_overlay_ref(ref: str) -> tuple[str, ModelSOPilotOverlay]:
+    """Resolve one ``--overlay`` ref to ``(overlay_id, overlay)``.
+
+    A ref is either a YAML file path or a bare name looked up as
+    ``contracts_data/pilots/overlays/<name>.yaml``. The overlay_id recorded in
+    MATCH_STARTED provenance is the file's stem (the content hash is the
+    load-bearing part; the id is the human-readable handle).
+    """
+    path = Path(ref)
+    if not path.is_file():
+        named = _OVERLAYS_DIR / f"{ref}.yaml"
+        if not named.is_file():
+            raise click.ClickException(
+                f"overlay ref {ref!r} is neither an existing YAML file nor a named "
+                f"overlay at {named}"
+            )
+        path = named
+    return path.stem, load_overlay(path)
 
 
 @click.group()
@@ -98,6 +132,21 @@ main.add_command(adaptation_command)
     default=None,
     help="OpenAI-compatible base URL (default: http://localhost:11434/v1 for Ollama).",
 )
+@click.option(
+    "--overlay",
+    "overlay_refs",
+    multiple=True,
+    help=(
+        "Pilot-spec overlay ref: a YAML file path, or a name resolved to "
+        "contracts_data/pilots/overlays/<name>.yaml. Repeatable, at most twice; "
+        "seat binding is POSITIONAL — the first ref binds seat A (mech.a.01), the "
+        "second binds seat B (mech.b.01). An overlay is minimal pure data "
+        "({target, parameters}, e.g. parameters.provider) composed onto its base "
+        "pilot spec at load time; the composed spec replaces that seat's "
+        "loadout-resolved pilot and MATCH_STARTED records the resolved spec + "
+        "overlay content hashes. Supersedes --llm-provider for provider selection."
+    ),
+)
 def run_command(
     loadout_a_path: Path,
     loadout_b_path: Path,
@@ -110,6 +159,7 @@ def run_command(
     llm_persona_b: str | None,
     llm_provider: str,
     llm_base_url: str | None,
+    overlay_refs: tuple[str, ...],
 ) -> None:
     """Run a live match between two loadouts (heuristic or LLM pilots)."""
     bus = InProcessEventBus()
@@ -122,6 +172,41 @@ def run_command(
     if ledger_path is not None:
         ledger = SQLiteLedger(ledger_path)
         bus.subscribe(ledger.append)
+
+    # Overlay-bound pilots (frontier-provider-matrix §2): each --overlay ref is
+    # composed onto its base spec at load time, drives that seat's pilot, and
+    # records resolved-contract provenance on MATCH_STARTED. Seat binding is
+    # positional: first ref -> seat A, second -> seat B.
+    if len(overlay_refs) > 2:
+        raise click.UsageError(
+            f"--overlay may be given at most twice (seat A, then seat B); got "
+            f"{len(overlay_refs)} refs"
+        )
+    persona_flag_of_seat = {"a": llm_persona_a, "b": llm_persona_b}
+    overlay_pilots: dict[str, PilotProtocol] = {}
+    pilot_records_override: dict[str, ModelSOResolvedPilotRecord] = {}
+    if overlay_refs:
+        registry = PilotSpecRegistry.load()
+        for seat, ref in zip(("a", "b"), overlay_refs, strict=False):
+            if persona_flag_of_seat[seat] is not None:
+                raise click.UsageError(
+                    f"seat {seat.upper()} is bound by BOTH --overlay and "
+                    f"--llm-persona-{seat}; pick one binding per seat"
+                )
+            overlay_id, overlay = _resolve_overlay_ref(ref)
+            composed = registry.resolve_overlay(overlay)
+            mech_id = f"mech.{seat}.01"
+            overlay_pilots[mech_id] = pilot_from_spec(composed)
+            pilot_records_override[mech_id] = ModelSOResolvedPilotRecord(
+                mech_id=mech_id,
+                pilot_spec_id=composed.id,
+                pilot_spec_hash=spec_content_hash(composed),
+                overlays=(
+                    ModelSOAppliedOverlay(
+                        overlay_id=overlay_id, overlay_hash=overlay_content_hash(overlay)
+                    ),
+                ),
+            )
 
     # Build LLM pilot overrides if requested.
     pilots_override: dict[str, PilotProtocol] | None = None
@@ -150,6 +235,9 @@ def run_command(
                 client=client, persona_id=llm_persona_b
             )
 
+    if overlay_pilots:
+        pilots_override = {**(pilots_override or {}), **overlay_pilots}
+
     match_id = f"match.{ulid.new().str}"
     runner = MatchRunner(
         match_id=match_id,
@@ -160,6 +248,7 @@ def run_command(
         max_ticks=max_ticks,
         arena=load_arena(arena_ref),
         pilots_override=pilots_override,
+        pilot_records_override=pilot_records_override or None,
     )
 
     # Wire the scoring reducer + leaderboard projection onto the same bus so

@@ -119,12 +119,22 @@ def _run(blue_loadout: Path, out_dir: Path) -> tuple[ModelSOMatchState, list[Can
 
 
 def _strip_blue_identity(match_started_payload_json: str) -> str:
-    """Replace the blue mech's declared identity fields with sentinels."""
+    """Replace the blue mech's declared identity fields with sentinels.
+
+    Blue's declared identity now includes its W-C resolved-pilot provenance
+    record (``pilot_spec_id`` + content hash) on ``match_started.pilots`` —
+    that record IS the declared identity this comparison neutralizes, exactly
+    like ``loadout_id``/``pilot_id`` on the mech state.
+    """
     payload: dict[str, Any] = json.loads(match_started_payload_json)
     for mech in payload["mechs"]:
         if mech["mech_id"] == BLUE_MECH_ID:
             mech["loadout_id"] = "<loadout>"
             mech["pilot_id"] = "<pilot>"
+    for record in payload.get("pilots", []):
+        if record["mech_id"] == BLUE_MECH_ID:
+            record["pilot_spec_id"] = "<pilot_spec>"
+            record["pilot_spec_hash"] = "<pilot_spec_hash>"
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 

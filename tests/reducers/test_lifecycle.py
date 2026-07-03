@@ -430,3 +430,62 @@ def test_non_lifecycle_events_are_ignored() -> None:
     before = reducer.state
     after = reducer.apply(_envelope(SOEventType.WEAPON_FIRED, {"weapon_id": "weapon.machine_gun"}))
     assert after == before
+
+
+# ---------------------------------------------------------------------------
+# MATCH_STARTED payload member set — pinned (W-C resolved-provenance change)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_match_started_payload_member_set_is_pinned() -> None:
+    """Change-detector: the MATCH_STARTED payload surface is pinned. Growing it
+    requires the full cross-layer recipe in ONE commit (Python model + TS
+    mirror in frontend/src/types.ts + regenerated Python-emitted fixtures) —
+    the 0f2d575 discipline. If this fails, you changed the payload: update the
+    pinned set here ONLY alongside those mirrors."""
+    from steel_onslaught.contracts.pilot_overlay import (
+        ModelSOAppliedOverlay,
+        ModelSOResolvedPilotRecord,
+    )
+    from steel_onslaught.reducers.lifecycle import ModelSOMatchStartedPayload
+
+    assert set(ModelSOMatchStartedPayload.model_fields) == {
+        "seed",
+        "max_ticks",
+        "mechs",
+        "arena",
+        # W-C: per-seat resolved pilot-spec provenance (optional/additive —
+        # pre-W-C ledgers carry none and keep folding).
+        "pilots",
+        # W-C rode the one payload change with the W-D experiment identity
+        # fields (optional, omitted when absent) so the payload grows ONCE.
+        "experiment_id",
+        "arm_id",
+    }
+    assert set(ModelSOResolvedPilotRecord.model_fields) == {
+        "mech_id",
+        "pilot_spec_id",
+        "pilot_spec_hash",
+        "overlays",
+    }
+    assert set(ModelSOAppliedOverlay.model_fields) == {"overlay_id", "overlay_hash"}
+
+
+@pytest.mark.unit
+def test_match_started_payload_provenance_fields_are_optional() -> None:
+    """Pre-W-C ledgers (no hashes) must keep folding/replaying: a payload
+    without pilots/experiment_id/arm_id validates and defaults them to None."""
+    from steel_onslaught.reducers.lifecycle import ModelSOMatchStartedPayload
+    from tests.fixtures.event_samples import build_sample_envelopes
+
+    sample = build_sample_envelopes()[SOEventType.MATCH_STARTED]
+    legacy = {
+        key: value
+        for key, value in sample.payload.items()
+        if key in {"seed", "max_ticks", "mechs", "arena"}
+    }
+    payload = ModelSOMatchStartedPayload.model_validate(legacy)
+    assert payload.pilots is None
+    assert payload.experiment_id is None
+    assert payload.arm_id is None
