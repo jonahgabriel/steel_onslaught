@@ -271,6 +271,20 @@ class MatchRunner:
                 ),
             }
 
+        # Wire every LLM pilot's calls to the match bus so LLM_COMPLETION_REQUESTED
+        # / _RESOLVED evidence is published into the ledger (D5). Covers both the
+        # spec-resolved and the caller-injected (pilots_override) construction
+        # paths — a bare LLMPilot publishes nothing until bound.
+        from steel_onslaught.llm.pilot import LLMPilot
+
+        for pilot in pilots.values():
+            if isinstance(pilot, LLMPilot):
+                pilot.bind_bus(
+                    emit=self._bus.publish,
+                    match_id=self._match_id,
+                    correlation_id=self._correlation_id,
+                )
+
         self._bus.publish(
             self._make_match_event(
                 SOEventType.MATCH_STARTED,

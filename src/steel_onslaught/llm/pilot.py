@@ -18,10 +18,14 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from steel_onslaught.llm.personas import Persona, get_persona
 from steel_onslaught.llm.schemas import LlmResponse, ProtocolLlmClient
+
+if TYPE_CHECKING:
+    from steel_onslaught.llm.effect import LlmCompletionEffect
 from steel_onslaught.pilots.schemas import (
     ModelSOConsideredAction,
     ModelSOPilotDecision,
@@ -108,23 +112,58 @@ class LLMPilot:
     def __init__(self, *, client: ProtocolLlmClient, persona: Persona) -> None:
         self._client = client
         self._persona = persona
+        # Set by ``bind_bus`` once the match bus is known. When present, every
+        # ``decide`` call routes through the effect so LLM_COMPLETION_REQUESTED /
+        # _RESOLVED evidence lands in the ledger; when absent (pure unit tests
+        # with no bus) the pilot calls the client directly.
+        self._effect: LlmCompletionEffect | None = None
 
     @classmethod
     def from_persona_id(cls, *, client: ProtocolLlmClient, persona_id: str) -> LLMPilot:
         """Construct from a persona id (fail-fast on unknown persona)."""
         return cls(client=client, persona=get_persona(persona_id))
 
+    def bind_bus(self, *, emit: Any, match_id: str, correlation_id: UUID) -> None:
+        """Wire this pilot's LLM calls to the match bus via ``LlmCompletionEffect``.
+
+        Called by ``MatchRunner`` once per match. Without this, ``decide`` calls
+        the client directly and NO evidence events are published — the LLM chip
+        in the deck reads 0 (D5). After binding, each decision publishes a
+        request + resolved evidence pair through the effect boundary.
+        """
+        from steel_onslaught.llm.effect import LlmCompletionEffect
+
+        self._effect = LlmCompletionEffect(
+            client=self._client,
+            match_id=match_id,
+            correlation_id=correlation_id,
+            emit=emit,
+        )
+
     def decide(self, observation: ModelSOPilotObservation) -> ModelSOPilotDecision:
         """Consult the LLM and return a validated decision, or REMAIN on failure."""
         user_prompt = _serialize_observation(observation)
         try:
-            response = self._client.complete(
-                system_prompt=self._persona.system_prompt,
-                user_prompt=user_prompt,
-                persona=self._persona.persona_id,
-                temperature=self._persona.temperature,
-                json_mode=True,
-            )
+            if self._effect is not None:
+                # Effect boundary: publishes request + resolved evidence around
+                # the client call (the tick/mech identify the subject).
+                response = self._effect.complete(
+                    tick=observation.tick,
+                    mech_id=observation.mech_id,
+                    system_prompt=self._persona.system_prompt,
+                    user_prompt=user_prompt,
+                    persona=self._persona.persona_id,
+                    temperature=self._persona.temperature,
+                    json_mode=True,
+                )
+            else:
+                response = self._client.complete(
+                    system_prompt=self._persona.system_prompt,
+                    user_prompt=user_prompt,
+                    persona=self._persona.persona_id,
+                    temperature=self._persona.temperature,
+                    json_mode=True,
+                )
         except Exception as exc:
             _LOG.warning("LLM call failed: %s", exc)
             return _fallback_decision(f"{type(exc).__name__}: {exc}")
