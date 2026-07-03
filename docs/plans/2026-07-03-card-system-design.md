@@ -42,7 +42,7 @@ ledger exactly like any other match.
 | Piece | Primitive | Where |
 |---|---|---|
 | Card definitions | CONTRACT (data) | `contracts_data/cards/*.yaml` — id, category (movement/rotate/attack/vent/special), priority (int, unique per card instance rank), typed effect params, heat_cost |
-| Deck composition | CONTRACT (data) | `contracts_data/decks/*.yaml` — deck_id, card counts; a loadout/chassis references a deck_id (heavier chassis ⇒ slower-priority-skewed decks) |
+| Deck composition | CONTRACT (data) | `contracts_data/decks/*.yaml` — deck_id, card counts, plus `hand_size` and `register_count` fields (see Decision below); a loadout/chassis references a deck_id (heavier chassis ⇒ slower-priority-skewed decks, and later, per-deck hand/register asymmetry) |
 | Dealer | **COMPUTE node** (pure) | `src/steel_onslaught/cards/contract.yaml` (`node_type: compute, purity: pure, idempotent: true` — the `contract_aggressive.yaml` template). Handler `DealerCompute`: seeded Fisher–Yates + draw, pure in `(seed, match_id, tick, seat, deck_state)`. It computes; the runner/reducer publishes. |
 | Hand/plan lifecycle | EVENTS | `HAND_DEALT` (seat, card ids), `PLAN_COMMITTED` (ordered registers + rationale + confidence), `REGISTER_RESOLVED` (register index, card, outcome, priority order), `CARDS_DISCARDED`. Added as **first-class `SOEventType` members** the honest way (the `0f2d575` precedent): Python enum + TS mirror + Python-emitted parity fixtures + pinned-member-set test updated in the same change. No payload piggybacking. |
 | Register execution | **REDUCER node** | `src/steel_onslaught/cards/reducer_contract.yaml` (`node_type: reducer`). Pure delta: folds all seats' `PLAN_COMMITTED` into per-register intent events in priority order (card priority desc; initiative as tiebreak). Integrates with `MatchStateFold` exactly like existing reducers. |
@@ -90,6 +90,47 @@ order.
   decisive-n variance tax in the determinism-boundaries doc when Phase 1
   lands.
 
+## Decision (2026-07-03): action economy is contract data; asymmetry is an experiment
+
+Operator brief: per-chassis action-economy asymmetry ("larger mechs play
+fewer but stronger cards") is NOT a design change — it's a DATA EXPERIMENT
+riding the contract surface already specified above.
+
+- **`hand_size` and `register_count` are fields on the deck contract**
+  (`contracts_data/decks/*.yaml`, next to the card counts), not constants.
+  Phase 1 ships uniform `hand_size: 5`. Phase 2 ships `deal 7–9` /
+  `register_count: 5` on every deck. `DealerCompute` and the
+  register-execution reducer MUST read both from the deck contract — never
+  hardcode H or R. Chassis already reference decks (Node decomposition
+  table, above), so per-class asymmetry — e.g. an Ironclad deck with
+  `register_count: 4` and a power-skewed card mix — is then a YAML-only
+  theme-pack-style change (per the Drop-in extension model, below), measured
+  by the paired-battery evaluator (win-rate delta per hand-size/register
+  value); no code change. Deals-by-seat symmetry (Explicitly designed-in
+  constraints, above) is unaffected: side-swap batteries swap pilots across
+  fixed loadouts, not decks.
+- **Empty-register rule.** Binds the moment any deck's `register_count` is
+  below the round length of 5: missing registers auto-fill with REMAIN,
+  emitted as an explicit `REGISTER_RESOLVED` carrying an auto-fill reason
+  code, so ledger, river, and replay stay honest about why the register
+  fired. Deliberately auto-REMAIN, NOT repeat-last: repeat-last is the
+  heat-lock semantic (Phase 2, above), and the two must stay distinguishable
+  in the ledger — an empty register from a short deck is not the same event
+  as a locked register from heat.
+- **Heat-lock interaction.** Redline locking counts down from the mech's
+  CONTRACT `register_count` (not the global 5) and stops at a floor of 1 free
+  register — chassis asymmetry plus heat can never reduce a mech to zero
+  agency. When asymmetric decks are trialed, the evaluator must carry an
+  explicit check for the compounding hazard: a big-boiler chassis on a
+  short-register deck locks out sooner as a fraction of its already-small
+  register count.
+- **Balance caution.** Action economy is the strongest resource in card
+  games — fewer plays must be compensated in deck power (priority skew +
+  effect strength), or the asymmetric deck is just strictly worse. Values
+  stay deferred to the card-policy tuning follow-on already named above
+  (Explicitly designed-in constraints) — this decision fixes the mechanism,
+  not the numbers.
+
 ## Drop-in extension model (operator, 2026-07-03: "plugins for themes and
 battle mechanics — just handlers right?")
 
@@ -127,9 +168,12 @@ Two non-negotiables the discovery registry must enforce:
 
 ## Execution order (dispatch after terrain lands)
 
-1. **Contracts + dealer + events** (backend): card/deck contracts,
-   `DealerCompute` + contract.yaml, four event types end-to-end (enum, TS
-   mirror, Python-emitted fixtures, parity + pinned tests), fold no-op cases.
+1. **Contracts + dealer + events** (backend): card/deck contracts (including
+   `hand_size`/`register_count` fields, see Decision above), `DealerCompute`
+   + contract.yaml, four event types end-to-end (enum, TS mirror,
+   Python-emitted fixtures, parity + pinned tests), fold no-op cases.
+   Contracts, `DealerCompute`, and the register-execution reducer all read
+   `hand_size`/`register_count` from the deck contract — never hardcoded.
 2. **Phase 1 pilots + UI**: observation.hand, hand-constrained decisions in
    all pilots, hand strip in spec panels, river rows for deals/discards.
 3. **Phase 2**: plan phase + register reducer node + priority execution +
