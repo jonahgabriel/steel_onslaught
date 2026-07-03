@@ -219,6 +219,9 @@ kind, never mixed into paired learning batteries.
 **Demo note.** Human vs an LLM persona is the showcase — the opponent
 explains its committed plan in the event river after each round resolves.
 
+Human match ledgers double as exemplar sources for the learning loop — see
+2026-07-03-exemplar-cross-pollination-design.md.
+
 ## Execution order (dispatch after terrain lands)
 
 1. **Contracts + dealer + events** (backend): card/deck contracts (including
