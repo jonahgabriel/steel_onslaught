@@ -220,3 +220,10 @@ live. This is a Phase-0 probe: no new event types, no new pilot archetype,
 no card-system or human-input dependency. It answers §1's imitation-vs-
 improvement question in the cheapest possible slice before any of the
 harder (human, hybrid-rationale) exemplar sources are plumbed.
+
+Frontier providers via contract overlays
+(`2026-07-03-frontier-provider-matrix.md`) widen this to a fourth axis: not
+just model-to-model among today's local endpoints, but local-vs-frontier
+(Gemini/GLM/OpenRouter vs qwen35/qwen27/deepseek) — same extractor, same
+provenance-filter table in §2, new `pilot_kind`/`provider` values in the
+source-filter column.
