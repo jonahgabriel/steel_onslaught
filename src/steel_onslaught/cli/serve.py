@@ -310,6 +310,24 @@ async def _serve_replay(
         await server.wait_closed()
 
 
+STREAM_ALL_MATCHES = "all"
+
+
+def _collect_events(ledger_path: Path, match_id: str) -> list[ModelSOEventEnvelope]:
+    """Load the envelopes ``so serve`` will stream.
+
+    ``--match all`` loads every match in the ledger, grouped by match and in
+    canonical replay order within each (``read_all_matches``). Any other value
+    loads that single match (``read_all``). Every envelope carries its own
+    ``match_id`` so the client can split a multi-match stream into per-match
+    buffers.
+    """
+    ledger = SQLiteLedger(ledger_path)
+    if match_id == STREAM_ALL_MATCHES:
+        return list(ledger.read_all_matches())
+    return list(ledger.read_all(match_id))
+
+
 @click.command(name="serve")
 @click.option(
     "--ledger",
@@ -317,7 +335,13 @@ async def _serve_replay(
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     required=True,
 )
-@click.option("--match", "match_id", required=True)
+@click.option(
+    "--match",
+    "match_id",
+    required=True,
+    help="Match id to stream, or 'all' to stream every match in the ledger "
+    "(grouped by match, canonical order within each).",
+)
 @click.option("--host", default=DEFAULT_WS_HOST, show_default=True)
 @click.option("--port", type=click.IntRange(min=0), default=DEFAULT_WS_PORT, show_default=True)
 @click.option(
@@ -326,13 +350,21 @@ async def _serve_replay(
     type=click.FloatRange(min=0),
     default=0.0,
     show_default=True,
-    help="Seconds to pause between tick boundaries during replay (0 = no pacing).",
+    help="Legacy server-side pacing (seconds between tick boundaries). Pacing is "
+    "now client-side (play/pause/speed live in the frontend transport), so the "
+    "default 0 streams at full speed; leave it at 0 unless you need the old "
+    "server-paced behavior.",
 )
 def serve_command(
     ledger_path: Path, match_id: str, host: str, port: int, tick_delay: float
 ) -> None:
-    """Stream a recorded match to WebSocket clients (frontend on :5173)."""
-    events = list(SQLiteLedger(ledger_path).read_all(match_id))
+    """Stream recorded match(es) to WebSocket clients (frontend on :5173).
+
+    The server is a dumb full-speed streamer — the frontend transport owns
+    pacing (play/pause/speed/step). Pass ``--match all`` to stream every match
+    in the ledger for the multi-match picker.
+    """
+    events = _collect_events(ledger_path, match_id)
     if not events:
         raise click.ClickException(f"no events found for match {match_id!r} in {ledger_path}")
     try:

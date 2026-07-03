@@ -57,6 +57,21 @@ SELECT event_id, match_id, tick, sequence_in_tick, event_type,
  ORDER BY tick ASC, sequence_in_tick ASC, event_id ASC
 """
 
+_SELECT_MATCH_IDS_SQL = """
+SELECT DISTINCT match_id
+  FROM events
+ ORDER BY match_id ASC
+"""
+
+_SELECT_ALL_MATCHES_SQL = """
+SELECT event_id, match_id, tick, sequence_in_tick, event_type,
+       correlation_id, causation_id, producer_node,
+       subject_json, payload_json, emitted_at, schema_version,
+       envelope_json
+  FROM events
+ ORDER BY match_id ASC, tick ASC, sequence_in_tick ASC, event_id ASC
+"""
+
 
 def _row_to_envelope(row: tuple[object, ...]) -> ModelSOEventEnvelope:
     (
@@ -168,5 +183,22 @@ class SQLiteLedger:
     def read_after(self, match_id: str, after_tick: int) -> Iterator[ModelSOEventEnvelope]:
         """Yield events for *match_id* with ``tick > after_tick`` in canonical order."""
         cursor = self._conn.execute(_SELECT_AFTER_SQL, (match_id, after_tick))
+        for row in cursor:
+            yield _row_to_envelope(row)
+
+    def read_match_ids(self) -> list[str]:
+        """Return every distinct ``match_id`` in the ledger, ascending."""
+        cursor = self._conn.execute(_SELECT_MATCH_IDS_SQL)
+        return [str(row[0]) for row in cursor]
+
+    def read_all_matches(self) -> Iterator[ModelSOEventEnvelope]:
+        """Yield every event across every match in the ledger.
+
+        Ordering is grouped by match, then canonical within each match:
+        ``(match_id ASC, tick ASC, sequence_in_tick ASC, event_id ASC)`` — so a
+        multi-match stream keeps each match's frames contiguous and in replay
+        order, and every envelope carries its own ``match_id`` for the client to
+        route into per-match buffers."""
+        cursor = self._conn.execute(_SELECT_ALL_MATCHES_SQL)
         for row in cursor:
             yield _row_to_envelope(row)

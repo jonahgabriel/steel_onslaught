@@ -305,3 +305,84 @@ async def test_paced_stream_over_websocket_delivers_full_match() -> None:
                 for _ in range(len(events))
             ]
     assert received == [event.model_dump_json() for event in events]
+
+
+# ---------------------------------------------------------------------------
+# Multi-match collection: so serve --match all
+# ---------------------------------------------------------------------------
+
+
+def _ledger_env(
+    event_id: str,
+    *,
+    match_id: str,
+    tick: int,
+    seq: int = 0,
+    event_type: SOEventType = SOEventType.MATCH_TICK,
+) -> ModelSOEventEnvelope:
+    return ModelSOEventEnvelope(
+        event_id=event_id,
+        match_id=match_id,
+        tick=tick,
+        sequence_in_tick=seq,
+        producer_node="node.test",
+        subject=ModelSOEventSubject(mech_id="mech.a.01", player_id="player.a"),
+        event_type=event_type,
+        payload={},
+        envelope=ModelEnvelope(
+            message_id=uuid4(),
+            correlation_id=uuid4(),
+            causation_id=None,
+            entity_id=match_id,
+            emitted_at=datetime(2026, 4, 30, tzinfo=UTC),
+        ),
+    )
+
+
+@pytest.mark.unit
+def test_collect_events_single_match_reads_only_that_match(tmp_path: Path) -> None:
+    from steel_onslaught.cli.serve import _collect_events
+    from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
+
+    path = tmp_path / "multi.sqlite"
+    ledger = SQLiteLedger(path)
+    ledger.append(_ledger_env("01JAAA0000000000000000000A", match_id="match.a", tick=0))
+    ledger.append(_ledger_env("01JBBB0000000000000000000B", match_id="match.b", tick=0))
+
+    got = _collect_events(path, "match.a")
+    assert [e.match_id for e in got] == ["match.a"]
+
+
+@pytest.mark.unit
+def test_collect_events_all_streams_every_match_grouped(tmp_path: Path) -> None:
+    """--match all collects every match, grouped by match then canonical order."""
+    from steel_onslaught.cli.serve import _collect_events
+    from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
+
+    path = tmp_path / "multi.sqlite"
+    ledger = SQLiteLedger(path)
+    ledger.append(_ledger_env("01JBBB0000000000000000000B", match_id="match.b", tick=1))
+    ledger.append(_ledger_env("01JAAA0000000000000000000A", match_id="match.a", tick=0))
+    ledger.append(_ledger_env("01JAAA0000000000000000000C", match_id="match.a", tick=1))
+    ledger.append(_ledger_env("01JBBB0000000000000000000D", match_id="match.b", tick=0))
+
+    got = [(e.match_id, e.tick) for e in _collect_events(path, "all")]
+    assert got == [("match.a", 0), ("match.a", 1), ("match.b", 0), ("match.b", 1)]
+
+
+@pytest.mark.unit
+def test_serve_command_all_empty_ledger_raises(tmp_path: Path) -> None:
+    path = tmp_path / "empty.sqlite"
+    path.touch()
+    result = CliRunner().invoke(serve_command, ["--ledger", str(path), "--match", "all"])
+    assert result.exit_code != 0
+    assert "no events found" in result.output
+
+
+@pytest.mark.unit
+def test_tick_delay_help_says_client_side() -> None:
+    """--help must document that pacing is now client-side (default 0)."""
+    result = CliRunner().invoke(serve_command, ["--help"])
+    assert result.exit_code == 0
+    assert "client-side" in result.output
+    assert "all" in result.output  # --match all documented

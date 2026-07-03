@@ -284,7 +284,9 @@ def test_correlation_and_causation_preserved(tmp_path: Path) -> None:
 @pytest.mark.unit
 def test_no_mutation_api() -> None:
     """SQLiteLedger public API is frozen to the allowlist — no update/delete/truncate."""
-    allowed_public_methods = frozenset({"append", "read_all", "read_after"})
+    allowed_public_methods = frozenset(
+        {"append", "read_all", "read_after", "read_match_ids", "read_all_matches"}
+    )
 
     public_methods = {
         name
@@ -297,3 +299,45 @@ def test_no_mutation_api() -> None:
         f"SQLiteLedger exposes forbidden public methods: {forbidden}. "
         f"Allowed: {allowed_public_methods}"
     )
+
+
+@pytest.mark.unit
+def test_read_match_ids_returns_distinct_sorted(tmp_path: Path) -> None:
+    """read_match_ids returns every distinct match_id, ascending, de-duplicated."""
+    ledger = SQLiteLedger(tmp_path / "multi.sqlite")
+    ledger.append(_make_env(_EID1, tick=0, match_id="match.b"))
+    ledger.append(_make_env(_EID2, tick=1, match_id="match.b"))
+    ledger.append(_make_env(_EID3, tick=0, match_id="match.a"))
+    assert ledger.read_match_ids() == ["match.a", "match.b"]
+
+
+@pytest.mark.unit
+def test_read_all_matches_groups_by_match_then_canonical_order(tmp_path: Path) -> None:
+    """read_all_matches yields match-grouped, canonically-ordered envelopes.
+
+    Ordering key: (match_id, tick, sequence_in_tick, event_id). Appending in a
+    scrambled order must still read back grouped-by-match and tick-ordered.
+    """
+    ledger = SQLiteLedger(tmp_path / "multi.sqlite")
+    # Interleave append order across two matches and ticks to prove ORDER BY.
+    ledger.append(_make_env(_EID1, tick=1, match_id="match.b"))
+    ledger.append(_make_env(_EID2, tick=0, match_id="match.a"))
+    ledger.append(_make_env(_EID3, tick=0, sequence_in_tick=1, match_id="match.b"))
+    ledger.append(_make_env(_EID4, tick=0, sequence_in_tick=0, match_id="match.b"))
+    ledger.append(_make_env(_EID5, tick=1, match_id="match.a"))
+
+    got = [(e.match_id, e.tick, e.sequence_in_tick) for e in ledger.read_all_matches()]
+    assert got == [
+        ("match.a", 0, 0),
+        ("match.a", 1, 0),
+        ("match.b", 0, 0),
+        ("match.b", 0, 1),
+        ("match.b", 1, 0),
+    ]
+
+
+@pytest.mark.unit
+def test_read_all_matches_empty_ledger(tmp_path: Path) -> None:
+    ledger = SQLiteLedger(tmp_path / "empty.sqlite")
+    assert list(ledger.read_all_matches()) == []
+    assert ledger.read_match_ids() == []
