@@ -168,6 +168,7 @@ export interface PilotDecisionMadePayload {
   reason_code: string;
   confidence: number;
   considered_actions: ConsideredAction[];
+  rationale: string | null;
 }
 
 /** Intent payloads mirror Python's open `dict[str, Any]` action params. */
@@ -731,7 +732,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
     const record = asRecord(value, context);
     rejectUnknown(
       record,
-      ["action", "action_params", "reason_code", "confidence", "considered_actions"],
+      ["action", "action_params", "reason_code", "confidence", "considered_actions", "rationale"],
       context,
     );
     const considered = record["considered_actions"];
@@ -751,6 +752,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
           score: num(inner, "score", context),
         };
       }),
+      rationale: nullableStr(record, "rationale", context),
     };
   },
   move_intent: (value, context) => openRecord(value, context),

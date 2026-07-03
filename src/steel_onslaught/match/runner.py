@@ -150,9 +150,9 @@ def _llm_pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
 
         client = StubLlmClient()
     else:
-        from steel_onslaught.llm.client_http import OpenAICompatibleClient
+        from steel_onslaught.llm.client_http import client_for_provider
 
-        client = OpenAICompatibleClient()
+        client = client_for_provider(params.provider)
     return LLMPilot.from_persona_id(client=client, persona_id=params.persona)
 
 
