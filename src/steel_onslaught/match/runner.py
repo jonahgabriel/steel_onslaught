@@ -152,6 +152,16 @@ def pilot_from_spec(
     match spec.archetype:
         case "llm":
             return _llm_pilot_from_spec(spec, exemplar_packs=exemplar_packs)
+        case "human":
+            # Interactive pilots are injected by `so play` (pilots_override),
+            # never constructed from loadout/battery spec resolution: a spec-
+            # resolved HumanPilot would silently block the tick loop on stdin
+            # with no prompt surface wired (and a battery would hang headless).
+            raise ValueError(
+                f"human_pilot_not_spec_constructible: spec {spec.id!r} has archetype "
+                f"'human'; interactive pilots run only through `so play`, which "
+                f"injects the pilot and its provenance record explicitly"
+            )
         case _ if exemplar_packs:
             raise ValueError(
                 f"exemplar_packs_on_non_llm_pilot: spec {spec.id!r} has archetype "

@@ -20,7 +20,14 @@ import {
 } from "../lib/causation";
 import type { EnvelopeHandler } from "../lib/event_stream";
 import { applyGaugeEvent, type GaugeState, type Gauges, initGauges } from "../lib/gauges";
-import { applyCardPriority, applyHandEvent, type CardPriorities, type Hands } from "../lib/hands";
+import {
+  applyCardPlay,
+  applyCardPriority,
+  applyHandEvent,
+  type CardPriorities,
+  type Hands,
+  type PlayedCards,
+} from "../lib/hands";
 import { useReducedMotion } from "../lib/motion";
 import {
   buildSideMap,
@@ -60,6 +67,7 @@ interface DeckState {
   gauges: Gauges;
   hands: Hands;
   cardPriorities: CardPriorities;
+  playedCards: PlayedCards;
   victoryPlayer: string | null;
   victorySide: Side;
   latest: string;
@@ -79,6 +87,7 @@ export const INITIAL: DeckState = {
   gauges: {},
   hands: {},
   cardPriorities: {},
+  playedCards: {},
   victoryPlayer: null,
   victorySide: "neutral",
   latest: "",
@@ -103,6 +112,7 @@ export function reduce(state: DeckState, action: DeckAction): DeckState {
     gauges,
     hands,
     cardPriorities,
+    playedCards,
     victoryPlayer,
     victorySide,
     latest,
@@ -131,6 +141,7 @@ export function reduce(state: DeckState, action: DeckAction): DeckState {
       victorySide = "neutral";
       hands = {};
       cardPriorities = {};
+      playedCards = {};
     }
 
     rows.push({ env, arrival });
@@ -143,8 +154,11 @@ export function reduce(state: DeckState, action: DeckAction): DeckState {
     // Card-system fold (Phase 1): both hands live in the single-observer ledger,
     // so every seat's hand is reconstructable from hand_dealt / cards_discarded.
     // Priorities are event-sourced from register_resolved (Phase 2; none in P1).
+    // The played-card beat folds from cards_discarded (reason=played) — the
+    // spec panel flashes the card the river event says was played.
     hands = applyHandEvent(hands, env);
     cardPriorities = applyCardPriority(cardPriorities, env);
+    playedCards = applyCardPlay(playedCards, env);
 
     switch (env.event_type) {
       case "match_started": {
@@ -191,6 +205,7 @@ export function reduce(state: DeckState, action: DeckAction): DeckState {
     gauges,
     hands,
     cardPriorities,
+    playedCards,
     victoryPlayer,
     victorySide,
     latest,
@@ -450,7 +465,12 @@ export default function PressureDeck({
       </header>
 
       <div className="pd-body">
-        <SpecPanel gauges={gaugeList} hands={state.hands} cardPriorities={state.cardPriorities} />
+        <SpecPanel
+          gauges={gaugeList}
+          hands={state.hands}
+          cardPriorities={state.cardPriorities}
+          playedCards={state.playedCards}
+        />
 
         <div className="pd-arena-cell" data-testid="arena-cell">
           {/* ArenaView is ALWAYS mounted so its own envelope subscription is

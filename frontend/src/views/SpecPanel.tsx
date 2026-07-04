@@ -9,7 +9,7 @@
 import type React from "react";
 import { ChassisSprite, LampCooldown, LampReady, WEAPON_CLASS_GLYPH } from "../assets";
 import { type GaugeState, type MechStatus, mechStateOf, pilotDescriptor } from "../lib/gauges";
-import type { CardPriorities, HandState, Hands } from "../lib/hands";
+import type { CardPriorities, HandState, Hands, PlayedCardBeat, PlayedCards } from "../lib/hands";
 import type { Side } from "../lib/river";
 import { weaponClassOf, weaponLabel } from "../lib/weapons";
 import HandStrip from "./HandStrip";
@@ -132,10 +132,12 @@ function MechSpec({
   g,
   hand,
   priorities,
+  played,
 }: {
   g: GaugeState;
   hand: HandState | undefined;
   priorities: CardPriorities;
+  played: PlayedCardBeat | undefined;
 }): React.JSX.Element {
   const armorPct =
     g.armorMax > 0 ? Math.max(0, Math.min(100, (g.armorValue / g.armorMax) * 100)) : 0;
@@ -255,7 +257,13 @@ function MechSpec({
       </div>
 
       {/* hand (card system Phase 1) — both hands render (single-observer ledger) */}
-      <HandStrip mechId={g.mechId} hand={hand} side={g.side} priorities={priorities} />
+      <HandStrip
+        mechId={g.mechId}
+        hand={hand}
+        side={g.side}
+        priorities={priorities}
+        played={played}
+      />
     </section>
   );
 }
@@ -266,6 +274,8 @@ export interface SpecPanelProps {
   hands?: Hands;
   /** Event-sourced card priorities (Phase 2); empty in Phase 1. */
   cardPriorities?: CardPriorities;
+  /** Per-seat latest played card (the `cards_discarded` display beat). */
+  playedCards?: PlayedCards;
 }
 
 const SIDE_ORDER: Record<Side, number> = { red: 0, blue: 1, neutral: 2 };
@@ -274,6 +284,7 @@ export default function SpecPanel({
   gauges,
   hands = {},
   cardPriorities = {},
+  playedCards = {},
 }: SpecPanelProps): React.JSX.Element {
   const ordered = [...gauges].sort((a, b) => SIDE_ORDER[a.side] - SIDE_ORDER[b.side]);
   return (
@@ -282,7 +293,13 @@ export default function SpecPanel({
         <div className="pd-earlier">awaiting match_started…</div>
       ) : (
         ordered.map((g) => (
-          <MechSpec key={g.mechId} g={g} hand={hands[g.mechId]} priorities={cardPriorities} />
+          <MechSpec
+            key={g.mechId}
+            g={g}
+            hand={hands[g.mechId]}
+            priorities={cardPriorities}
+            played={playedCards[g.mechId]}
+          />
         ))
       )}
     </div>

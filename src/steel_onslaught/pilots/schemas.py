@@ -67,6 +67,12 @@ class SOPilotReasonCode(StrEnum):
     # Card system (Phase 1): the LLM named a card it does not hold (or one that
     # cannot resolve this tick); a distinct, honestly-logged REMAIN fallback.
     LLM_ILLEGAL_CARD = "llm_illegal_card"
+    # Human pilot (`so play`): a decision the human entered at the terminal, or
+    # a REMAIN fallback when the input stream closed mid-match (EOF). The same
+    # decision/fallback split the LLM codes use — a fallback is never laundered
+    # into a "the human chose this" record.
+    HUMAN_DECISION = "human_decision"
+    HUMAN_FALLBACK = "human_fallback"
 
 
 # ---------------------------------------------------------------------------

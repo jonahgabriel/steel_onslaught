@@ -93,11 +93,27 @@ class ModelSOLlmPilotParams(BaseModel):
     )
 
 
+class ModelSOHumanPilotParams(BaseModel):
+    """Identity params for the human archetype (interactive, not tunable).
+
+    A human pilot has no numeric thresholds and no persona prompt — the only
+    contract-level fact is the input surface. ``terminal`` is the `so play`
+    CLI path (Phase-1-compatible quick path per the card doc's Person-vs-AI
+    plan); the browser register strip is a future value, added when the
+    bridge input lane lands.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    input_surface: Literal["terminal"] = "terminal"
+
+
 _ARCHETYPE_PARAMS: dict[str, type[BaseModel]] = {
     "aggressive": ModelSOAggressivePilotParams,
     "defensive": ModelSODefensivePilotParams,
     "predictive": ModelSOPredictivePilotParams,
     "llm": ModelSOLlmPilotParams,
+    "human": ModelSOHumanPilotParams,
 }
 
 
@@ -111,13 +127,14 @@ class ModelSOPilotSpec(BaseModel):
 
     id: PilotId
     display_name: str = Field(min_length=1)
-    archetype: Literal["aggressive", "defensive", "predictive", "llm"]
+    archetype: Literal["aggressive", "defensive", "predictive", "llm", "human"]
     lineage: ModelSOPilotLineage
     parameters: (
         ModelSOAggressivePilotParams
         | ModelSODefensivePilotParams
         | ModelSOPredictivePilotParams
         | ModelSOLlmPilotParams
+        | ModelSOHumanPilotParams
     )
 
     @model_validator(mode="after")

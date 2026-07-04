@@ -129,6 +129,22 @@ def resolve_loadout_ref(ref: str, contracts_data_dir: Path | None = None) -> Pat
     )
 
 
+def _refuse_human_pilot(spec: ModelSOPilotSpec, loadout_ref: str) -> None:
+    """Refuse an arm seat whose resolved pilot kind is human (mechanical guard).
+
+    A battery is a headless, resumable, pre-registered experiment; an
+    interactive pilot inside one would block the tick loop on stdin and make
+    the recorded cells human-variance, not model-variance. Human play runs
+    only through `so play` — never enters batteries.
+    """
+    if spec.archetype == "human":
+        raise ValueError(
+            f"human_pilot_in_battery: loadout ref {loadout_ref!r} resolves to pilot "
+            f"spec {spec.id!r} with archetype 'human'; interactive pilots never "
+            f"enter batteries — run human matches via `so play`"
+        )
+
+
 def _prepare_seat(
     loadout_ref: str,
     overlay_ref: str | None,
@@ -141,9 +157,14 @@ def _prepare_seat(
     loadout = load_loadout(loadout_path)
     _require_valid_budgets(loadout, catalog)
     if overlay_ref is None:
+        # Resolve the seat's effective pilot spec NOW (the same resolution the
+        # per-cell MatchRunner performs later) so a human-piloted arm is refused
+        # at registration/prepare time, before any cell runs.
+        _refuse_human_pilot(registry.resolve(loadout, base_dir=loadout_path.parent), loadout_ref)
         return _SeatSetup(loadout=loadout, loadout_dir=loadout_path.parent)
     overlay_id, overlay = resolve_overlay_ref(overlay_ref)
     composed = registry.resolve_overlay(overlay)
+    _refuse_human_pilot(composed, loadout_ref)
     return _SeatSetup(
         loadout=loadout,
         loadout_dir=loadout_path.parent,

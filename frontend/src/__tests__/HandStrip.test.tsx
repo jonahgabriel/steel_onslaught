@@ -15,11 +15,18 @@ import { join } from "node:path";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { initGauges } from "../lib/gauges";
-import { applyHandEvent, type CardPriorities, type Hands } from "../lib/hands";
+import {
+  applyCardPlay,
+  applyHandEvent,
+  type CardPriorities,
+  type Hands,
+  type PlayedCards,
+} from "../lib/hands";
 import { buildSideMap, sideOf } from "../lib/river";
 import { parseEnvelope, type SOEventEnvelope } from "../types";
 import EventRow from "../views/EventRow";
 import HandStrip from "../views/HandStrip";
+import { INITIAL, reduce } from "../views/PressureDeck";
 import SpecPanel from "../views/SpecPanel";
 
 const FIXTURES_DIR = join(process.cwd(), "src/__tests__/fixtures");
@@ -98,6 +105,92 @@ describe("SpecPanel — hand integration (both hands render)", () => {
     render(<SpecPanel gauges={Object.values(gauges)} />);
     expect(screen.getByTestId("hand-mech.a.01")).toBeInTheDocument();
     expect(screen.getByTestId("hand-empty-mech.a.01")).toBeInTheDocument();
+  });
+});
+
+describe("played-card display beat — applyCardPlay fold", () => {
+  it("folds cards_discarded (reason=played) into a beat for the playing mech", () => {
+    const played = applyCardPlay({}, fixture("cards_discarded"));
+    expect(played["mech.a.01"]).toEqual({
+      mechId: "mech.a.01",
+      cardId: "card.special.mode_evasion",
+      playKey: 1,
+    });
+  });
+
+  it("increments playKey per play so repeat plays of the same card re-flash", () => {
+    const once = applyCardPlay({}, fixture("cards_discarded"));
+    const twice = applyCardPlay(once, fixture("cards_discarded"));
+    expect(twice["mech.a.01"]?.playKey).toBe(2);
+    expect(twice["mech.a.01"]?.cardId).toBe("card.special.mode_evasion");
+  });
+
+  it("ignores non-played discard reasons and non-card events", () => {
+    const env = fixture("cards_discarded");
+    if (env.event_type !== "cards_discarded") throw new Error("not cards_discarded");
+    const trashed: SOEventEnvelope = {
+      ...env,
+      payload: { ...env.payload, reason: "trashed" },
+    };
+    expect(applyCardPlay({}, trashed)).toEqual({});
+    expect(applyCardPlay({}, fixture("hand_dealt"))).toEqual({});
+  });
+});
+
+describe("played-card display beat — rendering", () => {
+  function playedBeat(): PlayedCards {
+    return applyCardPlay({}, fixture("cards_discarded"));
+  }
+
+  it("HandStrip renders the PLAYED slot with the played card's face", () => {
+    render(
+      <HandStrip
+        mechId="mech.a.01"
+        hand={foldedFixtureHands()["mech.a.01"]}
+        side="red"
+        played={playedBeat()["mech.a.01"]}
+      />,
+    );
+    const beat = screen.getByTestId("played-mech.a.01");
+    expect(beat).toHaveAttribute("data-card-id", "card.special.mode_evasion");
+    expect(beat).toHaveAttribute("data-play-key", "1");
+    expect(beat.textContent).toContain("PLAYED");
+    expect(within(beat).getByTestId("card-face-card.special.mode_evasion")).toBeInTheDocument();
+  });
+
+  it("HandStrip renders no PLAYED slot before the first play", () => {
+    render(<HandStrip mechId="mech.a.01" hand={foldedFixtureHands()["mech.a.01"]} side="red" />);
+    expect(screen.queryByTestId("played-mech.a.01")).toBeNull();
+  });
+
+  it("SpecPanel routes each seat's beat to its own panel only", () => {
+    const started = fixture("match_started");
+    if (started.event_type !== "match_started") throw new Error("not match_started");
+    const sides = buildSideMap(started.payload.mechs);
+    const gauges = initGauges(started.payload.mechs, sides);
+    render(
+      <SpecPanel
+        gauges={Object.values(gauges)}
+        hands={foldedFixtureHands()}
+        playedCards={playedBeat()}
+      />,
+    );
+    const specA = screen.getByTestId("spec-mech.a.01");
+    expect(within(specA).getByTestId("played-mech.a.01")).toBeInTheDocument();
+    const specB = screen.getByTestId("spec-mech.b.01");
+    expect(within(specB).queryByTestId(/^played-/)).toBeNull();
+  });
+});
+
+describe("played-card display beat — deck reducer fold", () => {
+  it("folds a played discard into playedCards and resets it on match_started", () => {
+    const started = fixture("match_started");
+    const discarded = fixture("cards_discarded");
+    const afterPlay = reduce(INITIAL, { type: "BATCH", envs: [started, discarded] });
+    expect(afterPlay.playedCards["mech.a.01"]?.cardId).toBe("card.special.mode_evasion");
+    // A (re)played match_started clears the beat — a new match never inherits it.
+    const afterRestart = reduce(afterPlay, { type: "BATCH", envs: [started] });
+    expect(afterRestart.playedCards).toEqual({});
   });
 });
 

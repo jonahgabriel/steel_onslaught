@@ -1234,6 +1234,60 @@ body {
   flex-wrap: wrap;
   gap: 0.3rem;
 }
+/* Played-card display beat: the spec panel flashes the card a cards_discarded
+   (reason=played) river event just played. The element remounts per play
+   (keyed on playKey), re-running the flash; after the flash it settles and
+   stays visible as the last-played slot. 900ms ≈ 3-4 ticks at x1 pacing
+   (250ms/tick), so the beat reads clearly without smearing across plays. */
+.pd-played {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.25rem 0.3rem;
+  margin-top: 0.15rem;
+  border: 1px solid var(--seam);
+  border-radius: 2px;
+  animation:
+    pd-played-ring 900ms ease-out forwards,
+    pd-played-pop 900ms ease-out;
+}
+.pd-played-label {
+  font-family: var(--font-stencil);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  font-size: 0.62rem;
+  color: var(--phosphor);
+}
+@keyframes pd-played-ring {
+  0% {
+    border-color: var(--phosphor);
+    box-shadow:
+      0 0 0 1px var(--phosphor),
+      0 0 18px 2px var(--phosphor);
+    background: rgba(255, 180, 84, 0.14);
+  }
+  60% {
+    border-color: var(--phosphor);
+    box-shadow: 0 0 8px 0 var(--phosphor);
+    background: rgba(255, 180, 84, 0.06);
+  }
+  100% {
+    border-color: var(--seam);
+    box-shadow: none;
+    background: transparent;
+  }
+}
+@keyframes pd-played-pop {
+  0% {
+    transform: scale(1.16);
+  }
+  55% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
 .pd-card {
   position: relative;
   display: flex;
@@ -1300,6 +1354,7 @@ body {
   .pd-thread,
   .pd-row[data-thinking="true"] .pd-rowmain,
   .pd-card,
+  .pd-played,
   .pd-armor-fill,
   .pd-hpbar-fill {
     animation: none;

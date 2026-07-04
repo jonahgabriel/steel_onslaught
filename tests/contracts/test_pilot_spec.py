@@ -26,6 +26,7 @@ TEMPLATE_IDS = {
     "pilot.template.defensive",
     "pilot.template.predictive",
     "pilot.template.llm",
+    "pilot.template.human",
 }
 
 

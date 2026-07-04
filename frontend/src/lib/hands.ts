@@ -86,6 +86,48 @@ export function applyHandEvent(hands: Hands, env: SOEventEnvelope): Hands {
 }
 
 /**
+ * The most recent card PLAYED by a seat — the display-beat state behind the
+ * spec panel's "PLAYED" flash.  Folded from `cards_discarded` with
+ * `reason === "played"` (the runner emits exactly one such event per play,
+ * carrying the played card id), so the beat ties the river event to the card
+ * without re-deriving hand state.  `playKey` increments per play; the view
+ * keys the beat element on it so consecutive plays — even of the same card id
+ * — remount and re-run the flash animation.
+ */
+export interface PlayedCardBeat {
+  /** The rendered mech this play belongs to (from the event subject). */
+  readonly mechId: string;
+  /** The played card's id (`card.<category>.<name>`). */
+  readonly cardId: string;
+  /** Monotonic per-mech play counter — the remount key for the flash. */
+  readonly playKey: number;
+}
+
+/** Each seat's latest played card, keyed by `mech_id`. */
+export type PlayedCards = Readonly<Record<string, PlayedCardBeat>>;
+
+/**
+ * Fold one envelope into the played-card map (or return the same map when the
+ * event is not a play).  Only `cards_discarded` with `reason === "played"`
+ * advances the beat: future discard reasons (trashing, Phase-3 salvage) are
+ * hand lifecycle, not a play, and must not flash the panel.
+ */
+export function applyCardPlay(played: PlayedCards, env: SOEventEnvelope): PlayedCards {
+  if (env.event_type !== "cards_discarded" || env.payload.reason !== "played") {
+    return played;
+  }
+  // The runner discards exactly the one played card; fold the last id so a
+  // (hypothetical) multi-card discard still lands on a single beat.
+  const cardId = env.payload.card_ids[env.payload.card_ids.length - 1];
+  if (cardId === undefined) return played;
+  const mechId = env.subject.mech_id;
+  return {
+    ...played,
+    [mechId]: { mechId, cardId, playKey: (played[mechId]?.playKey ?? 0) + 1 },
+  };
+}
+
+/**
  * Learn a card's resolution priority from `register_resolved` (the only event
  * carrying it).  Auto-REMAIN registers have no card, so they contribute
  * nothing.  Phase 1 emits no register events, so this stays empty and card

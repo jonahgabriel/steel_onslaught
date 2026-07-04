@@ -1,0 +1,9 @@
+schema_version: "0.1.0"
+kind: steel_onslaught.pilot
+id: pilot.template.human
+display_name: "Human Pilot (Terminal)"
+archetype: human
+lineage:
+  parent: null
+parameters:
+  input_surface: terminal

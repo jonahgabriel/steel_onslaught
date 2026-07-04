@@ -12,7 +12,7 @@
  */
 import type React from "react";
 import { CardFace } from "../assets";
-import type { CardPriorities, HandState } from "../lib/hands";
+import type { CardPriorities, HandState, PlayedCardBeat } from "../lib/hands";
 import type { Side } from "../lib/river";
 
 export interface HandStripProps {
@@ -24,6 +24,13 @@ export interface HandStripProps {
   side: Side;
   /** Event-sourced card priorities (Phase 2); empty in Phase 1. */
   priorities?: CardPriorities;
+  /**
+   * The seat's latest played card (folded from `cards_discarded`
+   * reason=played).  Renders as the "PLAYED" beat: the card face flashes on
+   * arrival — keyed on `playKey` so every play re-runs the animation — then
+   * settles and stays visible as the last-played slot.
+   */
+  played?: PlayedCardBeat;
 }
 
 /** The asset-pack side accent for a river side (neutral → currentColor). */
@@ -36,12 +43,28 @@ export default function HandStrip({
   hand,
   side,
   priorities = {},
+  played,
 }: HandStripProps): React.JSX.Element {
   const cardIds = hand?.cardIds ?? [];
   const accent = accentSide(side);
 
   return (
     <section className="pd-hand" data-testid={`hand-${mechId}`} data-side={side}>
+      {played !== undefined ? (
+        <div
+          // Remount per play so the flash animation re-runs even when the same
+          // card id is played twice in a row (the beat is the play, not the card).
+          key={`play-${played.playKey}`}
+          className="pd-played"
+          data-testid={`played-${mechId}`}
+          data-card-id={played.cardId}
+          data-play-key={played.playKey}
+          data-side={side}
+        >
+          <span className="pd-played-label">PLAYED</span>
+          <CardFace cardId={played.cardId} side={accent} priority={priorities[played.cardId]} />
+        </div>
+      ) : null}
       <div className="pd-hand-head">
         <span className="pd-hand-label">HAND</span>
         {hand !== undefined ? (
