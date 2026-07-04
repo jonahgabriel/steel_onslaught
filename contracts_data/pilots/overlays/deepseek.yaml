@@ -1,0 +1,8 @@
+# Provider overlay (frontier-provider-matrix §2): deepseek — local reasoning
+# model (M2 Ultra :8101 via the gitignored providers.local.yaml). Sniper base,
+# same persona the retired llm_deepseek_sniper.yaml pilot file bound (qwen27
+# substitute precedent). Single-slot FIFO box: one seat per match, never a
+# battery.
+target: pilot.llm.sniper
+parameters:
+  provider: deepseek

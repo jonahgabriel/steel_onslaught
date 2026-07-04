@@ -1,0 +1,6 @@
+# Provider overlay (frontier-provider-matrix §2): OpenRouter free-tier breadth
+# row. Model pinned at dispatch time against the live model list — see the
+# provider row's comment in providers.yaml for the pin evidence.
+target: pilot.llm.berserker
+parameters:
+  provider: openrouter-qwen3-next-80b

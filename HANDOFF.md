@@ -155,8 +155,8 @@ The operator asked about fanning out research agents using GLM models. The z.ai 
 | Learn CLI | `src/steel_onslaught/cli/learn.py` |
 | Learning loop | `src/steel_onslaught/learning/loop.py` |
 | Frontend types | `frontend/src/types.ts` |
-| Pilot contracts | `contracts_data/pilots/llm_*.yaml` |
-| Loadout contracts | `contracts_data/loadouts/llm_*.yaml` + `example_*.yaml` |
+| Pilot contracts | `contracts_data/pilots/llm_*.yaml` + provider overlays in `contracts_data/pilots/overlays/` |
+| Loadout contracts | `contracts_data/loadouts/example_*.yaml` |
 
 ## How to run things
 
@@ -171,10 +171,14 @@ uv run so run --loadout-a contracts_data/loadouts/example_llm_berserker_light.ya
               --loadout-b contracts_data/loadouts/example_llm_sniper_light.yaml \
               --seed 42 --max-ticks 30 --no-color
 
-# LLM match (real models on AI PC)
-uv run so run --loadout-a contracts_data/loadouts/llm_qwen35_berserker.yaml \
-              --loadout-b contracts_data/loadouts/llm_qwen27_sniper.yaml \
-              --seed 7 --max-ticks 20 --ledger-path /tmp/m.sqlite --no-color
+# LLM match (real models — provider selection is an OVERLAY, not a pilot file:
+# first --overlay ref binds seat A, second binds seat B; refs resolve under
+# contracts_data/pilots/overlays/. Local endpoints come from the gitignored
+# src/steel_onslaught/llm/providers.local.yaml.)
+uv run so run --loadout-a contracts_data/loadouts/example_llm_berserker_light.yaml \
+              --loadout-b contracts_data/loadouts/example_llm_sniper_light.yaml \
+              --overlay glm --overlay qwen35 \
+              --seed 7 --max-ticks 120 --ledger-path /tmp/m.sqlite --no-color
 
 # Stream to frontend
 uv run so serve --ledger /tmp/m.sqlite --match <id> --tick-delay 0.5

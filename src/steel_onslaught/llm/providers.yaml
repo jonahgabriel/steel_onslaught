@@ -10,8 +10,8 @@
 # Auth is fail-closed: a provider that names an api_key_env whose value is
 # unset raises before any network call (never sends unauthenticated).
 # Routing doctrine: GLM routes direct to z.ai; OpenRouter is reserved for
-# genuinely free models only (none declared today), so paid-via-OpenRouter
-# entries were dropped.
+# genuinely free models only (one ':free'-pinned entry below), so
+# paid-via-OpenRouter entries were dropped.
 #
 # Local endpoint overlay (portability / no-leak): providers that point at a
 # private LAN / Tailscale / lab server declare NO ``endpoint_url`` here. Their
@@ -39,6 +39,12 @@ providers:
   # AI PC lab (local, keyless by declaration). endpoint_url is supplied by the
   # gitignored providers.local.yaml overlay (see header) — omitted here so no
   # private address is committed.
+  #
+  # W-C smoke probe (2026-07-03, realistic card-hand decision prompt via the
+  # real persona system prompt + client_for_provider): 3.4s wall, prompt 620
+  # tok, completion 56 tok, finish=stop, JSON parsed to a legal fire_weapon
+  # decision. Non-reasoning instruct token shape (answer-only completion);
+  # the 30s ceiling has ~9x headroom — left unchanged.
   - provider_id: qwen35
     model: "Qwen3.6-35B-A3B"
     api_key_env: null
@@ -96,6 +102,26 @@ providers:
   # setting and is retained verbatim as the recorded probe history; both caps
   # stay as declared safety ceilings against a reasoning regression on the
   # serving stack (the field is stack-honored config, not a guarantee).
+  #
+  # W-C smoke probe (2026-07-03 evening): endpoint DEGRADED — probe failed,
+  # match deferred. Evidence, in order: (1) realistic ~700-token card-hand
+  # decision probe hit the full 120s contract ReadTimeout; (2) trivial 8-token
+  # completions (reasoning_effort:none) timed out at 420s curl ceilings for
+  # ~29 minutes while /v1/models kept answering 200; (3) exactly ONE trivial
+  # completion then succeeded (~25s wall, completion_tokens=1 —
+  # reasoning_effort:none honored end-to-end on the wire); (4) the realistic
+  # prompt timed out at raw 360s/300s/600s ceilings, with AND without
+  # response_format json + with max_tokens 256 — failure tracks PROMPT
+  # LENGTH, not reasoning length or json mode. Root cause found on the box:
+  # the ds4 serving process had only ~6 GB resident of the ~284B model with
+  # 0% CPU (weights evicted under memory pressure from concurrent workloads;
+  # paging never converged — even a 600s warming request failed). Needs an
+  # operator restart of the serving process; a live restart of a shared
+  # model server is out of scope for an agent session. Row config unchanged:
+  # transient serving-stack state, not contract drift — deepseek is NOT
+  # retired (contrast qwen27 above). The W-C provider-matrix match for this
+  # row is deferred until a realistic-prompt probe resolves inside the 120s
+  # ceiling.
   # endpoint_url supplied by the gitignored providers.local.yaml overlay.
   - provider_id: deepseek
     model: "deepseek-v4-flash"
@@ -105,6 +131,15 @@ providers:
     reasoning_effort: "none"
 
   # z.ai frontier (GLM models, direct — fail-closed on missing key)
+  #
+  # W-C smoke probe (2026-07-03, glm-5.2, realistic card-hand decision prompt
+  # via the real persona system prompt + client_for_provider): 13.0s wall,
+  # prompt 644 tok, completion 631 tok for a 243-char JSON answer — i.e. most
+  # of the completion budget is hidden reasoning counted in completion_tokens.
+  # finish=stop, JSON parsed to a legal card decision
+  # (card.attack.fire_primary). 13s sits inside the 30s ceiling with ~2.3x
+  # headroom; ceiling left at 30s pending in-match evidence of straddling
+  # (the deepseek row below is the precedent for raising it on evidence).
   - provider_id: glm-5.2
     endpoint_url: "https://api.z.ai/api/coding/paas/v4/chat/completions"
     model: "glm-5.2"
@@ -122,3 +157,34 @@ providers:
     model: "glm-5"
     api_key_env: "LLM_GLM_API_KEY"
     timeout_s: 30.0
+
+  # OpenRouter — FREE models only (hard org policy: never a paid model via an
+  # aggregator; direct-keyed providers route direct). Breadth/comparison row,
+  # secondary to GLM.
+  #
+  # Model pin (2026-07-03, dispatch time, against the LIVE model list —
+  # https://openrouter.ai/api/v1/models, filtered pricing.prompt=="0" &&
+  # pricing.completion=="0", 26 free of 340 total): pinned
+  # qwen/qwen3-next-80b-a3b-instruct:free — a capable non-reasoning INSTRUCT
+  # model (80B A3B, 262k ctx) whose supported_parameters include
+  # response_format (the client's json_mode), temperature, and max_tokens.
+  # Runners-up: meta-llama/llama-3.3-70b-instruct:free and
+  # qwen/qwen3-coder:free lack response_format;
+  # nvidia/nemotron-3-super-120b-a12b:free and openai/gpt-oss-120b:free are
+  # reasoning models (deepseek-style latency risk).
+  #
+  # PROBE STATUS: BLOCKED-no-key (2026-07-03). OPENROUTER_API_KEY is unset in
+  # every checked store (shell env, launchctl, ~/.omnibase/.env, repo .env
+  # files), so no smoke probe or recorded match has run against this row yet —
+  # auth is fail-closed, the row is inert until the operator populates the
+  # key. timeout_s 60 (2x the instruct default, free-tier queueing variance)
+  # and max_tokens 1024 (bounded ceiling with huge headroom over the ~150-char
+  # JSON answer of a non-reasoning instruct model) are DECLARED conservatively,
+  # not probe-derived; re-characterize on the first keyed probe (the deepseek
+  # row's comment block is the precedent for what that probe records).
+  - provider_id: openrouter-qwen3-next-80b
+    endpoint_url: "https://openrouter.ai/api/v1/chat/completions"
+    model: "qwen/qwen3-next-80b-a3b-instruct:free"
+    api_key_env: "OPENROUTER_API_KEY"
+    timeout_s: 60.0
+    max_tokens: 1024

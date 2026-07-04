@@ -203,15 +203,30 @@ def test_registry_loads_expected_providers() -> None:
 
 @pytest.mark.unit
 def test_no_paid_openrouter_entries() -> None:
-    """D5: paid-via-OpenRouter entries dropped; no OpenRouter entries remain."""
+    """D5 + frontier-provider-matrix §3: OpenRouter is reserved for genuinely
+    FREE models. The old paid-via-OpenRouter rows stay dropped, and any
+    committed openrouter.ai entry must pin a ``:free`` model id."""
     registry = load_providers()
     assert "openrouter-glm" not in registry
     assert "openrouter-claude" not in registry
     for entry in registry.values():
         # Private providers commit no endpoint_url (supplied by the local
         # overlay); only committed URLs can carry an OpenRouter host.
-        if entry.endpoint_url is not None:
-            assert "openrouter.ai" not in entry.endpoint_url
+        if entry.endpoint_url is not None and "openrouter.ai" in entry.endpoint_url:
+            assert entry.model.endswith(":free"), (
+                f"{entry.provider_id}: OpenRouter entries must be free-tier "
+                f"(model id pinned with ':free'), got {entry.model!r}"
+            )
+
+
+@pytest.mark.unit
+def test_openrouter_row_is_free_tier_with_declared_key() -> None:
+    """frontier-provider-matrix §3: the free-tier breadth row — public URL,
+    fail-closed key env, free model pinned at dispatch time."""
+    entry = load_providers()["openrouter-qwen3-next-80b"]
+    assert entry.endpoint_url == "https://openrouter.ai/api/v1/chat/completions"
+    assert entry.api_key_env == "OPENROUTER_API_KEY"
+    assert entry.model == "qwen/qwen3-next-80b-a3b-instruct:free"
 
 
 @pytest.mark.unit

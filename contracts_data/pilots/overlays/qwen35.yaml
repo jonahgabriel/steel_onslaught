@@ -1,0 +1,7 @@
+# Provider overlay (frontier-provider-matrix §2): qwen35 — local lab baseline
+# (AI PC 5090, endpoint via the gitignored providers.local.yaml). Sniper base:
+# the local row anchors the sniper seat opposite a frontier berserker so every
+# matrix match is a frontier-vs-local berserker-vs-sniper pairing.
+target: pilot.llm.sniper
+parameters:
+  provider: qwen35

@@ -1,0 +1,6 @@
+# Provider overlay (frontier-provider-matrix §2): GLM — the PRIMARY frontier
+# provider (Gemini rejected on reliability grounds, §3). Minimal pure data:
+# identity/persona come from the base spec; only the provider binding changes.
+target: pilot.llm.berserker
+parameters:
+  provider: glm-5.2

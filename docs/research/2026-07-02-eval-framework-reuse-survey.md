@@ -268,8 +268,10 @@ before this survey (Tasks 29/30):
   `loser_player_id`, `loser_score`, `duration_ticks`, `is_draw`) into a
   SQLite table with a read-only `LeaderboardProjection` query view.
 - Pilot specs already carry the exact dimensions a persona/provider
-  leaderboard needs: `contracts_data/pilots/llm_qwen35.yaml` declares
-  `archetype: llm`, `parameters: {persona: berserker, provider: qwen35}`.
+  leaderboard needs: an LLM pilot spec declares `archetype: llm`,
+  `parameters: {persona: ..., provider: ...}` (base spec such as
+  `contracts_data/pilots/llm_berserker.yaml`, provider swapped by an overlay
+  under `contracts_data/pilots/overlays/` since the W-C pilot-file collapse).
   `leaderboard_entries.winner_loadout_id`/`loser_loadout_id` already
   resolve back to a pilot spec, which already resolves to
   `persona`/`provider`.
@@ -350,7 +352,8 @@ resolver.
 - `omniintelligence/src/omniintelligence/nodes/node_quality_scoring_compute/handlers/handler_quality_scoring.py` (diffed against the omnimarket copy)
 - `steel_onslaught/src/steel_onslaught/reducers/scoring.py`
 - `steel_onslaught/src/steel_onslaught/projections/leaderboard/handler.py`
-- `steel_onslaught/contracts_data/pilots/llm_qwen35.yaml`
+- `steel_onslaught/contracts_data/pilots/llm_berserker.yaml` (read at survey
+  time as `llm_qwen35.yaml`, collapsed into base + provider overlay in W-C)
 - `docs/plans/2026-07-02-llm-pilot-plan.md` (R4 scope, Rev 5 divergence
   register D1-D6, Rev 4 §7 reuse directive)
 - `HANDOFF.md` §2 (R4 origin: "operator says there's a whole eval
