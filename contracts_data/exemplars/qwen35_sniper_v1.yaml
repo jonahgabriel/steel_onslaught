@@ -1,0 +1,49 @@
+schema_version: 0.1.0
+kind: steel_onslaught.exemplar_pack
+pack_id: pack.qwen35.sniper_v1
+display_name: Qwen3.6-35B Sniper Decision Trace v1 (winning local trace vs stub berserker-light, seed 4242, heavy hull)
+provenance:
+  pilot_kind: llm
+  model_id: Qwen3.6-35B-A3B
+  persona_id: sniper
+slices:
+- match_id: match.01KWNH1F4CEZH4BE6QDXB6MFBG
+  event_ids:
+  - 01KWNH1FGXYHS1EXJ68NTA358P
+  - 01KWNH1G6QCTTTCZDA235G4H90
+  - 01KWNH1GZ0XP3ERNAHMDC8SRXA
+  - 01KWNH1HNQX31RPWMAPXZ6ZMR2
+  - 01KWNH1JD7JP04GY78HZ2YXEE1
+  - 01KWNH1KH37S10AA3R21GCX7AH
+  - 01KWNH1MAEWY645M6FGEBQSCVW
+  - 01KWNH1N0PHTVEBSAR4NDHBYAS
+  - 01KWNH1NS786MWYYXD26MP213X
+  - 01KWNH1PQMVHWYVK7PRKCTBRNR
+  - 01KWNH1QF1Z896MJKV19D41XWK
+  - 01KWNH1R5G43M13J2YAVN9SFV4
+  - 01KWNH1RT9CKEVM5439EMDZ2NA
+  - 01KWNH1SKE30CFSK0899E12QAW
+  - 01KWNH1TCQP7V8F9D856Z135PN
+  - 01KWNH1V3DXETVTS0E3PFTBPCP
+  - 01KWNH1V3J4XZ24C65V1R188Y2
+lineage: []
+content: |-
+  match match.01KWNH1F4CEZH4BE6QDXB6MFBG:
+  tick 1: vent() confidence=0.8 :: Enemy confidence is below threshold and heat is low, but proactive venting maintains thermal headroom for future high-confidence shots while preserving standoff position.
+  tick 3: remain() confidence=0.75 :: Enemy distance is 17.9 with confidence 0.60, which is below the 0.7 threshold for firing; maintaining position allows continued observation and waiting for higher confidence.
+  tick 5: vent() confidence=0.9 :: Enemy confidence is high and distance is dangerously close; venting creates heat headroom for a decisive artillery strike while maintaining standoff.
+  tick 7: fire_weapon(weapon_id=weapon.siege.artillery_mortar) confidence=0.9 :: Enemy is at close range with high sensor confidence, artillery maximizes standoff while punishing overcommitment.
+  tick 9: fire_weapon(weapon_id=weapon.siege.artillery_mortar) confidence=0.9 :: High confidence lock with enemy dangerously close; artillery delivers maximum damage at this range with sufficient heat headroom.
+  tick 11: vent() confidence=0.95 :: Current distance is critically low at 1.0-1.5 units, violating the maximum standoff doctrine; I must vent heat to prepare for a long-range artillery strike while disengaging or waiting for a better position, but given the extreme closeness and low heat, immediate venting is safe and necessary to maintain operational readiness for the next engagement phase.
+  tick 13: vent() confidence=0.95 :: Enemy is dangerously close at distance 1.4 with high confidence; proactive venting is required to manage heat before they engage, preserving my ability to punish their overcommitment.
+  tick 15: fire_weapon(weapon_id=weapon.siege.artillery_mortar) confidence=0.9 :: Enemy lock confidence is high and I have ample heat headroom, so I will engage with maximum range artillery.
+  tick 17: vent() confidence=0.95 :: Enemy is dangerously close with high confidence; I must vent heat to maintain combat capability and prepare for a decisive engagement at optimal range.
+  tick 19: fire_weapon(weapon_id=weapon.heavy.harpoon_gun) confidence=0.9 :: Enemy is dangerously close with high sensor confidence; harpoon has sufficient range and low heat cost to punish overcommitment while maintaining standoff.
+  tick 21: fire_weapon(weapon_id=weapon.siege.artillery_mortar) confidence=0.9 :: High confidence (0.90) and good heat headroom allow firing the high-damage mortar at maximum range to punish enemy overcommitment.
+  tick 23: fire_weapon(weapon_id=weapon.siege.artillery_mortar) confidence=0.78 :: High sensor confidence and significant heat headroom justify engaging the enemy at maximum range with the mortar before they can close distance.
+  tick 25: vent() confidence=0.85 :: Proactively venting heat to maintain operational headroom for future high-confidence engagements while maintaining current standoff position.
+  tick 27: vent() confidence=0.9 :: Enemy is extremely close and confident, but I must maintain standoff and manage heat before engaging; venting now ensures I can fire with discipline when they overcommit.
+  tick 29: vent() confidence=0.85 :: Proactive venting maintains thermal headroom for future high-confidence strikes without closing distance.
+  tick 31: fire_weapon(weapon_id=weapon.siege.artillery_mortar) confidence=0.9 :: High sensor confidence and heat headroom present, enabling a high-damage strike from optimal standoff range.
+  outcome: winner=player.a (last_mech_standing)
+content_hash: 9c30d66e4ab3a4b8fcbc2a42408890ad2801c0a942a90451c0671f9560c3356c

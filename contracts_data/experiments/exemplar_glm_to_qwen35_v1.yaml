@@ -1,0 +1,66 @@
+# PRE-REGISTERED experiment — exemplar cross-pollination Phase 0, PRIMARY
+# direction: frontier-trace-to-local (exemplar design §6-7, model-to-model
+# only per dispatch decisions; the GLM<->qwen35 axis supersedes the doc's
+# qwen35<->qwen27 pairing because qwen27 is retired).
+#
+# Subject (win rates reported for) = loadout_a_ref + overlay_refs[0]: the
+# qwen35 sniper on the light scout hull — the exact seat the W-C matrix proved
+# live (SO-0005: berserker-vs-sniper, light-vs-light, open_field). Fixed
+# opponent = loadout_b_ref resolved from its own pilot spec: the STUB
+# berserker on the identical light hull (deterministic decision table; zero
+# metered calls; the same persona+hull the exemplar source WAS when it won).
+#
+# ARM DIFFERENCE IS THE EXEMPLAR PACK, WHICH THIS CONTRACT CANNOT CARRY:
+# battery-arm exemplar refs were deliberately deferred in the W-E engine
+# commit (growing ModelSOBatteryArm would invalidate every registered
+# experiment hash). The arm->pack binding is pre-registered in the committed
+# driver (docs/research/2026-07-03-exemplar-battery-driver.py) and the prereg
+# doc (docs/research/2026-07-03-exemplar-phase0-prereg.md), both committed
+# WITH this file before the first cell ran:
+#   exemplar_fed -> pack.glm.berserker_v1 (content_hash 80b07f0fa08fe1b43...
+#     — the committed GLM-5.2 berserker winning trace, source match seed 101)
+#   control      -> no packs
+# Every cell's MATCH_STARTED records the applied pack ids + content hashes +
+# source attribution (target persona=sniper vs source persona=berserker,
+# source model glm-5.2), so the binding is auditable from the ledger alone.
+# Do NOT execute this experiment id via stock `so battery` (it would run
+# exemplar_fed cells clean); execution goes through the committed driver,
+# report projection through `so battery --report-only`.
+#
+# Sizing honesty (battery-statsig design §4): 10 seeds x 2 sides = 20
+# cells/arm -> Wilson 95% half-width ~±0.20 at p=0.5 on the win-rate channel
+# (UNDERPOWERED for win-rate; stated up front). The Phase-0 point is the
+# per-tick behavioral channel: ~600-2000 subject LLM decisions per arm feed
+# the action-category divergence + engagement-range drift metrics, which are
+# adequately powered at this n. Expected baseline is a subject-loss floor
+# (stub-vs-stub: berserker beats sniper 199/200 on this matchup;
+# GLM-vs-qwen35: the qwen35 sniper lost 3/3 W-C matches), so the win-rate
+# channel can only detect IMPROVEMENT, not degradation — disclosed.
+#
+# max_calls_per_arm is intentionally null: the qwen35 endpoint is local and
+# unmetered (capacity rule: concurrency 1-2; the driver is sequential) and the
+# stub opponent's counted calls cost nothing. Wall-clock is bounded by
+# max_ticks=120 and the fixed battery size.
+experiment_id: exemplar_glm_to_qwen35_v1
+arms:
+  - arm_id: exemplar_fed
+    loadout_a_ref: example_llm_sniper_light
+    loadout_b_ref: example_llm_berserker_light
+    overlay_refs: ["qwen35"]
+    cards_enabled: false
+  - arm_id: control
+    loadout_a_ref: example_llm_sniper_light
+    loadout_b_ref: example_llm_berserker_light
+    overlay_refs: ["qwen35"]
+    cards_enabled: false
+seed_battery:
+  seed_range_start: 9000
+  seed_range_count: 10
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - arm_vs_arm_decisiveness
+  - action_category_divergence
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: open_field

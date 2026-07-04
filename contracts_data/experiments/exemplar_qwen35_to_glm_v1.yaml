@@ -1,0 +1,67 @@
+# PRE-REGISTERED experiment — exemplar cross-pollination Phase 0, SECONDARY
+# direction: local-trace-to-frontier (exemplar design §6-7). METERED: the
+# subject seat is GLM-5.2 (direct z.ai, LLM_GLM_API_KEY) in EVERY cell of both
+# arms, so this battery is deliberately small and budget-capped.
+#
+# Subject = loadout_a_ref + overlay_refs[0]: the GLM-5.2 berserker on the
+# light scout hull (the exact W-C-proven frontier seat, SO-0005). Fixed
+# opponent = STUB sniper on the HEAVY ironclad hull — the matchup the
+# adaptation-replication + persona-balance batteries proved is a subject-loss
+# floor (light berserker 0/200 stub, 0/30 qwen35-vs-qwen35), and the exact
+# configuration the exemplar source WAS when it won: pack.qwen35.sniper_v1 is
+# a qwen35 sniper-heavy winning trace against a stub berserker-light (source
+# mint seed 4242, curated via `so exemplar-curate`). Structural mirror of the
+# primary experiment: the subject is fed its conqueror-configuration's
+# winning playbook against its own configuration.
+#
+# ARM DIFFERENCE IS THE EXEMPLAR PACK, WHICH THIS CONTRACT CANNOT CARRY (see
+# exemplar_glm_to_qwen35_v1.yaml for the deferred-surface explanation). The
+# binding is pre-registered in the committed driver
+# (docs/research/2026-07-03-exemplar-battery-driver.py) + prereg doc:
+#   exemplar_fed -> pack.qwen35.sniper_v1 (content_hash 9c30d66e4ab3a4b8f...)
+#   control      -> no packs
+# Every cell's MATCH_STARTED records applied pack ids + hashes + source
+# attribution (target persona=berserker vs source persona=sniper, source
+# model Qwen3.6-35B-A3B). Do NOT execute via stock `so battery`; execution
+# goes through the committed driver, projection via --report-only.
+#
+# Sizing honesty: 4 seeds x 2 sides = 8 cells/arm -> Wilson 95% half-width
+# ~±0.30 at p=0.5 (SEVERELY underpowered for win-rate — stated up front; the
+# floor baseline means only improvement is detectable on that channel). The
+# behavioral channel gets ~250-900 subject GLM decisions per arm. If GLM
+# spend or reliability forces an early stop, the honest stop_reason
+# (budget_exhausted / operator_abort) is the answer — never a silent shrink.
+#
+# max_calls_per_arm=1800 is the enforced GLM budget (task requirement for
+# every metered arm). Accounting: llm_calls counts BOTH seats' completion
+# requests at ~1 call/tick/seat (measured: W-C seed-202 33 ticks -> 33+33
+# calls; source mint 31 ticks -> 31+31). The stub opponent's calls are
+# zero-cost; the GLM subject's are metered at ~13s wall each (providers.yaml
+# probe). Realistic spend ~450-550 GLM calls/arm (stub-precedent median 65
+# ticks/match); the cap allows the full 8 cells at typical lengths but stops
+# a pathological all-120-tick tail before it exceeds ~7.5 worst-case cells
+# (8 x 240 = 1920 > 1800 -> honest budget_exhausted at n=7).
+experiment_id: exemplar_qwen35_to_glm_v1
+arms:
+  - arm_id: exemplar_fed
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_heavy
+    overlay_refs: ["glm"]
+    cards_enabled: false
+  - arm_id: control
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_heavy
+    overlay_refs: ["glm"]
+    cards_enabled: false
+seed_battery:
+  seed_range_start: 9500
+  seed_range_count: 4
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - arm_vs_arm_decisiveness
+  - action_category_divergence
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: open_field
+max_calls_per_arm: 1800
