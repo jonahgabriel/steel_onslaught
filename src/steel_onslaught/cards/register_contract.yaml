@@ -1,0 +1,54 @@
+---
+# ONEX Node Contract — Register-execution reducer (card system Phase 2).
+#
+# Declares the RoboRally-style programmed-register resolution as an ONEX pure
+# reducer. Given every seat's committed plan (PLAN_COMMITTED), it folds them
+# into per-register REGISTER_RESOLVED events in priority order (card priority
+# descending, seat initiative tiebreak, seat id final tiebreak), resolving each
+# register index for ALL seats simultaneously.
+#
+# Contract data, never hardcoded: register_count comes from the deck contract
+# (ModelSODeck.register_count); the global round_length is the round structure.
+# Two distinct empty-register outcomes are emitted honestly:
+#   - AUTO_REMAIN (fill_reason=SHORT_DECK): index >= a seat's register_count.
+#   - HEAT_LOCKED (repeat-last): sustained redline locks the last registers,
+#     floored at one free register, repeating the previous round's program.
+#
+# Pure: deterministic, no wall-clock, no global randomness, no I/O — so register
+# plans reconstruct byte-identical on replay (verify_register_replay fails loud
+# on drift).
+name: register_execution_reducer
+contract_version: {major: 1, minor: 0, patch: 0}
+node_type: reducer
+node_version: {major: 1, minor: 0, patch: 0}
+
+description: >
+  Card Phase 2 register-execution reducer — ONEX pure reducer. Resolves each
+  register index for all seats simultaneously in priority order (priority desc,
+  initiative tiebreak), emitting REGISTER_RESOLVED. register_count is read from
+  the deck contract, never hardcoded. Empty registers auto-fill REMAIN
+  (AUTO_REMAIN / SHORT_DECK), observably distinct from heat-lock repeat-last
+  (HEAT_LOCKED); heat-lock floors at one free register. Deterministic — replays
+  reconstruct byte-identical.
+
+handler:
+  module: steel_onslaught.cards.registers
+  class: RegisterExecutionReducer
+
+handler_routing:
+  default_handler: steel_onslaught.cards.registers:RegisterExecutionReducer
+
+descriptor:
+  node_archetype: reducer
+  purity: pure
+  idempotent: true
+  timeout_ms: 200
+
+event_bus:
+  subscribe_topics:
+    - onex.evt.steel-onslaught.plan-committed.v1
+  publish_topics:
+    - onex.evt.steel-onslaught.register-resolved.v1
+
+metadata:
+  transport_type: in_process
