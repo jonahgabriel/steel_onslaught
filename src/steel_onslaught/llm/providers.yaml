@@ -182,6 +182,43 @@ providers:
   # JSON answer of a non-reasoning instruct model) are DECLARED conservatively,
   # not probe-derived; re-characterize on the first keyed probe (the deepseek
   # row's comment block is the precedent for what that probe records).
+  #
+  # PROBE FOLLOW-UP (2026-07-04, operator-input blocker cleared): key
+  # populated. Pin RE-VERIFIED live (https://openrouter.ai/api/v1/models):
+  # qwen/qwen3-next-80b-a3b-instruct:free still pricing.prompt=="0" &&
+  # pricing.completion=="0" (26 free of 340 total, identical to the 2026-07-03
+  # count), supported_parameters still include response_format/temperature/
+  # max_tokens — no re-pin needed.
+  #
+  # PROBE STATUS: BLOCKED-rate-limited-upstream (worse than the no-key
+  # blocker, and NOT resolvable by this key). A standalone concurrency-1 probe
+  # (3 sequential realistic combat-decision prompts, real berserker persona
+  # system prompt, via client_for_provider) and a recorded overlay match
+  # (seed 505, seat A) both got an IMMEDIATE 429 on every single request — 66
+  # standalone attempts (22 per prompt, respecting the response's own
+  # `retry_after_seconds` header of ~25-27s before each retry, ~10-11 minutes
+  # of patient waiting per prompt) plus 61/61 in-match decisions, 0
+  # successes anywhere. The 429 body identifies the cause precisely:
+  # `{"error":{"message":"Provider returned error","code":429,"metadata":
+  # {"raw":"qwen/qwen3-next-80b-a3b-instruct:free is temporarily
+  # rate-limited upstream. Please retry shortly, or add your own key to
+  # accumulate your rate limits...","provider_name":"Venice","is_byok":
+  # false}}}` — this is the free tier's shared upstream capacity pool for
+  # this specific model (served by "Venice") being globally saturated across
+  # ALL OpenRouter free-tier callers, not a per-key quota exhaustion; BYOK to
+  # the upstream provider is the suggested fix but is out of scope (hard org
+  # policy: free models only, never a paid/BYOK path via the aggregator). The
+  # retry_after_seconds value stayed essentially constant (~25-27s) across
+  # every one of the 66 standalone retries over ~31 minutes wall-clock,
+  # i.e. the pool never showed signs of clearing in this window — a
+  # persistent, not transient, condition at probe time. Because every
+  # request failed in <2s (never a slow response), no completion latency,
+  # completion_tokens, or finish_reason data exists to re-characterize
+  # timeout_s/max_tokens against; both values stay at their prior DECLARED
+  # (not probe-derived) settings — unfalsified, not re-confirmed. See
+  # evidence/SO-0005.md for the full standalone-probe and match-ledger
+  # numbers. Re-probe later (rate-limited pools are time-of-day dependent);
+  # this is an honest partial-evidence record, not a passing proof.
   - provider_id: openrouter-qwen3-next-80b
     endpoint_url: "https://openrouter.ai/api/v1/chat/completions"
     model: "qwen/qwen3-next-80b-a3b-instruct:free"
