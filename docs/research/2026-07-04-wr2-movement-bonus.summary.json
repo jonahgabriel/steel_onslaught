@@ -1,0 +1,89 @@
+{
+  "arms": {
+    "rebalance_foundry": {
+      "action_entropy_bits_subject": 0.6087698260737466,
+      "action_entropy_bits_total": 0.6673468035801977,
+      "action_histogram_subject": {
+        "fire_weapon": 3980,
+        "move": 700
+      },
+      "action_histogram_total": {
+        "fire_weapon": 8060,
+        "move": 1100,
+        "remain": 200
+      },
+      "decisive_n": 100,
+      "draw_rate": 0.0,
+      "draw_rate_wilson95": [
+        0.0,
+        0.03699480747600191
+      ],
+      "draws": 0,
+      "fires_per_match": {
+        "ci95_high": 82.0,
+        "ci95_low": 75.0,
+        "iqr_high": 87.25,
+        "iqr_low": 69.0,
+        "max": 119.0,
+        "mean": 80.06,
+        "median": 79.0,
+        "min": 49.0,
+        "n": 100
+      },
+      "fires_subject_per_match": {
+        "ci95_high": 41.0,
+        "ci95_low": 37.0,
+        "iqr_high": 43.0,
+        "iqr_low": 34.0,
+        "max": 59.0,
+        "mean": 39.59,
+        "median": 39.0,
+        "min": 24.0,
+        "n": 100
+      },
+      "min_per_mech_fires_any_match": 24,
+      "movement_per_match": {
+        "ci95_high": 11.0,
+        "ci95_low": 11.0,
+        "iqr_high": 11.0,
+        "iqr_low": 11.0,
+        "max": 11.0,
+        "mean": 11.0,
+        "median": 11.0,
+        "min": 11.0,
+        "n": 100
+      },
+      "movement_subject_per_match": {
+        "ci95_high": 7.0,
+        "ci95_low": 7.0,
+        "iqr_high": 7.0,
+        "iqr_low": 7.0,
+        "max": 7.0,
+        "mean": 7.0,
+        "median": 7.0,
+        "min": 7.0,
+        "n": 100
+      },
+      "n_cells": 100,
+      "subject_losses": 46,
+      "subject_win_rate_decisive": 0.54,
+      "subject_wins": 54,
+      "ticks": {
+        "ci95_high": 48.0,
+        "ci95_low": 44.0,
+        "iqr_high": 50.25,
+        "iqr_low": 41.0,
+        "max": 66.0,
+        "mean": 46.8,
+        "median": 46.0,
+        "min": 31.0,
+        "n": 100
+      },
+      "win_rate_wilson95": [
+        0.44264685393523856,
+        0.6343935614666815
+      ]
+    }
+  },
+  "paired": {}
+}
