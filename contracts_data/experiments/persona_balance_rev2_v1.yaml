@@ -1,0 +1,50 @@
+# PRE-REGISTERED experiment (c) — persona win-rate balance on terrain rev-2.
+# Motivated by docs/research/2026-07-03-adaptation-powered-replication.md:
+# berserker-vs-sniper went fully degenerate on rev-2 (0/200 stub A-wins on the
+# light-vs-heavy hull matchup; 0/30 qwen35 pairs in both arms). MEASUREMENT
+# ONLY — no rebalancing, no dial changes; this battery is the baseline
+# evidence the rebalance work will cite.
+#
+# Arms: all three stub personas (llm/stub.py: berserker / sniper /
+# opportunist) pairwise on IDENTICAL light-scout hulls (pure persona
+# comparison — the hulls differ only in the pilot's decision table), plus the
+# asymmetric-hull arm replicating the degenerate finding's matchup shape
+# (light berserker vs heavy sniper) at pre-registered N with side-swap.
+# Subject (win rates reported for) = loadout_a_ref in every arm.
+#
+# Sizing (battery-statsig design §4): 100 seeds x 2 sides = 200 cells/arm ->
+# Wilson half-width ~±0.07 at p=0.5 over decisive cells. Draw rates are
+# reported with their own Wilson CIs (scouting showed sniper-vs-opportunist
+# can stall to the tick cap; a majority-draw arm is itself a balance finding).
+# Decision rules (balance bands) are pre-registered in the companion doc
+# committed with this file:
+# docs/research/2026-07-03-mechanic-batteries-prereg.md
+experiment_id: persona_balance_rev2_v1
+arms:
+  - arm_id: bers_vs_snip_light
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_light
+    cards_enabled: false
+  - arm_id: bers_vs_opp_light
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_opportunist_light
+    cards_enabled: false
+  - arm_id: snip_vs_opp_light
+    loadout_a_ref: example_llm_sniper_light
+    loadout_b_ref: example_llm_opportunist_light
+    cards_enabled: false
+  - arm_id: bers_light_vs_snip_heavy
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_heavy
+    cards_enabled: false
+seed_battery:
+  seed_range_start: 8000
+  seed_range_count: 100
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - arm_vs_arm_decisiveness
+  - action_category_divergence
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: foundry

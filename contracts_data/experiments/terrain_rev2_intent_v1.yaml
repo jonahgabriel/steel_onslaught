@@ -1,0 +1,33 @@
+# PRE-REGISTERED experiment (b) — terrain rev-2 design-intent verification,
+# TREATMENT ARM ONLY. Mechanic-measurement design §3/§6(b): the claim under
+# test is the terrain rev-2 doc's stated intent (median ticks RISE from the
+# pre-rev-2 baseline of median 14-23 toward the 40-60 target band, and
+# movement-per-match RISES — more maneuver, not just longer stalls).
+#
+# CONTROL ARM IS NOT A BATTERY ARM: no config flag can restore rev-1
+# mechanics (the hard-block code path was deleted in 1a2a277), so the control
+# cells are fresh matches recorded from a PINNED pre-rev-2 checkout (fa674e7)
+# via plain `so run`, with the SAME pre-registered seeds and the same
+# side-swap pairing, into a separately-labeled ledger set. Full control
+# protocol, decision rules, and metric definitions are pre-registered in the
+# companion doc committed with this file:
+# docs/research/2026-07-03-mechanic-batteries-prereg.md
+#
+# Match configuration mirrors the SO-0004 independent-verification battery
+# (berserker-light vs sniper-light stub personas, foundry, max_ticks 120) so
+# the treatment distribution is directly comparable to that evidence row.
+experiment_id: terrain_rev2_intent_v1
+arms:
+  - arm_id: rev2_foundry
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_light
+    cards_enabled: false
+seed_battery:
+  seed_range_start: 7000
+  seed_range_count: 50
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: foundry

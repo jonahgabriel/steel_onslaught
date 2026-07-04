@@ -1,0 +1,40 @@
+# PRE-REGISTERED experiment (a) — cards ON vs OFF match-quality battery.
+# Mechanic-measurement design §6(a), powered follow-up to cards_on_off_smoke_v1
+# (which proved the runner pipeline at smoke size; its ±20-point CI supports no
+# claim). Battery-statsig design §4 sizing: 100 seeds x 2 sides = 200 cells
+# per arm -> Wilson half-width ~±0.07 at p=0.5 on the win-rate channel.
+#
+# HONESTY BOUNDARY: fixed before the first cell runs (registration guard
+# refuses content drift once any match is recorded). Companion prereg doc
+# (committed with this file): docs/research/2026-07-03-mechanic-batteries-prereg.md
+# — decision rules, supplementary match-quality metrics (match-length /
+# activity medians with order-statistic CIs, action entropy), and scout-seed
+# disclosure live there; this contract is the arm/seed/metric registration.
+#
+# Context: current live ruleset — rev-2 foundry arena, Phase-1 cards, the
+# Proof-of-Life heuristic loadout pair (both heuristic pilots are
+# hand-constrained when cards are enabled: pilots/aggressive.py,
+# pilots/predictive.py via cards/play.constrain_decision_to_hand, and the
+# opening deal draws from the SHARED match RNG — so cards ON changes both the
+# action space and the RNG stream).
+experiment_id: cards_on_off_match_quality_v1
+arms:
+  - arm_id: cards_off
+    loadout_a_ref: proof_blue_aggressive_hunter
+    loadout_b_ref: proof_red_predictive_ironclad
+    cards_enabled: false
+  - arm_id: cards_on
+    loadout_a_ref: proof_blue_aggressive_hunter
+    loadout_b_ref: proof_red_predictive_ironclad
+    cards_enabled: true
+seed_battery:
+  seed_range_start: 6000
+  seed_range_count: 100
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - arm_vs_arm_decisiveness
+  - action_category_divergence
+  - engagement_range_profile
+max_ticks: 200
+arena_ref: foundry

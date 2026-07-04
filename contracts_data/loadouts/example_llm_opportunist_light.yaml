@@ -1,0 +1,32 @@
+# Persona-balance battery (persona_balance_rev2_v1): the third stub persona on
+# the SAME light-scout hull as example_llm_berserker_light /
+# example_llm_sniper_light — every module, chassis, boiler, and budget line is
+# identical by construction, so a matched-hull persona pair differs ONLY in
+# the persona's decision table (llm/stub.py).
+schema_version: "0.1.0"
+kind: steel_onslaught.loadout
+id: loadout.example.llm_opportunist_light
+
+chassis_id: chassis.light.scout_mk1
+boiler_id: boiler.compact.v1
+pilot_id: pilot.llm.opportunist
+
+modules:
+  weapons:
+    - weapon.light.machine_gun
+    - weapon.light.shrapnel_thrower
+  sensors:
+    - sensor.short_range_scanner
+  cooling: []
+  armor: []
+  gizmos: []
+
+budgets:
+  points_used: 40
+  points_max: 100
+  mass_used: 30
+  mass_max: 60
+  slots_used: 3
+  slots_max: 4
+  expected_heat_peak: 30
+  expected_signature: 35

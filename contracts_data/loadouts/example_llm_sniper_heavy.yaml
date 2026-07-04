@@ -1,0 +1,35 @@
+# Persona-balance battery (persona_balance_rev2_v1): the stub sniper persona
+# on the heavy artillery hull — the asymmetric-hull replication arm for the
+# terrain rev-2 degeneracy finding (docs/research/
+# 2026-07-03-adaptation-powered-replication.md: light berserker 0/200 vs heavy
+# sniper). Modules and budgets mirror example_predictive_heavy.yaml exactly;
+# only the pilot differs (LLM stub sniper instead of the predictive heuristic).
+schema_version: "0.1.0"
+kind: steel_onslaught.loadout
+id: loadout.example.llm_sniper_heavy
+
+chassis_id: chassis.heavy.ironclad_mk1
+boiler_id: boiler.industrial.bessemer_90
+pilot_id: pilot.llm.sniper
+
+modules:
+  weapons:
+    - weapon.siege.artillery_mortar
+    - weapon.heavy.harpoon_gun
+  sensors:
+    - sensor.long_range_radar
+    - sensor.short_range_scanner
+  cooling: []
+  armor: []
+  gizmos:
+    - gizmo.cooling.emergency_condenser
+
+budgets:
+  points_used: 98
+  points_max: 100
+  mass_used: 108
+  mass_max: 160
+  slots_used: 7
+  slots_max: 8
+  expected_heat_peak: 22
+  expected_signature: 88
