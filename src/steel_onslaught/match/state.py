@@ -126,6 +126,17 @@ class ModelSOMechRuntimeState(BaseModel):
     accuracy_penalty_next_fire: float = Field(
         default=0.0, ge=0.0, le=1.0, description="Multiplicative accuracy penalty (overload)"
     )
+    moved_since_last_fire: bool = Field(
+        default=False,
+        description=(
+            "True once a MOVEMENT_RESOLVED has folded for this mech since its last "
+            "WEAPON_FIRED (or since spawn, if it has never fired). Set True by the "
+            "movement reducer, cleared False by the weapon-fired fold. Feeds the "
+            "movement-since-last-fire accuracy bonus (W-R follow-up) so a shooter "
+            "that repositioned before firing is rewarded over one that stood still "
+            "and traded point-blank shots every tick."
+        ),
+    )
     jamming_intensity: float = Field(default=0.0, ge=0.0, le=1.0)
     under_sensor_lock: bool = False
 

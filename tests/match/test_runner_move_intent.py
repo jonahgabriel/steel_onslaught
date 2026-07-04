@@ -212,6 +212,120 @@ def test_resolve_move_raises_on_missing_direction() -> None:
         runner._resolve_move(no_dir_intent, runner.fold.state, mech)
 
 
+@pytest.mark.integration
+def test_moved_mech_gets_higher_hit_probability_and_movement_bonus() -> None:
+    """A mech that moved since its last fire gets a strictly higher hit
+    probability (and a nonzero ``movement_bonus`` on WEAPON_FIRED) than an
+    otherwise-identical mech that has not moved since its last fire.
+
+    Drives the real reducer/fold wiring: MOVEMENT_RESOLVED arms the flag,
+    ``_resolve_weapon_fire`` reads it at the runner's fire-resolution call
+    site (the site the W-R rebalance flagged as blocked), and WEAPON_FIRED
+    clears it again.
+    """
+    bus = InProcessEventBus()
+    collected: list[ModelSOEventEnvelope] = []
+    bus.subscribe(collected.append)
+    runner = MatchRunner(
+        match_id=MATCH_ID,
+        seed=1,
+        loadout_a=load_loadout(LOADOUT_AGGRESSIVE),
+        loadout_b=load_loadout(LOADOUT_AGGRESSIVE),
+        bus=bus,
+        max_ticks=2,
+    )
+    bus.publish(
+        ModelSOEventEnvelope(
+            event_id=ulid.new().str,
+            match_id=MATCH_ID,
+            tick=0,
+            sequence_in_tick=0,
+            event_type=SOEventType.MATCH_STARTED,
+            producer_node="node.test",
+            subject=_MATCH_SUBJECT,
+            payload={
+                "seed": 1,
+                "max_ticks": 2,
+                "mechs": [
+                    _mech_payload("mech.a.01", "player.a"),
+                    _mech_payload("mech.b.01", "player.b"),
+                ],
+            },
+            envelope=_onex_envelope(MATCH_ID),
+        )
+    )
+
+    def _fire_intent() -> ModelSOEventEnvelope:
+        return ModelSOEventEnvelope(
+            event_id=ulid.new().str,
+            match_id=MATCH_ID,
+            tick=1,
+            sequence_in_tick=0,
+            event_type=SOEventType.WEAPON_FIRE_INTENT,
+            producer_node="node.test",
+            subject=ModelSOEventSubject(mech_id="mech.a.01", player_id="player.a"),
+            payload={"weapon_id": "weapon.light.machine_gun", "target_mech_id": "mech.b.01"},
+            envelope=_onex_envelope(MATCH_ID),
+        )
+
+    # -- Shot 1: mech has NOT moved since spawn (moved_since_last_fire=False).
+    mech_unmoved = runner.fold.state.mech_states["mech.a.01"]
+    assert mech_unmoved.moved_since_last_fire is False
+    collected.clear()
+    runner._resolve_weapon_fire(_fire_intent(), runner.fold.state, mech_unmoved)
+    fired_unmoved = [e for e in collected if e.event_type is SOEventType.WEAPON_FIRED]
+    assert len(fired_unmoved) == 1
+    assert fired_unmoved[0].payload["movement_bonus"] == 0.0
+
+    # -- Move the mech, arming the bonus (the flag is real fold state, not a
+    # synthetic override): mech.a.01 spawns at (5,5); move 1 cell.
+    collected.clear()
+    bus.publish(
+        ModelSOEventEnvelope(
+            event_id=ulid.new().str,
+            match_id=MATCH_ID,
+            tick=1,
+            sequence_in_tick=1,
+            event_type=SOEventType.MOVEMENT_RESOLVED,
+            producer_node="node.test",
+            subject=ModelSOEventSubject(mech_id="mech.a.01", player_id="player.a"),
+            payload={
+                "from": {"x": 5, "y": 5},
+                "to": {"x": 6, "y": 5},
+                "ticks_consumed": 1,
+                "pressure_consumed": 1,
+            },
+            envelope=_onex_envelope(MATCH_ID),
+        )
+    )
+    mech_moved = runner.fold.state.mech_states["mech.a.01"]
+    assert mech_moved.moved_since_last_fire is True
+
+    # -- Shot 2: same weapon/target/distance-independent inputs, only the
+    # moved_since_last_fire flag differs (the weapon_cooldowns reset here
+    # bypasses the 1-tick cooldown from shot 1 — cooldown gating is
+    # test_weapons.py's job, not this call site's).
+    fire_ready = mech_moved.model_copy(update={"weapon_cooldowns": {}})
+    collected.clear()
+    runner._resolve_weapon_fire(_fire_intent(), runner.fold.state, fire_ready)
+    fired_moved = [e for e in collected if e.event_type is SOEventType.WEAPON_FIRED]
+    assert len(fired_moved) == 1
+    assert fired_moved[0].payload["movement_bonus"] > 0.0
+    assert fired_moved[0].payload["hit_probability"] > fired_unmoved[0].payload["hit_probability"]
+
+    # -- Shot 3: fire again immediately with no intervening movement — the
+    # fold's WEAPON_FIRED handling already cleared moved_since_last_fire, so
+    # the bonus must NOT re-apply.
+    mech_after_shot_2 = runner.fold.state.mech_states["mech.a.01"]
+    assert mech_after_shot_2.moved_since_last_fire is False
+    fire_ready_again = mech_after_shot_2.model_copy(update={"weapon_cooldowns": {}})
+    collected.clear()
+    runner._resolve_weapon_fire(_fire_intent(), runner.fold.state, fire_ready_again)
+    fired_again = [e for e in collected if e.event_type is SOEventType.WEAPON_FIRED]
+    assert len(fired_again) == 1
+    assert fired_again[0].payload["movement_bonus"] == 0.0
+
+
 @pytest.mark.unit
 def testpilot_from_spec_raises_on_unknown_archetype() -> None:
     """An unknown archetype fails loud rather than yielding a None pilot.

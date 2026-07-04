@@ -53,6 +53,7 @@
         },
         "evasion": 0.0,
         "accuracy_penalty_next_fire": 0.0,
+        "moved_since_last_fire": false,
         "jamming_intensity": 0.0,
         "under_sensor_lock": false,
         "boiler": {
@@ -119,6 +120,7 @@
         },
         "evasion": 0.0,
         "accuracy_penalty_next_fire": 0.0,
+        "moved_since_last_fire": false,
         "jamming_intensity": 0.0,
         "under_sensor_lock": false,
         "boiler": {

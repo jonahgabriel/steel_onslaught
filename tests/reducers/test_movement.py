@@ -386,3 +386,59 @@ def test_movement_from_position_must_match_current_position() -> None:
     )
     with pytest.raises(ReducerError, match="position_mismatch"):
         reducer.apply(event)
+
+
+@pytest.mark.unit
+def test_movement_resolved_sets_moved_since_last_fire() -> None:
+    """A successful MOVEMENT_RESOLVED flips ``moved_since_last_fire`` to True.
+
+    W-R2 follow-up: this is the flag the weapons reducer reads at the
+    runner's fire-resolution call site to grant the movement-since-last-fire
+    accuracy bonus.
+    """
+    mech = _mech()
+    assert mech.moved_since_last_fire is False
+    match_state = _match_state(mech)
+    reducer = ReducerMovement(MATCH_ID, match_state)
+    event = _envelope(
+        SOEventType.MOVEMENT_RESOLVED,
+        {
+            "from": {"x": 0, "y": 0},
+            "to": {"x": 3, "y": 0},
+            "ticks_consumed": 2,
+            "pressure_consumed": 3,
+        },
+    )
+    new_state = reducer.apply(event)
+    assert new_state.mech_states[MECH_ID].moved_since_last_fire is True
+
+
+@pytest.mark.unit
+def test_movement_resolved_sets_moved_since_last_fire_even_if_already_true() -> None:
+    """Repeated movement without an intervening fire keeps the flag True (idempotent)."""
+    mech = _mech()
+    match_state = _match_state(mech)
+    reducer = ReducerMovement(MATCH_ID, match_state)
+    first = _envelope(
+        SOEventType.MOVEMENT_RESOLVED,
+        {
+            "from": {"x": 0, "y": 0},
+            "to": {"x": 2, "y": 0},
+            "ticks_consumed": 2,
+            "pressure_consumed": 2,
+        },
+    )
+    state_after_first = reducer.apply(first)
+    assert state_after_first.mech_states[MECH_ID].moved_since_last_fire is True
+
+    second = _envelope(
+        SOEventType.MOVEMENT_RESOLVED,
+        {
+            "from": {"x": 2, "y": 0},
+            "to": {"x": 4, "y": 0},
+            "ticks_consumed": 2,
+            "pressure_consumed": 2,
+        },
+    )
+    state_after_second = reducer.apply(second)
+    assert state_after_second.mech_states[MECH_ID].moved_since_last_fire is True

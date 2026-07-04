@@ -242,6 +242,76 @@ def test_resolve_hit_probability_reduced_by_cover_penalty() -> None:
 
 
 @pytest.mark.unit
+def test_resolve_hit_probability_movement_bonus_defaults_to_zero() -> None:
+    """Omitting movement_bonus is identical to passing 0.0 (backward compatible)."""
+    from steel_onslaught.reducers.weapons import resolve_hit_probability
+
+    p_omitted = resolve_hit_probability(
+        base_accuracy=0.7,
+        lock_confidence=0.9,
+        target_evasion=0.1,
+        accuracy_penalty=0.0,
+        cover_penalty=0.2,
+    )
+    p_explicit_zero = resolve_hit_probability(
+        base_accuracy=0.7,
+        lock_confidence=0.9,
+        target_evasion=0.1,
+        accuracy_penalty=0.0,
+        cover_penalty=0.2,
+        movement_bonus=0.0,
+    )
+    assert p_omitted == p_explicit_zero
+
+
+@pytest.mark.unit
+def test_resolve_hit_probability_increased_by_movement_bonus() -> None:
+    """A shooter that moved since its last shot gets a strictly higher hit
+    probability than an otherwise-identical shooter that did not move — the
+    W-R2 lever meant to break the stationary point-blank trading equilibrium.
+    """
+    from steel_onslaught.reducers.weapons import (
+        MOVEMENT_SINCE_FIRE_BONUS,
+        resolve_hit_probability,
+    )
+
+    p_stationary = resolve_hit_probability(
+        base_accuracy=0.6,
+        lock_confidence=0.8,
+        target_evasion=0.0,
+        accuracy_penalty=0.0,
+        cover_penalty=0.0,
+        movement_bonus=0.0,
+    )
+    p_moved = resolve_hit_probability(
+        base_accuracy=0.6,
+        lock_confidence=0.8,
+        target_evasion=0.0,
+        accuracy_penalty=0.0,
+        cover_penalty=0.0,
+        movement_bonus=MOVEMENT_SINCE_FIRE_BONUS,
+    )
+    assert p_moved > p_stationary
+    assert p_moved == pytest.approx(p_stationary + MOVEMENT_SINCE_FIRE_BONUS)
+
+
+@pytest.mark.unit
+def test_resolve_hit_probability_movement_bonus_still_clamped_to_one() -> None:
+    """The movement bonus can push the raw sum above 1.0; the result must clamp."""
+    from steel_onslaught.reducers.weapons import resolve_hit_probability
+
+    result = resolve_hit_probability(
+        base_accuracy=0.95,
+        lock_confidence=1.0,
+        target_evasion=0.0,
+        accuracy_penalty=0.0,
+        cover_penalty=0.0,
+        movement_bonus=0.5,  # deliberately large — sum would exceed 1.0
+    )
+    assert result == 1.0
+
+
+@pytest.mark.unit
 def test_resolve_cover_penalty_graduated_and_capped() -> None:
     """The cover curve is linear per covered cell and capped below 1.0.
 
@@ -283,7 +353,24 @@ def test_weapon_fired_payload_pins_cover_penalty_member_set() -> None:
         "pressure_cost",
         "heat_generated",
         "cover_penalty",
+        "movement_bonus",
     }
+
+
+@pytest.mark.unit
+def test_weapon_fired_payload_movement_bonus_defaults_to_zero() -> None:
+    """``movement_bonus`` defaults to 0.0 so pre-W-R2 payload dicts still parse."""
+    from steel_onslaught.reducers.weapons import ModelSOWeaponFiredPayload
+
+    payload = ModelSOWeaponFiredPayload(
+        weapon_id="weapon.light.machine_gun",
+        target_id="mech.b.01",
+        hit_probability=0.5,
+        pressure_cost=4,
+        heat_generated=3,
+        cover_penalty=0.0,
+    )
+    assert payload.movement_bonus == 0.0
 
 
 @pytest.mark.unit

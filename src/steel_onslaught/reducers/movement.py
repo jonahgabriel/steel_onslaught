@@ -253,6 +253,10 @@ class ReducerMovement:
             update={
                 "position": to_pos,
                 "boiler": new_boiler,
+                # Movement-since-last-fire accuracy bonus (W-R follow-up):
+                # any resolved movement arms the bonus for this mech's next
+                # WEAPON_FIRED, which clears the flag back to False.
+                "moved_since_last_fire": True,
             }
         )
         self._replace_mech(updated_mech)

@@ -130,6 +130,18 @@ def test_mech_runtime_state_has_every_downstream_field() -> None:
     assert mech.overloaded_consecutive_ticks == 0
     assert mech.accuracy_penalty_next_fire == 0.0
     assert mech.gizmo_ids == ()
+    # W-R2 follow-up: movement-since-last-fire accuracy bonus flag.
+    assert mech.moved_since_last_fire is False
+
+
+@pytest.mark.unit
+def test_moved_since_last_fire_defaults_false_and_is_settable() -> None:
+    """``moved_since_last_fire`` defaults False and round-trips when set True."""
+    mech_default = _mech()
+    assert mech_default.moved_since_last_fire is False
+
+    mech_moved = _mech(moved_since_last_fire=True)
+    assert mech_moved.moved_since_last_fire is True
 
 
 @pytest.mark.unit

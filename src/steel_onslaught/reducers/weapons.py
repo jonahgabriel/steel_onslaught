@@ -9,12 +9,12 @@ Flow:
     4. ``resolve_cover_penalty`` grades the cover cells along the firing line
        into a capped accuracy penalty (cover is translucent, never a wall).
     5. ``resolve_hit_probability`` combines base accuracy with lock confidence,
-       target evasion, overload penalty, and the cover penalty, then clamps
-       to [0, 1].
+       target evasion, overload penalty, the cover penalty, and the
+       movement-since-last-fire bonus, then clamps to [0, 1].
     6. ``roll_hit`` consumes a sub-seed from ``MatchRng`` and returns True/False.
     7. ``WEAPON_FIRED`` is always emitted (hit or miss) and carries the
-       ``cover_penalty`` applied, so the cover mechanic is ledger-observable
-       on every shot.
+       ``cover_penalty`` and ``movement_bonus`` applied, so both mechanics are
+       ledger-observable on every shot.
     8. If hit: ``HIT_RESOLVED`` is emitted with raw damage.
 
 Terrain Rev 2 note: the pre-Rev2 ``SOWeaponMissReason.BLOCKED_BY_TERRAIN``
@@ -53,10 +53,28 @@ COVER_PENALTY_PER_CELL = 0.25
 # opening a clean lane (cover_cells == 0, zero penalty) is a materially bigger
 # reward than burrowing, so repositioning-for-angle beats camping. The full
 # "movement-since-last-fire" accuracy bonus is the cleaner mechanical lever but
-# needs shooter-movement state threaded through the runner's fire resolution,
-# deferred to avoid colliding with the in-flight card-register work in that
-# file (see the W-R decision memo in the terrain design doc §3).
+# needed shooter-movement state threaded through the runner's fire resolution,
+# deferred at the time to avoid colliding with the in-flight card-register
+# work in that file (see the W-R decision memo in the terrain design doc §3).
+# That collision cleared once the card-register work landed, and the bonus is
+# implemented below (W-R2 follow-up) — see MOVEMENT_SINCE_FIRE_BONUS.
 COVER_PENALTY_CAP = 0.60
+
+# W-R2 follow-up (2026-07-04): movement-since-last-fire accuracy bonus. The
+# W-R rebalance (cover-cap + shoot-and-scoot doctrine) recovered movement in
+# every asymmetric matchup but explicitly could NOT touch the symmetric
+# matched-light brawl (still 11 movements/match): equal speed + an
+# always-ready weapon (machine_gun cooldown 1) make standing still and
+# trading point-blank shots the rational equilibrium there — kiting at equal
+# speed never lands a shot, so there is no incentive to move. This flat
+# additive bonus rewards a shooter that repositioned (``moved_since_last_fire``
+# — set True by the movement reducer, cleared False on this mech's own next
+# WEAPON_FIRED) without touching the multiplicative cover/evasion/overload
+# stack, so it composes cleanly with all of them. Magnitude is a first-pass
+# dial (same order of magnitude as one COVER_PENALTY_PER_CELL step); the
+# pre-registered battery re-measurement is the source of truth on whether it
+# actually lifts the symmetric-arm movement floor, not this comment.
+MOVEMENT_SINCE_FIRE_BONUS = 0.15
 
 
 def resolve_cover_penalty(cover_cells: int) -> float:
@@ -74,7 +92,9 @@ class ModelSOWeaponFiredPayload(BaseModel):
     are spent by the fold). ``cover_penalty`` records the graduated accuracy
     penalty terrain applied to this shot (0.0 on a clean lane), making the
     cover mechanic observable in the ledger alongside the resolved
-    ``hit_probability``.
+    ``hit_probability``. ``movement_bonus`` records the movement-since-last-fire
+    accuracy bonus applied (0.0 unless the shooter moved since its own last
+    shot); defaults to 0.0 so pre-W-R2 ledger rows deserialize unchanged.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -85,6 +105,7 @@ class ModelSOWeaponFiredPayload(BaseModel):
     pressure_cost: int = Field(ge=0)
     heat_generated: int = Field(ge=0)
     cover_penalty: float = Field(ge=0.0, le=1.0)
+    movement_bonus: float = Field(default=0.0, ge=0.0, le=1.0)
 
 
 def interpolate_accuracy(
@@ -135,6 +156,7 @@ def resolve_hit_probability(
     target_evasion: float,
     accuracy_penalty: float,
     cover_penalty: float,
+    movement_bonus: float = 0.0,
 ) -> float:
     """Combine accuracy modifiers and clamp the result to [0, 1].
 
@@ -148,6 +170,12 @@ def resolve_hit_probability(
                           ``resolve_cover_penalty``; applied as
                           ``1 - cover_penalty`` multiplier (terrain Rev 2 —
                           cover degrades the shot, never auto-misses it).
+        movement_bonus:   Movement-since-last-fire accuracy bonus (W-R2
+                          follow-up), typically ``MOVEMENT_SINCE_FIRE_BONUS``
+                          or ``0.0``. Applied as a flat ADDITIVE term after
+                          the multiplicative stack above, so it composes with
+                          cover/evasion/overload instead of being drowned out
+                          by them, then the whole result is clamped to [0, 1].
 
     Returns:
         Final hit probability clamped to [0, 1].
@@ -158,7 +186,7 @@ def resolve_hit_probability(
         * (1.0 - accuracy_penalty)
         * (1.0 - target_evasion)
         * (1.0 - cover_penalty)
-    )
+    ) + movement_bonus
     return max(0.0, min(1.0, raw))
 
 

@@ -21,6 +21,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import ulid
 from omnibase_core.models.common.model_envelope import ModelEnvelope
 
 from steel_onslaught.bus.in_process import InProcessEventBus
@@ -241,3 +242,105 @@ def test_fold_module_does_not_import_io() -> None:
         mod for mod in forbidden_imports if f"import {mod}" in source or f"from {mod}" in source
     ]
     assert not found, f"fold module imports I/O libraries: {found}"
+
+
+# ---------------------------------------------------------------------------
+# Movement-since-last-fire accuracy bonus flag (W-R2 follow-up)
+# ---------------------------------------------------------------------------
+
+
+def _movement_resolved_env(
+    tick: int, *, from_xy: tuple[int, int], to_xy: tuple[int, int]
+) -> ModelSOEventEnvelope:
+    fx, fy = from_xy
+    tx, ty = to_xy
+    distance = max(abs(tx - fx), abs(ty - fy))
+    return ModelSOEventEnvelope(
+        event_id=ulid.new().str,
+        match_id=_MATCH_ID,
+        tick=tick,
+        sequence_in_tick=0,
+        producer_node="node.test",
+        subject=ModelSOEventSubject(mech_id="mech.a.01", player_id="player.a"),
+        event_type=SOEventType.MOVEMENT_RESOLVED,
+        payload={
+            "from": {"x": fx, "y": fy},
+            "to": {"x": tx, "y": ty},
+            "ticks_consumed": 1,
+            "pressure_consumed": distance,
+        },
+        envelope=ModelEnvelope(correlation_id=uuid4(), entity_id=_MATCH_ID),
+    )
+
+
+def _weapon_fired_env(tick: int) -> ModelSOEventEnvelope:
+    return ModelSOEventEnvelope(
+        event_id=ulid.new().str,
+        match_id=_MATCH_ID,
+        tick=tick,
+        sequence_in_tick=1,
+        producer_node="node.test",
+        subject=ModelSOEventSubject(mech_id="mech.a.01", player_id="player.a"),
+        event_type=SOEventType.WEAPON_FIRED,
+        payload={
+            "weapon_id": "weapon.light.machine_gun",
+            "target_id": "mech.b.01",
+            "hit_probability": 0.5,
+            "pressure_cost": 4,
+            "heat_generated": 3,
+            "cover_penalty": 0.0,
+            "movement_bonus": 0.0,
+        },
+        envelope=ModelEnvelope(correlation_id=uuid4(), entity_id=_MATCH_ID),
+    )
+
+
+@pytest.mark.unit
+def test_weapon_fired_clears_moved_since_last_fire() -> None:
+    """MOVEMENT_RESOLVED arms the bonus flag; the mech's own WEAPON_FIRED clears it."""
+    fold = _fold(bus=None)
+    fold.delta(_match_started_env())
+    assert fold.state.mech_states["mech.a.01"].moved_since_last_fire is False
+
+    fold.delta(_movement_resolved_env(1, from_xy=(5, 5), to_xy=(6, 5)))
+    assert fold.state.mech_states["mech.a.01"].moved_since_last_fire is True
+
+    fold.delta(_weapon_fired_env(1))
+    assert fold.state.mech_states["mech.a.01"].moved_since_last_fire is False
+
+
+@pytest.mark.unit
+def test_weapon_fired_twice_without_moving_stays_cleared() -> None:
+    """Firing again with no intervening movement leaves the flag False (no re-arm)."""
+    fold = _fold(bus=None)
+    fold.delta(_match_started_env())
+    fold.delta(_movement_resolved_env(1, from_xy=(5, 5), to_xy=(6, 5)))
+    fold.delta(_weapon_fired_env(1))
+    assert fold.state.mech_states["mech.a.01"].moved_since_last_fire is False
+
+    # Second WEAPON_FIRED, no movement in between: the flag must stay False.
+    fold.delta(_weapon_fired_env(2))
+    assert fold.state.mech_states["mech.a.01"].moved_since_last_fire is False
+
+
+@pytest.mark.unit
+def test_moved_since_last_fire_replay_byte_identical() -> None:
+    """Two independent folds fed the same move->fire->fire sequence agree exactly.
+
+    This is the R9 replay==live guarantee applied specifically to the new
+    field: the flag's history must not diverge between two pure folds given
+    the same event stream.
+    """
+    fold_a = _fold(bus=None)
+    fold_b = _fold(bus=None)
+    events = [
+        _match_started_env(),
+        _movement_resolved_env(1, from_xy=(5, 5), to_xy=(6, 5)),
+        _weapon_fired_env(1),
+        _weapon_fired_env(2),
+    ]
+    for ev in events:
+        fold_a.delta(ev)
+        fold_b.delta(ev)
+    assert fold_a.state == fold_b.state
+    assert fold_a.state.mech_states["mech.a.01"].moved_since_last_fire is False

@@ -130,6 +130,10 @@ export interface SOMechRuntimeState {
   weapon_cooldowns: Record<string, number>;
   evasion: number;
   accuracy_penalty_next_fire: number;
+  /** Movement-since-last-fire accuracy bonus flag (W-R2 follow-up) — True once
+   * a MOVEMENT_RESOLVED has folded for this mech since its last WEAPON_FIRED
+   * (or since spawn). */
+  moved_since_last_fire: boolean;
   jamming_intensity: number;
   under_sensor_lock: boolean;
   boiler: SOBoilerState;
@@ -304,6 +308,10 @@ export interface WeaponFiredPayload {
    * cover, not walls) — 0 on a clean lane, and 0 for pre-Rev2 ledger rows
    * (which predate the cover mechanic entirely). */
   cover_penalty: number;
+  /** Movement-since-last-fire accuracy bonus (W-R2 follow-up) — 0 unless the
+   * shooter moved since its own last shot, and 0 for pre-W-R2 ledger rows
+   * (which predate the bonus entirely). */
+  movement_bonus: number;
 }
 
 export interface HitResult {
@@ -607,6 +615,17 @@ function optionalNum(
   return num(record, key, context);
 }
 
+function optionalBool(
+  record: Record<string, unknown>,
+  key: string,
+  context: string,
+): boolean | undefined {
+  if (!(key in record)) {
+    return undefined;
+  }
+  return bool(record, key, context);
+}
+
 function optionalStr(
   record: Record<string, unknown>,
   key: string,
@@ -852,6 +871,7 @@ const MECH_FIELDS = [
   "weapon_cooldowns",
   "evasion",
   "accuracy_penalty_next_fire",
+  "moved_since_last_fire",
   "jamming_intensity",
   "under_sensor_lock",
   "boiler",
@@ -900,6 +920,9 @@ function parseMechState(value: unknown, context: string): SOMechRuntimeState {
     weapon_cooldowns: numRecord(record, "weapon_cooldowns", context),
     evasion: num(record, "evasion", context),
     accuracy_penalty_next_fire: num(record, "accuracy_penalty_next_fire", context),
+    // Optional (W-R2 follow-up): pre-existing recorded ledgers/fixtures predate
+    // this field entirely — default False, same convention as cover_penalty.
+    moved_since_last_fire: optionalBool(record, "moved_since_last_fire", context) ?? false,
     jamming_intensity: num(record, "jamming_intensity", context),
     under_sensor_lock: bool(record, "under_sensor_lock", context),
     boiler: parseBoilerState(record["boiler"], `${context}.boiler`),
@@ -1137,6 +1160,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
         "pressure_cost",
         "heat_generated",
         "cover_penalty",
+        "movement_bonus",
         "miss_reason",
       ],
       context,
@@ -1148,6 +1172,7 @@ const PAYLOAD_PARSERS: PayloadParsers = {
       pressure_cost: num(record, "pressure_cost", context),
       heat_generated: num(record, "heat_generated", context),
       cover_penalty: optionalNum(record, "cover_penalty", context) ?? 0,
+      movement_bonus: optionalNum(record, "movement_bonus", context) ?? 0,
     };
   },
   hit_resolved: (value, context) => {

@@ -112,6 +112,7 @@ from steel_onslaught.reducers.movement import (
 from steel_onslaught.reducers.pilot_tick import ReducerPilotTick, build_observation
 from steel_onslaught.reducers.sensors import ReducerSensors
 from steel_onslaught.reducers.weapons import (
+    MOVEMENT_SINCE_FIRE_BONUS,
     ModelSOWeaponFiredPayload,
     interpolate_accuracy,
     resolve_cover_penalty,
@@ -807,12 +808,19 @@ class MatchRunner:
             ),
             default=0.0,
         )
+        # Movement-since-last-fire accuracy bonus (W-R2 follow-up): rewards a
+        # shooter that repositioned since its own last shot over one that
+        # stood still and traded point-blank shots every tick — the lever the
+        # W-R rebalance flagged but could not land (needed this call site,
+        # which was mid-flight from the parallel card-register lane).
+        movement_bonus = MOVEMENT_SINCE_FIRE_BONUS if mech.moved_since_last_fire else 0.0
         hit_probability = resolve_hit_probability(
             base_accuracy,
             lock_confidence,
             target.evasion,
             mech.accuracy_penalty_next_fire,
             cover_penalty,
+            movement_bonus,
         )
         hit = roll_hit(
             rng=self._rng,
@@ -832,6 +840,7 @@ class MatchRunner:
                 pressure_cost=spec.pressure_cost,
                 heat_generated=spec.heat_generated,
                 cover_penalty=cover_penalty,
+                movement_bonus=movement_bonus,
             ),
         )
         if not hit:

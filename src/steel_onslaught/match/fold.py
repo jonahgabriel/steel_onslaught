@@ -350,6 +350,10 @@ class MatchStateFold:
                     "weapon_cooldowns": {**mech.weapon_cooldowns, weapon_id: cooldown},
                     # The overload penalty applies to the next firing only.
                     "accuracy_penalty_next_fire": 0.0,
+                    # Movement-since-last-fire accuracy bonus (W-R follow-up):
+                    # firing consumes the bonus — it must be re-earned by
+                    # moving again before the next shot.
+                    "moved_since_last_fire": False,
                 }
             )
             working = working.model_copy(

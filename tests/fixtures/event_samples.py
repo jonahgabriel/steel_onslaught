@@ -444,6 +444,7 @@ def _sample_payloads() -> dict[SOEventType, dict[str, Any]]:
             "pressure_cost": 4,
             "heat_generated": 6,
             "cover_penalty": 0.2,
+            "movement_bonus": 0.15,
         },
         SOEventType.HIT_RESOLVED: {
             "attacker_id": "mech.a.01",
