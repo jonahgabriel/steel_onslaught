@@ -1,0 +1,13 @@
+# Provider overlay (frontier-provider-matrix §2): qwen35 on the BERSERKER seat.
+#
+# Sibling of qwen35.yaml (which targets ONLY pilot.llm.sniper, anchoring a
+# frontier-vs-local design). This experiment (SO-0011 LLM-pilot movement-bonus
+# follow-up, docs/research/2026-07-04-wr2-movement-bonus-llm-pilot-prereg.md)
+# deliberately does NOT want a frontier-vs-local asymmetry: both seats must
+# route to the SAME provider so any movement delta is attributable to
+# persona-doctrine reasoning under an LLM, not a provider-quality mismatch.
+# Pairing this overlay with the existing qwen35.yaml on the opposite seat
+# gives qwen35-vs-qwen35 (berserker vs sniper), holding provider constant.
+target: pilot.llm.berserker
+parameters:
+  provider: qwen35

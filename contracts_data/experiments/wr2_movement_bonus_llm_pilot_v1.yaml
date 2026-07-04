@@ -1,0 +1,64 @@
+# PRE-REGISTERED experiment — SO-0011 LLM-PILOT follow-up to
+# wr2_movement_bonus_v1 (which FAILed on deterministic stub personas: delta
+# 0.0, movement pinned at 11/match, because llm/stub.py's
+# _berserker_decision/_sniper_decision never read the accuracy incentive).
+#
+# Operator direction: re-run the IDENTICAL matchup/geometry against an
+# LLM-PILOT population that can (in principle) read behavioral doctrine from
+# its persona prompt, on a REAL provider — qwen35 (Qwen3.6-35B-A3B, vLLM,
+# .201 5090) on BOTH seats, so any movement delta is attributable to
+# persona-doctrine reasoning under an LLM, not a provider-quality asymmetry.
+# Endpoint supplied at runtime by the gitignored providers.local.yaml
+# overlay (never committed) — see llm/providers.yaml header.
+#
+# This is a NEW experiment_id, not an amendment of wr2_movement_bonus_v1
+# (amendment of a registered experiment_id is mechanically refused,
+# battery/registration.py::ExperimentAmendedError) — same rule cited in that
+# contract's own header.
+#
+# Same loadouts/arena/cards_enabled/max_ticks as wr2_movement_bonus_v1's
+# rebalance_foundry arm (and terrain_rebalance_intent_v1's rebalance_foundry
+# arm before it) for direct comparability against the committed 11/match
+# stub floor. The ONLY change is the provider binding: overlay_refs route
+# BOTH seats to qwen35 instead of the loadouts' default `provider: stub`.
+#
+# Pre-declared PASS/FAIL criterion (committed BEFORE the first ledger event):
+# see docs/research/2026-07-04-wr2-movement-bonus-llm-pilot-prereg.md.
+#
+# incentive-visibility note (carried from recon, must ride with any result):
+# the moved-shooter accuracy bonus (MOVEMENT_SINCE_FIRE_BONUS, reducers/
+# weapons.py) is NEVER threaded into ModelSOPilotObservation or the persona
+# system prompts (contracts_data/pilots/personas/berserker.yaml, sniper.yaml)
+# — an LLM pilot on this wiring has NO way to perceive the bonus from its
+# prompt. A PASS here would show LLM-vs-stub behavioral divergence, NOT
+# incentive-sensing.
+experiment_id: wr2_movement_bonus_llm_pilot_v1
+arms:
+  - arm_id: qwen35_foundry
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_light
+    overlay_refs:
+      - qwen35_berserker
+      - qwen35
+    cards_enabled: false
+# seed_range_count reduced 10 -> 3 BEFORE the first ledger event, per the
+# latency-driven re-disclosure rule (see the prereg doc's "Latency
+# reality-check" section): a timing probe on seed 7000 measured ~19s/tick
+# average (two mechs' sequential LLM decisions per tick, occasional 30s
+# client-timeout fallbacks), making the originally-registered 10-seed/20-cell
+# battery a multi-hour sequential run impractical within this session. 3
+# seeds x seed_matched_side_swap = 6 cells is disclosed here as the
+# practically executable reduction, decided BEFORE any cell of THIS
+# experiment_id ran (the seed-7000 timing probe used its own throwaway
+# ledger, /tmp/so-wr2-llm/probe_seed7000.sqlite3, never registered under this
+# experiment_id, and was itself unscored/killed by tool timeout at tick 6 —
+# no MATCH_SCORED event exists for it).
+seed_battery:
+  seed_range_start: 7000
+  seed_range_count: 3
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: foundry
