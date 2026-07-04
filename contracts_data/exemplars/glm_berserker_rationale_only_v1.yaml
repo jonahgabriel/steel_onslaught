@@ -1,0 +1,50 @@
+schema_version: 0.1.0
+kind: steel_onslaught.exemplar_pack
+pack_id: pack.glm.berserker_rationale_only_v1
+display_name: GLM-5.2 Berserker Decision Trace v1 — RATIONALE-ONLY projection (narrated doctrine, no action distribution; Phase-1 ablation)
+provenance:
+  pilot_kind: llm
+  model_id: glm-5.2
+  persona_id: berserker
+projection: rationale_only
+slices:
+- match_id: match.01KWN5162W2NZECYXZ0GKDCSWJ
+  event_ids:
+  - 01KWN51MQ5SBY115E397E41XY6
+  - 01KWN52Z28AEG9JNHMZ5JYKQTT
+  - 01KWN549KGJQJHY52Y1ZJW9QKT
+  - 01KWN55M87M3B5B0WZHN20J4XJ
+  - 01KWN571VQ4742J86JN1CJBWHV
+  - 01KWN585P0MYN1W7SHQDAGRD2C
+  - 01KWN595JR1BPP9N1DJQEF4H3Y
+  - 01KWN5AC7V503PMZKKPQ36BKDX
+  - 01KWN5B48E8GQR5CES1TC10JHY
+  - 01KWN5C3RKWSDENJVYX5B7H9KE
+  - 01KWN5CZ9ADZB99HBHEZF37FJT
+  - 01KWN5EDJFWAQRFQFHJS9E5F66
+  - 01KWN5F32PFMBH85Q4B461PHN0
+  - 01KWN5FQME349YG0W1G627111D
+  - 01KWN5GN1K6Y22ZHSA0MVFZWK5
+  - 01KWN5HB3CX7VBZ4XDAR37YJTA
+  - 01KWN5HCVY8HS4RGGHTT5VYKCX
+lineage: []
+content: |-
+  match match.01KWN5162W2NZECYXZ0GKDCSWJ:
+  tick 1: Enemy undetected—charge forward to close range and force engagement.
+  tick 4: Enemy undetected — must close range immediately to find and destroy them.
+  tick 7: Machine gun is ready and enemy is within range 12 at distance 10 — fire immediately and close for shrapnel thrower next tick.
+  tick 10: Closing distance to bring the Shrapnel Thrower into range and achieve point-blank annihilation.
+  tick 13: Enemy is point-blank and both guns are hot — firing the harder-hitting shrapnel thrower first for maximum pain.
+  tick 16: Enemy is point-blank at 4.1 and the MG is ready — fire immediately and save the shrapnel thrower for next tick.
+  tick 19: Enemy is point-blank at 4.2 units — maximum damage shrapnel thrower first, then machine gun next tick.
+  tick 22: Enemy is point-blank and the machine gun is ready — fire immediately.
+  tick 24: Enemy is point-blank at 4.2 units and the machine gun is ready — unleash everything immediately.
+  tick 27: Enemy is point-blank at range 4 — unleashing the shrapnel thrower for maximum close-range damage.
+  tick 30: Enemy is point-blank and MG is ready — unleash everything the instant it can fire.
+  tick 33: Enemy at point-blank range—unleash the shrapnel thrower for maximum damage immediately.
+  tick 36: Enemy is point-blank and machine gun is ready — fire immediately.
+  tick 39: Enemy is point-blank at 4.2 distance and shrapnel thrower hits hardest at 12 damage—unleash maximum fury.
+  tick 42: Enemy is point-blank at 4.1 distance and the machine gun is ready - fire immediately for maximum aggression.
+  tick 45: Enemy is point-blank and shrapnel thrower hits hardest — unleash maximum damage immediately.
+  outcome: winner=player.a (last_mech_standing)
+content_hash: 9a975011571186041955dee23efd8047b7d1344ba1ddbaa8e64fd6e1a7819d05

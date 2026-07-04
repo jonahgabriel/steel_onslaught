@@ -17,7 +17,7 @@ import yaml  # type: ignore[import-untyped]
 
 from steel_onslaught.battery.runner import run_battery_pass
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
-from tests.battery.conftest import PASSIVE_B, make_experiment
+from tests.battery.conftest import PASSIVE_A, PASSIVE_B, make_experiment
 
 _LOADOUTS_DIR = Path("contracts_data/loadouts")
 
@@ -48,6 +48,28 @@ def test_battery_refuses_human_piloted_arm(tmp_path: Path, ledger_path: Path) ->
         run_battery_pass(experiment, ledger_path=ledger_path)
     # Refusal fires at prepare time — after contract registration, before any
     # cell runs: the ledger holds ZERO match events.
+    assert SQLiteLedger(ledger_path).read_match_ids() == []
+
+
+@pytest.mark.unit
+def test_stock_battery_refuses_exemplar_declaring_experiment(ledger_path: Path) -> None:
+    """A v2 experiment whose arms declare exemplar_refs must NOT run through the
+    stock (non-injecting) battery path — that would run the fed arms CLEAN and
+    silently void the pre-registered binding. Refuse loudly, before any cell,
+    and point at the registered exemplar driver."""
+    experiment = make_experiment(
+        schema_version=2,
+        arms=[
+            {
+                "arm_id": "fed",
+                "loadout_a_ref": PASSIVE_A,
+                "loadout_b_ref": PASSIVE_B,
+                "exemplar_refs": ["pack.glm.berserker_v1"],
+            }
+        ],
+    )
+    with pytest.raises(ValueError, match="exemplar_arms_require_driver"):
+        run_battery_pass(experiment, ledger_path=ledger_path)
     assert SQLiteLedger(ledger_path).read_match_ids() == []
 
 

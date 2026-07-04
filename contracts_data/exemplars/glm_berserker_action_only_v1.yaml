@@ -1,0 +1,50 @@
+schema_version: 0.1.0
+kind: steel_onslaught.exemplar_pack
+pack_id: pack.glm.berserker_action_only_v1
+display_name: GLM-5.2 Berserker Decision Trace v1 — ACTION-ONLY projection (action mix, no rationale; Phase-1 ablation)
+provenance:
+  pilot_kind: llm
+  model_id: glm-5.2
+  persona_id: berserker
+projection: action_only
+slices:
+- match_id: match.01KWN5162W2NZECYXZ0GKDCSWJ
+  event_ids:
+  - 01KWN51MQ5SBY115E397E41XY6
+  - 01KWN52Z28AEG9JNHMZ5JYKQTT
+  - 01KWN549KGJQJHY52Y1ZJW9QKT
+  - 01KWN55M87M3B5B0WZHN20J4XJ
+  - 01KWN571VQ4742J86JN1CJBWHV
+  - 01KWN585P0MYN1W7SHQDAGRD2C
+  - 01KWN595JR1BPP9N1DJQEF4H3Y
+  - 01KWN5AC7V503PMZKKPQ36BKDX
+  - 01KWN5B48E8GQR5CES1TC10JHY
+  - 01KWN5C3RKWSDENJVYX5B7H9KE
+  - 01KWN5CZ9ADZB99HBHEZF37FJT
+  - 01KWN5EDJFWAQRFQFHJS9E5F66
+  - 01KWN5F32PFMBH85Q4B461PHN0
+  - 01KWN5FQME349YG0W1G627111D
+  - 01KWN5GN1K6Y22ZHSA0MVFZWK5
+  - 01KWN5HB3CX7VBZ4XDAR37YJTA
+  - 01KWN5HCVY8HS4RGGHTT5VYKCX
+lineage: []
+content: |-
+  match match.01KWN5162W2NZECYXZ0GKDCSWJ:
+  tick 1: move(direction=toward_enemy) confidence=0.9
+  tick 4: move(direction=toward_enemy) confidence=0.85
+  tick 7: fire_weapon(weapon_id=weapon.light.machine_gun) confidence=0.85
+  tick 10: move(direction=toward_enemy) confidence=0.9
+  tick 13: fire_weapon(weapon_id=weapon.light.shrapnel_thrower) confidence=0.95
+  tick 16: fire_weapon(weapon_id=weapon.light.machine_gun) confidence=0.95
+  tick 19: fire_weapon(weapon_id=weapon.light.shrapnel_thrower) confidence=0.95
+  tick 22: fire_weapon(weapon_id=weapon.light.machine_gun) confidence=0.95
+  tick 24: fire_weapon(weapon_id=weapon.light.machine_gun) confidence=0.95
+  tick 27: fire_weapon(weapon_id=weapon.light.shrapnel_thrower) confidence=0.95
+  tick 30: fire_weapon(weapon_id=weapon.light.machine_gun) confidence=0.95
+  tick 33: fire_weapon(weapon_id=weapon.light.shrapnel_thrower) confidence=0.95
+  tick 36: fire_weapon(weapon_id=weapon.light.machine_gun) confidence=0.95
+  tick 39: fire_weapon(weapon_id=weapon.light.shrapnel_thrower) confidence=0.95
+  tick 42: fire_weapon(weapon_id=weapon.light.machine_gun) confidence=0.95
+  tick 45: fire_weapon(weapon_id=weapon.light.shrapnel_thrower) confidence=0.95
+  outcome: winner=player.a (last_mech_standing)
+content_hash: 1db17f061ea91d867c85029b1404c64e8de47555b792e07b57539bb692968656

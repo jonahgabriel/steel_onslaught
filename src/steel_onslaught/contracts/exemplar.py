@@ -31,6 +31,7 @@ module owns the contract models and the file/registry I/O.
 from __future__ import annotations
 
 import hashlib
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -48,6 +49,37 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 DEFAULT_EXEMPLARS_DIR = Path(__file__).parent.parent.parent.parent / ("contracts_data/exemplars")
+
+
+class ExemplarProjection(StrEnum):
+    """Which channel of a decision trace a pack materializes (Phase-1 ablation).
+
+    The Phase-0 direction asymmetry (a local model absorbed a frontier trace's
+    ACTION mix; a frontier model tracked a local trace's NARRATED doctrine, not
+    its actions) implies rationale text and the action distribution are
+    *separable transfer channels*. A projection redacts one channel at
+    extraction time so a variant pack isolates the other:
+
+    - ``FULL`` — the whole decision line (action + params + confidence + `` ::
+      rationale``). The default; byte-identical to the pre-Phase-1 extractor,
+      so every pack curated before this field existed re-verifies unchanged.
+    - ``ACTION_ONLY`` — action + params + confidence, rationale text dropped
+      (the action distribution with no prose).
+    - ``RATIONALE_ONLY`` — the narrated rationale, action/params/confidence
+      dropped (the doctrine prose with no action distribution).
+
+    The projection is a deterministic function of the extraction, applied at
+    curation AND re-applied at ``verify_pack_extraction`` time, so a projected
+    pack still self-checks against its source ledger — it is NOT a hand-edit.
+    Match-outcome lines (``VICTORY_DECLARED``) are channel-neutral (neither
+    action-mix nor rationale) and are carried IDENTICALLY under every
+    projection, so the won/lost signal never confounds the action-vs-rationale
+    contrast.
+    """
+
+    FULL = "full"
+    ACTION_ONLY = "action_only"
+    RATIONALE_ONLY = "rationale_only"
 
 
 class ExemplarPackIntegrityError(ValueError):
@@ -117,6 +149,13 @@ class ModelSOExemplarPack(BaseModel):
     pack_id: ExemplarPackId
     display_name: str = Field(min_length=1)
     provenance: ModelSOExemplarProvenance
+    projection: ExemplarProjection = Field(
+        default=ExemplarProjection.FULL,
+        description="Which decision channel ``content`` materializes (Phase-1 "
+        "ablation). Defaults to FULL so pre-Phase-1 packs load and hash "
+        "unchanged; a redacted projection is re-applied at re-extraction so "
+        "the pack still self-checks against its ledger.",
+    )
     slices: tuple[ModelSOExemplarSliceRef, ...] = Field(min_length=1)
     lineage: tuple[ExemplarPackId, ...] = Field(
         default=(),
@@ -250,6 +289,7 @@ __all__ = [
     "ExemplarLineageError",
     "ExemplarPackIntegrityError",
     "ExemplarPackRegistry",
+    "ExemplarProjection",
     "ExemplarProvenanceMismatchError",
     "ExemplarResolutionError",
     "ModelSOExemplarPack",

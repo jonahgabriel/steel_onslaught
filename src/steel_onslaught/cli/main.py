@@ -31,6 +31,7 @@ from steel_onslaught.cli.serve import serve_command
 from steel_onslaught.contracts.arena import load_arena
 from steel_onslaught.contracts.exemplar import (
     ExemplarLineageError,
+    ExemplarProjection,
     ExemplarResolutionError,
     ModelSOExemplarPack,
     ModelSOExemplarProvenance,
@@ -402,6 +403,19 @@ def replay_command(
     ),
 )
 @click.option(
+    "--projection",
+    type=click.Choice([p.value for p in ExemplarProjection]),
+    default=ExemplarProjection.FULL.value,
+    show_default=True,
+    help=(
+        "Which decision channel the pack materializes (Phase-1 ablation): "
+        "full (action + rationale), action_only (action distribution, no "
+        "prose), or rationale_only (doctrine prose, no action distribution). "
+        "The projection is re-applied at re-extraction so the pack still "
+        "self-checks against its ledger — it is not a hand-edit."
+    ),
+)
+@click.option(
     "--out",
     "out_path",
     type=click.Path(dir_okay=False, path_type=Path),
@@ -416,6 +430,7 @@ def exemplar_curate_command(
     display_name: str,
     limit: int,
     lineage_ids: tuple[str, ...],
+    projection: str,
     out_path: Path,
 ) -> None:
     """Curate an exemplar pack from one seat's recorded decision trace.
@@ -491,16 +506,18 @@ def exemplar_curate_command(
             f"exactly one of each (Phase 0 is model-to-model only)"
         )
 
+    projection_enum = ExemplarProjection(projection)
     slice_ref = ModelSOExemplarSliceRef(
         match_id=match_id, event_ids=tuple(e.event_id for e in selected)
     )
-    content = extract_exemplar_text(events, [slice_ref])
+    content = extract_exemplar_text(events, [slice_ref], projection=projection_enum)
     pack = ModelSOExemplarPack(
         pack_id=pack_id,
         display_name=display_name,
         provenance=ModelSOExemplarProvenance(
             pilot_kind="llm", model_id=models[0], persona_id=personas[0]
         ),
+        projection=projection_enum,
         slices=(slice_ref,),
         lineage=lineage_ids,
         content=content,

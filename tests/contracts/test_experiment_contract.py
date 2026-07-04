@@ -9,6 +9,7 @@ runtime from a master seed.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 import yaml  # type: ignore[import-untyped]
@@ -166,6 +167,72 @@ class TestContentHashAndLoader:
     def test_default_experiments_dir_points_at_contracts_data(self) -> None:
         assert DEFAULT_EXPERIMENTS_DIR.name == "experiments"
         assert DEFAULT_EXPERIMENTS_DIR.parent.name == "contracts_data"
+
+
+class TestVersionedExemplarSchema:
+    """Phase-1: exemplar arms are first-class at schema_version 2, and the v1
+    hashed surface is FROZEN — grown by a version, never edited in place."""
+
+    # The exact content hashes the Phase-0 batteries registered in their ledgers
+    # (docs/research/2026-07-03-exemplar-phase0-results.md §§1,3). Adding the
+    # Phase-1 schema_version + exemplar_refs fields must NOT change them.
+    PHASE0_HASHES: ClassVar[dict[str, str]] = {
+        "exemplar_glm_to_qwen35_v1": (
+            "b859e2bc02fb6ce0875723673762716df37a2903521b7765fc8f18c1a2d7c264"
+        ),
+        "exemplar_qwen35_to_glm_v1": (
+            "422303a286a29092f206a7844b19d0deac3c6b338eb78d693f0428087d68a702"
+        ),
+    }
+
+    def test_default_schema_version_is_one(self) -> None:
+        assert _experiment().schema_version == 1
+
+    def test_v1_arm_rejects_exemplar_refs(self) -> None:
+        # The v1 hash never covered the exemplar surface; declaring refs at v1
+        # would grow a hashed surface in place — refused.
+        with pytest.raises(ValidationError, match="exemplar_refs_require_schema_v2"):
+            _experiment(arms=[_arm(exemplar_refs=["pack.glm.berserker_v1"])])
+
+    def test_v2_arm_accepts_exemplar_refs(self) -> None:
+        exp = _experiment(
+            schema_version=2, arms=[_arm(exemplar_refs=["pack.glm.berserker_v1"]), _arm("arm_two")]
+        )
+        assert exp.arms[0].exemplar_refs == ("pack.glm.berserker_v1",)
+        assert exp.arms[1].exemplar_refs == ()
+
+    def test_recorded_phase0_hashes_still_validate(self) -> None:
+        # THE pre-registration invariant: every hash registered before the
+        # Phase-1 fields existed must re-validate byte-identically.
+        for stem, want in self.PHASE0_HASHES.items():
+            exp = load_experiment(DEFAULT_EXPERIMENTS_DIR / f"{stem}.yaml")
+            assert exp.schema_version == 1
+            assert experiment_content_hash(exp) == want
+
+    def test_v1_hash_ignores_the_new_fields(self) -> None:
+        # A v1 experiment built with the model today must hash the SAME as the
+        # canonical JSON of only its v1 fields (the frozen surface).
+        import hashlib
+        import json
+
+        exp = _experiment()
+        legacy = exp.model_dump(mode="json")
+        legacy.pop("schema_version", None)
+        for arm in legacy["arms"]:
+            arm.pop("exemplar_refs", None)
+        want = hashlib.sha256(
+            json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        assert experiment_content_hash(exp) == want
+
+    def test_v2_exemplar_refs_change_the_hash(self) -> None:
+        # v2's first-class surface DOES enter the hash (that is the point).
+        without = _experiment(schema_version=2, arms=[_arm("arm_one"), _arm("arm_two")])
+        with_refs = _experiment(
+            schema_version=2,
+            arms=[_arm("arm_one", exemplar_refs=["pack.glm.berserker_v1"]), _arm("arm_two")],
+        )
+        assert experiment_content_hash(without) != experiment_content_hash(with_refs)
 
 
 class TestShippedExperiments:

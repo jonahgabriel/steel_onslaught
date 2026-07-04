@@ -1,0 +1,97 @@
+# PRE-REGISTERED experiment — exemplar cross-pollination PHASE 1 (ablation).
+#
+# Question (from Phase-0's direction asymmetry, W-E handoff item 9): the
+# Phase-0 primary showed a LOCAL model (qwen35 sniper) absorb a FRONTIER
+# trace's ACTION mix (imitation-that-wins), while the secondary showed a
+# frontier model track a local trace's NARRATED doctrine, not its actions.
+# Working hypothesis: rationale text and the action distribution are SEPARABLE
+# transfer channels. This experiment ablates the two channels on the one
+# direction that is FREE (frontier trace -> local qwen35): it feeds three
+# projections of the SAME committed GLM berserker winning trace and measures
+# which channel carries the transfer.
+#
+# SCHEMA VERSION 2 (Phase-1 first-class exemplar surface). The Phase-0
+# experiments are schema_version 1 and carry their arm->pack binding in the
+# committed driver's EXEMPLAR_BINDINGS table (growing the v1 hashed surface
+# would have invalidated every registered Phase-0 hash). Phase-1 folds the
+# binding into first-class per-arm `exemplar_refs`, added to the hashed surface
+# ONLY at schema_version >= 2 — every v1 hash still validates byte-identically
+# (contracts/experiment.py::experiment_content_hash is version-gated). The
+# binding is therefore IN this pre-registered contract, mechanically, not in a
+# side table.
+#
+# Arms (all four share the identical config except the injected packs; the
+# SUBJECT is the qwen35 sniper on the light scout hull, seat A / loadout_a +
+# overlay qwen35; the fixed opponent is the STUB berserker on the identical
+# light hull — deterministic, zero metered calls):
+#   control        -> no packs (the Phase-0 primary control, re-run on the
+#                     same seeds as an internal anchor)
+#   action_only    -> pack.glm.berserker_action_only_v1 (action mix, no prose)
+#   rationale_only -> pack.glm.berserker_rationale_only_v1 (doctrine prose, no
+#                     action distribution)
+#   full_pack      -> pack.glm.berserker_v1 (REPLICATION ANCHOR: the exact
+#                     Phase-0 primary exemplar_fed arm, same seeds 9000-9009,
+#                     so full_pack should reproduce imitation-that-wins)
+#
+# All three variant packs slice the IDENTICAL 17 events (16 decisions + the
+# outcome line) of the same source match (match.01KWN5162W2NZECYXZ0GKDCSWJ,
+# the clean W-C real-vs-real GLM win, seed 101) — the ONLY difference between
+# action_only and rationale_only is the redacted channel, so the contrast is a
+# clean ablation. Every pack self-checks its content_hash and re-verifies
+# against the source ledger under its declared projection (never hand-edited).
+#
+# COST: every arm is the local qwen35 sniper vs the deterministic stub
+# berserker. ZERO metered GLM calls — the GLM trace is STATIC (already
+# committed). max_calls_per_arm is intentionally null (local + unmetered; the
+# driver is sequential, concurrency 1).
+#
+# Sizing: 10 seeds x 2 sides = 20 cells/arm (N=20 pairs per arm-vs-control
+# comparison). The win-rate channel is UNDERPOWERED (Phase-0 §4, same as the
+# primary); the pre-registered primary readout is the per-tick behavioral
+# channel (~600-2000 subject LLM decisions/arm feed the action-category TV and
+# engagement-range drift), adequately powered at the 0.10 TV margin.
+#
+# Do NOT execute via stock `so battery` (it has no injection surface and the
+# runner now REFUSES an exemplar-declaring experiment loudly — see
+# battery/runner.py::_refuse_exemplar_declaring_experiment). Execution goes
+# through the committed Phase-1 driver
+# (docs/research/2026-07-04-exemplar-phase1-battery-driver.py); the report
+# projection is stock `so battery --report-only`.
+schema_version: 2
+experiment_id: exemplar_ablation_glm_to_qwen35_v1
+arms:
+  - arm_id: control
+    loadout_a_ref: example_llm_sniper_light
+    loadout_b_ref: example_llm_berserker_light
+    overlay_refs: ["qwen35"]
+    exemplar_refs: []
+    cards_enabled: false
+  - arm_id: action_only
+    loadout_a_ref: example_llm_sniper_light
+    loadout_b_ref: example_llm_berserker_light
+    overlay_refs: ["qwen35"]
+    exemplar_refs: ["glm_berserker_action_only_v1"]
+    cards_enabled: false
+  - arm_id: rationale_only
+    loadout_a_ref: example_llm_sniper_light
+    loadout_b_ref: example_llm_berserker_light
+    overlay_refs: ["qwen35"]
+    exemplar_refs: ["glm_berserker_rationale_only_v1"]
+    cards_enabled: false
+  - arm_id: full_pack
+    loadout_a_ref: example_llm_sniper_light
+    loadout_b_ref: example_llm_berserker_light
+    overlay_refs: ["qwen35"]
+    exemplar_refs: ["glm_berserker_v1"]
+    cards_enabled: false
+seed_battery:
+  seed_range_start: 9000
+  seed_range_count: 10
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - arm_vs_arm_decisiveness
+  - action_category_divergence
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: open_field

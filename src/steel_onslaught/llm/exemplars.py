@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from steel_onslaught.contracts.exemplar import (
     ExemplarLineageError,
     ExemplarPackIntegrityError,
+    ExemplarProjection,
     exemplar_content_hash,
 )
 from steel_onslaught.contracts.pilot_overlay import ModelSOResolvedPilotRecord
@@ -60,33 +61,46 @@ def _format_params(params: dict[str, object]) -> str:
     return ", ".join(f"{key}={value}" for key, value in sorted(params.items()))
 
 
-def _format_decision(env: ModelSOEventEnvelope) -> str:
+def _format_decision(env: ModelSOEventEnvelope, projection: ExemplarProjection) -> str:
     payload = env.payload
+    rationale = payload.get("rationale")
+    if projection is ExemplarProjection.RATIONALE_ONLY:
+        # Doctrine prose only — no action, params, or confidence.
+        return f"tick {env.tick}: {rationale}" if rationale else f"tick {env.tick}:"
     action = str(payload.get("action", ""))
     raw_params = payload.get("action_params", {})
     params = raw_params if isinstance(raw_params, dict) else {}
     confidence = payload.get("confidence", 0.0)
     line = f"tick {env.tick}: {action}({_format_params(params)}) confidence={confidence}"
-    rationale = payload.get("rationale")
+    if projection is ExemplarProjection.ACTION_ONLY:
+        # Action distribution only — rationale prose dropped.
+        return line
     if rationale:
         line += f" :: {rationale}"
     return line
 
 
-def _format_plan(env: ModelSOEventEnvelope) -> str:
+def _format_plan(env: ModelSOEventEnvelope, projection: ExemplarProjection) -> str:
     payload = env.payload
+    rationale = payload.get("rationale")
+    if projection is ExemplarProjection.RATIONALE_ONLY:
+        return f"tick {env.tick}: {rationale}" if rationale else f"tick {env.tick}:"
     registers = payload.get("registers", [])
     cards = ", ".join(
         str(register.get("card_id", "")) for register in registers if isinstance(register, dict)
     )
     line = f"tick {env.tick}: plan_committed[{cards}]"
-    rationale = payload.get("rationale")
+    if projection is ExemplarProjection.ACTION_ONLY:
+        return line
     if rationale:
         line += f" :: {rationale}"
     return line
 
 
-def _format_victory(env: ModelSOEventEnvelope) -> str:
+def _format_victory(env: ModelSOEventEnvelope, projection: ExemplarProjection) -> str:
+    # Channel-neutral: the match outcome is neither action-mix nor rationale,
+    # so it rides IDENTICALLY under every projection (the won/lost signal never
+    # confounds the action-vs-rationale ablation contrast).
     payload = env.payload
     return f"outcome: winner={payload.get('winner_player_id')} ({payload.get('reason')})"
 
@@ -101,6 +115,8 @@ _FORMATTERS = {
 def extract_exemplar_text(
     events: Sequence[ModelSOEventEnvelope],
     slices: Sequence[ModelSOExemplarSliceRef],
+    *,
+    projection: ExemplarProjection = ExemplarProjection.FULL,
 ) -> str:
     """Pure extraction: ``(ledger events, slice refs) -> formatted exemplar text``.
 
@@ -109,6 +125,12 @@ def extract_exemplar_text(
     from *events*, or one whose type is outside
     :data:`SUPPORTED_EXEMPLAR_EVENT_TYPES`, raises
     :class:`ExemplarPackIntegrityError` loudly.
+
+    *projection* selects which decision channel is materialized (Phase-1
+    ablation). ``FULL`` (default) is byte-identical to the pre-Phase-1
+    extractor; ``ACTION_ONLY`` drops rationale prose; ``RATIONALE_ONLY`` drops
+    the action distribution. ``VICTORY_DECLARED`` outcome lines are identical
+    under every projection.
     """
     by_key: dict[tuple[str, str], ModelSOEventEnvelope] = {
         (env.match_id, env.event_id): env for env in events
@@ -132,7 +154,7 @@ def extract_exemplar_text(
                     f"{env.event_type.value!r}; exemplar slices may only reference "
                     f"[{supported}]"
                 )
-            lines.append(formatter(env))
+            lines.append(formatter(env, projection))
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
@@ -140,8 +162,12 @@ def extract_exemplar_text(
 def verify_pack_extraction(
     pack: ModelSOExemplarPack, events: Sequence[ModelSOEventEnvelope]
 ) -> None:
-    """A pack whose hash does not match its re-extracted content fails loudly."""
-    extracted = extract_exemplar_text(events, pack.slices)
+    """A pack whose hash does not match its re-extracted content fails loudly.
+
+    Re-extraction re-applies the pack's declared ``projection`` so a redacted
+    variant self-checks against its source ledger exactly like a full pack.
+    """
+    extracted = extract_exemplar_text(events, pack.slices, projection=pack.projection)
     if extracted != pack.content:
         raise ExemplarPackIntegrityError(
             f"content_mismatch: pack {pack.pack_id!r} content (hash "

@@ -26,6 +26,7 @@ import pytest
 from steel_onslaught.contracts.exemplar import (
     ExemplarLineageError,
     ExemplarPackIntegrityError,
+    ExemplarProjection,
     ModelSOExemplarPack,
     ModelSOExemplarProvenance,
     ModelSOExemplarSliceRef,
@@ -170,6 +171,106 @@ def test_unsupported_event_type_fails_loudly() -> None:
     tick_event = _event(SOEventType.MATCH_TICK, {}, tick=1, event_id=_EID_1)
     with pytest.raises(ExemplarPackIntegrityError, match="unsupported_exemplar_event_type"):
         extract_exemplar_text([tick_event], [_slice((_EID_1,))])
+
+
+# ---------------------------------------------------------------------------
+# Projection channels — action-only / rationale-only ablation (Phase-1)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_projection_full_is_byte_identical_to_default() -> None:
+    """FULL must equal the pre-Phase-1 extractor byte-for-byte so every pack
+    curated before the field existed re-verifies unchanged."""
+    events = [
+        _decision(tick=1, event_id=_EID_1),
+        _decision(tick=2, event_id=_EID_2, rationale="Hold the line."),
+        _victory(event_id=_EID_V),
+    ]
+    slices = [_slice((_EID_1, _EID_2, _EID_V))]
+    assert extract_exemplar_text(events, slices) == extract_exemplar_text(
+        events, slices, projection=ExemplarProjection.FULL
+    )
+
+
+@pytest.mark.unit
+def test_projection_action_only_drops_rationale_keeps_action() -> None:
+    events = [_decision(tick=1, event_id=_EID_1), _victory(event_id=_EID_V)]
+    text = extract_exemplar_text(
+        events, [_slice((_EID_1, _EID_V))], projection=ExemplarProjection.ACTION_ONLY
+    )
+    assert "tick 1: move(direction=toward_enemy) confidence=0.9" in text
+    assert " :: " not in text  # rationale prose gone
+    assert "Press the attack." not in text
+    # the channel-neutral outcome still rides
+    assert "outcome: winner=player.a (last_mech_standing)" in text
+
+
+@pytest.mark.unit
+def test_projection_rationale_only_drops_action_keeps_prose() -> None:
+    events = [_decision(tick=1, event_id=_EID_1), _victory(event_id=_EID_V)]
+    text = extract_exemplar_text(
+        events, [_slice((_EID_1, _EID_V))], projection=ExemplarProjection.RATIONALE_ONLY
+    )
+    assert "tick 1: Press the attack." in text
+    assert "move(" not in text  # action distribution gone
+    assert "confidence=" not in text
+    # outcome is channel-neutral and still carried
+    assert "outcome: winner=player.a (last_mech_standing)" in text
+
+
+@pytest.mark.unit
+def test_projection_rationale_only_handles_missing_rationale() -> None:
+    events = [_decision(tick=1, event_id=_EID_1, rationale=None)]
+    text = extract_exemplar_text(
+        events, [_slice((_EID_1,))], projection=ExemplarProjection.RATIONALE_ONLY
+    )
+    assert "tick 1:" in text
+    assert "move(" not in text
+
+
+@pytest.mark.unit
+def test_projected_pack_self_checks_and_reverifies_against_ledger() -> None:
+    """A redacted pack goes through the same integrity path as a full pack:
+    content_hash self-check at load + re-extraction (with the pack's declared
+    projection) against the source ledger."""
+    events = [_decision(tick=1, event_id=_EID_1), _victory(event_id=_EID_V)]
+    slice_ref = _slice((_EID_1, _EID_V))
+    content = extract_exemplar_text(events, [slice_ref], projection=ExemplarProjection.ACTION_ONLY)
+    pack = ModelSOExemplarPack(
+        pack_id="pack.test.action_only_v1",
+        display_name="Action-only variant",
+        provenance=ModelSOExemplarProvenance(
+            pilot_kind="llm", model_id="stub", persona_id="berserker"
+        ),
+        projection=ExemplarProjection.ACTION_ONLY,
+        slices=(slice_ref,),
+        content=content,
+        content_hash=exemplar_content_hash(content),
+    )
+    verify_pack_extraction(pack, events)  # does not raise
+
+
+@pytest.mark.unit
+def test_projection_mismatch_between_content_and_declared_channel_is_loud() -> None:
+    """Declaring ACTION_ONLY but shipping FULL content must fail re-extraction —
+    a projected pack cannot be a disguised hand-edit."""
+    events = [_decision(tick=1, event_id=_EID_1), _victory(event_id=_EID_V)]
+    slice_ref = _slice((_EID_1, _EID_V))
+    full_content = extract_exemplar_text(events, [slice_ref])  # FULL bytes
+    pack = ModelSOExemplarPack(
+        pack_id="pack.test.mislabeled_v1",
+        display_name="Mislabeled",
+        provenance=ModelSOExemplarProvenance(
+            pilot_kind="llm", model_id="stub", persona_id="berserker"
+        ),
+        projection=ExemplarProjection.ACTION_ONLY,  # claims action-only …
+        slices=(slice_ref,),
+        content=full_content,  # … but carries FULL bytes
+        content_hash=exemplar_content_hash(full_content),
+    )
+    with pytest.raises(ExemplarPackIntegrityError, match="content_mismatch"):
+        verify_pack_extraction(pack, events)
 
 
 # ---------------------------------------------------------------------------

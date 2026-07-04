@@ -174,6 +174,26 @@ def _prepare_seat(
     )
 
 
+def _refuse_exemplar_declaring_experiment(experiment: ModelSOBatteryExperiment) -> None:
+    """Stock battery execution NEVER injects exemplar packs (it has no
+    injection surface), so a v2 experiment whose arms declare ``exemplar_refs``
+    would run those arms CLEAN — silently voiding the pre-registered exemplar
+    binding. Refuse loudly and point at the registered exemplar driver. The
+    report-only projection path (which reads the ledger, not the arm refs) is
+    unaffected; only live execution is gated.
+    """
+    declaring = [arm.arm_id for arm in experiment.arms if arm.exemplar_refs]
+    if declaring:
+        raise ValueError(
+            f"exemplar_arms_require_driver: experiment {experiment.experiment_id!r} arms "
+            f"{declaring} declare exemplar_refs, but stock `so battery` execution has no "
+            f"injection surface and would run them CLEAN — voiding the pre-registered "
+            f"binding. Run exemplar experiments through the registered exemplar driver "
+            f"(docs/research/2026-07-04-exemplar-phase1-battery-driver.py); use "
+            f"`so battery --report-only` for the projection."
+        )
+
+
 def _prepare_arm(
     arm: ModelSOBatteryArm,
     *,
@@ -375,6 +395,7 @@ def run_battery_pass(
     ``--loop`` is exactly this function in a sleep/repeat wrapper (CLI).
     """
     say: _Echo = echo if echo is not None else (lambda _line: None)
+    _refuse_exemplar_declaring_experiment(experiment)
     content_hash = register_or_verify_experiment(ledger_path, experiment)
 
     catalog = MatchContractCatalog.load(contracts_data_dir)

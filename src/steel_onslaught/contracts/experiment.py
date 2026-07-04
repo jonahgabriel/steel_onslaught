@@ -102,6 +102,15 @@ class ModelSOBatteryArm(BaseModel):
     loadout_b_ref: str = Field(min_length=1)
     overlay_refs: tuple[str, ...] = Field(default=(), max_length=2)
     cards_enabled: bool = False
+    exemplar_refs: tuple[str, ...] = Field(
+        default=(),
+        description="Exemplar-pack refs injected into the SUBJECT seat's prompt "
+        "(Phase-1 first-class binding). ONLY valid at ``schema_version >= 2``; a "
+        "v1 experiment must leave this empty (the binding lived in the driver's "
+        "pre-registered table before this field existed). Packs resolve against "
+        "``contracts_data/exemplars/`` and travel WITH the subject configuration "
+        "through the side-swap, exactly like ``overlay_refs``.",
+    )
 
 
 class ModelSOBatteryExperiment(BaseModel):
@@ -109,6 +118,15 @@ class ModelSOBatteryExperiment(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    schema_version: Literal[1, 2] = Field(
+        default=1,
+        description="Contract schema version. v1 (default, implicit for every "
+        "pre-Phase-1 contract) has NO exemplar surface — its content hash is "
+        "computed over the v1 field set ONLY, so every hash registered before "
+        "this field existed re-validates byte-identically. v2 adds first-class "
+        "per-arm ``exemplar_refs`` to the hashed surface. The hashed surface is "
+        "GROWN by a new version, never edited in place.",
+    )
     experiment_id: ExperimentToken
     arms: tuple[ModelSOBatteryArm, ...] = Field(min_length=1)
     seed_battery: tuple[Annotated[int, Field(ge=0)], ...] | ModelSOSeedRange
@@ -148,6 +166,16 @@ class ModelSOBatteryExperiment(BaseModel):
                 f"({full_battery} = {len(seeds)} seeds x {len(SO_BATTERY_SIDES)} sides); "
                 "register more seeds under a NEW experiment id instead"
             )
+        if self.schema_version < 2:
+            declaring = [arm.arm_id for arm in self.arms if arm.exemplar_refs]
+            if declaring:
+                raise ValueError(
+                    f"exemplar_refs_require_schema_v2: arms {declaring} declare "
+                    "exemplar_refs but the experiment is schema_version 1; the exemplar "
+                    "surface is a v2 addition — set schema_version: 2 (a v1 hash never "
+                    "included the exemplar surface, so growing it in place would break "
+                    "pre-registration)"
+                )
         return self
 
 
@@ -175,11 +203,20 @@ def effective_target_n(experiment: ModelSOBatteryExperiment) -> int:
 def experiment_content_hash(experiment: ModelSOBatteryExperiment) -> str:
     """sha256 hex of the contract's canonical JSON — the amendment-guard identity.
 
-    Same canonical form as ``contracts/pilot_overlay.py`` content hashes.
+    Same canonical form as ``contracts/pilot_overlay.py`` content hashes, with
+    ONE version-gated rule: the hashed surface is grown by a new schema version,
+    never edited in place. A ``schema_version == 1`` contract hashes over the v1
+    field set ONLY — the ``schema_version`` marker and every arm's Phase-1
+    ``exemplar_refs`` are excluded from the canonical form — so every hash
+    registered before those fields existed re-validates byte-identically. A
+    ``schema_version >= 2`` contract includes the full surface.
     """
-    canonical = json.dumps(
-        experiment.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
-    )
+    data = experiment.model_dump(mode="json")
+    if experiment.schema_version == 1:
+        data.pop("schema_version", None)
+        for arm in data.get("arms", []):
+            arm.pop("exemplar_refs", None)
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
