@@ -101,6 +101,18 @@ def heat_locked_indices(lock_depth: int, register_count: int) -> frozenset[int]:
     return frozenset(range(register_count - capped, register_count))
 
 
+def free_register_indices(register_count: int, lock_depth: int) -> tuple[int, ...]:
+    """A seat's FREE (unlocked, in-range) register indices at a given lock depth.
+
+    The complement of :func:`heat_locked_indices` within ``range(register_count)``
+    — the registers the pilot programs this round (the plan must cover EXACTLY
+    these). Always non-empty (heat-lock floors at one free register), so a seat is
+    never programmed to zero agency.
+    """
+    locked = heat_locked_indices(lock_depth, register_count)
+    return tuple(k for k in range(register_count) if k not in locked)
+
+
 class ModelSOSeatResolutionContext(BaseModel):
     """Everything the reducer needs to resolve ONE seat's registers this round.
 
@@ -302,6 +314,41 @@ class RegisterExecutionReducer:
     ) -> None:
         """Replay-honesty gate — see :func:`verify_register_replay`."""
         verify_register_replay(recorded, contexts, round_length, self._cards)
+
+
+class ModelSORoundResolution(BaseModel):
+    """One resolved round: the contexts the reducer folded + the emitted rows.
+
+    Captured by the runner for every plan phase it drives (the actual runtime
+    contexts, never hand-constructed), so a real match can be replay-verified at
+    the register layer: re-running the pure reducer over ``contexts`` must
+    reproduce ``resolved`` byte-for-byte (:func:`verify_register_replay_over_rounds`).
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    round_index: int = Field(ge=0)
+    round_length: int = Field(ge=1)
+    contexts: tuple[ModelSOSeatResolutionContext, ...]
+    resolved: tuple[ModelSORegisterResolvedPayload, ...]
+
+
+def verify_register_replay_over_rounds(
+    rounds: tuple[ModelSORoundResolution, ...],
+    cards: CardRegistry,
+) -> None:
+    """Replay-honesty gate over a whole match's rounds (the runtime hard gate).
+
+    For every round the runner drove, re-run the pure reducer over the exact
+    contexts it used and assert the recomputed ``REGISTER_RESOLVED`` sequence
+    matches what the match emitted — byte-for-byte, in order. Any drift (a card
+    priority edited under a recorded match, a resolution-order change) raises
+    :class:`RegisterReplayDriftError` LOUDLY. This is the register-layer analogue
+    of ``verify_replay_validity`` for match state: proven on the recorded plans
+    of a REAL match, not on hand-built fixtures.
+    """
+    for record in rounds:
+        verify_register_replay(record.resolved, record.contexts, record.round_length, cards)
 
 
 def verify_register_replay(

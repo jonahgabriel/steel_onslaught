@@ -213,6 +213,11 @@ def _build_observation(
     )
 
 
+# Public alias: the register runner (card Phase 2) builds the same per-tick
+# observation at each execution tick to resolve programmed cards into intents.
+build_observation = _build_observation
+
+
 def _decision_payload(decision: ModelSOPilotDecision) -> dict[str, Any]:
     return {
         "action": decision.action.value,

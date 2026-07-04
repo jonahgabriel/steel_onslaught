@@ -69,6 +69,8 @@ def assemble_match_live(
     pilot_registry: Any = None,
     arena: ModelSOArena | None = None,
     cards_enabled: bool = False,
+    registers_enabled: bool = False,
+    round_length: int = 5,
 ) -> LiveMatchStack:
     """Wire the full match stack and return the named composition parts.
 
@@ -108,6 +110,8 @@ def assemble_match_live(
         side_b="blue",
         arena=arena,
         cards_enabled=cards_enabled,
+        registers_enabled=registers_enabled,
+        round_length=round_length,
     )
 
     # 3. Scoring reducer — the replay-validity hard gate on the terminal event.

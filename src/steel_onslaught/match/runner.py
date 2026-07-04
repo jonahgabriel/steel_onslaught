@@ -35,7 +35,23 @@ import yaml  # type: ignore[import-untyped]
 
 from steel_onslaught.bus.protocol import EventBus
 from steel_onslaught.cards.dealer import DealerCompute, ModelSODeckState
+from steel_onslaught.cards.play import resolve_card_to_action
+from steel_onslaught.cards.program import program_for_seat
+from steel_onslaught.cards.registers import (
+    ModelSORoundResolution,
+    ModelSOSeatResolutionContext,
+    free_register_indices,
+    resolve_round,
+    verify_register_replay_over_rounds,
+)
 from steel_onslaught.cards.registry import CardRegistry, DeckRegistry
+from steel_onslaught.cards.rounds import (
+    build_plan_committed_event,
+    build_register_resolved_event,
+    is_plan_phase,
+    register_index_for_tick,
+    seat_initiative,
+)
 from steel_onslaught.contracts.arena import ModelSOArena, ModelSOArenaBlock
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
 from steel_onslaught.contracts.budget import ModelSOModuleBudget, validate_loadout_budgets
@@ -55,6 +71,8 @@ from steel_onslaught.contracts.pilot_registry import PilotSpecRegistry
 from steel_onslaught.events.card_payloads import (
     ModelSOCardsDiscardedPayload,
     ModelSOHandDealtPayload,
+    ModelSOPlanCommittedPayload,
+    ModelSORegisterResolvedPayload,
 )
 from steel_onslaught.events.envelope import (
     ModelSOEventEnvelope,
@@ -76,7 +94,7 @@ from steel_onslaught.match.state import (
 from steel_onslaught.pilots.aggressive import AggressivePilot
 from steel_onslaught.pilots.defensive import DefensivePilot
 from steel_onslaught.pilots.predictive import PredictivePilot
-from steel_onslaught.pilots.schemas import ModelSOPosition, PilotProtocol
+from steel_onslaught.pilots.schemas import ModelSOPosition, PilotProtocol, SOPilotAction
 from steel_onslaught.reducers.damage import (
     compute_armor_reduction,
     compute_effective_damage_after_vulnerability,
@@ -91,7 +109,7 @@ from steel_onslaught.reducers.movement import (
     chebyshev,
     effective_speed,
 )
-from steel_onslaught.reducers.pilot_tick import ReducerPilotTick
+from steel_onslaught.reducers.pilot_tick import ReducerPilotTick, build_observation
 from steel_onslaught.reducers.sensors import ReducerSensors
 from steel_onslaught.reducers.weapons import (
     ModelSOWeaponFiredPayload,
@@ -130,6 +148,17 @@ _INTENT_EVENT_TYPES = [
     SOEventType.MODE_SWITCH_INTENT,
     SOEventType.VENT_INTENT,
 ]
+
+# Register mode (Phase 2): a resolved register's pilot action -> the intent event
+# it emits. REMAIN / ACTIVATE_MODULE / EMERGENCY_SHUTDOWN produce no intent (they
+# are absent), matching the Phase-1 per-tick translation (pilot_tick._intent_for).
+_CARD_ACTION_TO_INTENT: dict[SOPilotAction, SOEventType] = {
+    SOPilotAction.MOVE: SOEventType.MOVE_INTENT,
+    SOPilotAction.DISENGAGE: SOEventType.MOVE_INTENT,
+    SOPilotAction.FIRE_WEAPON: SOEventType.WEAPON_FIRE_INTENT,
+    SOPilotAction.SWITCH_MODE: SOEventType.MODE_SWITCH_INTENT,
+    SOPilotAction.VENT: SOEventType.VENT_INTENT,
+}
 
 
 def load_loadout(path: Path) -> ModelSOLoadout:
@@ -246,6 +275,8 @@ class MatchRunner:
         experiment_id: str | None = None,
         arm_id: str | None = None,
         cards_enabled: bool = False,
+        registers_enabled: bool = False,
+        round_length: int = 5,
         card_registry: CardRegistry | None = None,
         deck_registry: DeckRegistry | None = None,
     ) -> None:
@@ -321,7 +352,19 @@ class MatchRunner:
         # (pure) and PUBLISHES the HAND_DEALT / CARDS_DISCARDED evidence; the
         # fold folds hands into match state and the pilots become hand-constrained.
         self._cards_enabled = cards_enabled
-        if cards_enabled:
+        # Card system (Phase 2 — programmed registers). A distinct mode: instead
+        # of the per-tick decide() loop, the runner drives ROUNDS — every
+        # ``round_length`` ticks a plan phase deals a hand, each seat programs its
+        # registers (PLAN_COMMITTED), and the execution ticks resolve register k
+        # for all seats simultaneously in priority order (REGISTER_RESOLVED).
+        # register_count is contract data (deck); round_length is the round
+        # cadence (design's canonical R=5, the round STRUCTURE, not a deck field).
+        self._registers_enabled = registers_enabled
+        if round_length < 1:
+            raise ValueError(f"round_length must be >= 1, got {round_length}")
+        self._round_length = round_length
+        # Both card modes share the deck machinery (dealer + registries).
+        if cards_enabled or registers_enabled:
             cards_dir = contracts_data_dir / "cards" if contracts_data_dir is not None else None
             decks_dir = contracts_data_dir / "decks" if contracts_data_dir is not None else None
             self._card_registry: CardRegistry | None = (
@@ -341,7 +384,18 @@ class MatchRunner:
         # here — this holds only the piles the ledger events do not carry.
         self._deck_of: dict[str, ModelSODeck] = {}
         self._seat_of: dict[str, str] = {}
+        self._mech_of_seat: dict[str, str] = {}
         self._deck_states: dict[str, ModelSODeckState] = {}
+        # Register mode (Phase 2) per-seat round state, keyed by mech_id:
+        #   _previous_plan   — last round's committed plan (heat-lock repeat-last source)
+        #   _redline_streak  — consecutive plan phases the seat opened at redline
+        #                      (drives lock_depth; reset the moment heat clears)
+        # ``resolved_rounds`` captures every round's reducer contexts + emitted
+        # REGISTER_RESOLVED so a real match can be replay-verified at the register
+        # layer (verify_register_replay_over_rounds) — the runtime honesty gate.
+        self._previous_plan: dict[str, ModelSOPlanCommittedPayload] = {}
+        self._redline_streak: dict[str, int] = {}
+        self.resolved_rounds: list[ModelSORoundResolution] = []
 
         # Canonical state fold — the same fold the replay engine uses.
         # Subscribed at construction time so callers can order later
@@ -494,6 +548,12 @@ class MatchRunner:
         self._bus.publish(
             self._make_match_event(SOEventType.MATCH_STARTED, tick=0, payload=started_payload)
         )
+
+        # Card system (Phase 2 — programmed registers): a distinct round-based
+        # loop. Dispatched here so it shares the exact setup (mechs, pilots, LLM
+        # bus binding, MATCH_STARTED provenance) with every other match.
+        if self._registers_enabled:
+            return self._run_register_rounds(mech_a, mech_b, pilots)
 
         # Card system (Phase 1): deal each seat its opening hand at spawn, BY
         # SEAT (side-swap symmetry). Emitted AFTER MATCH_STARTED so the fold has
@@ -1120,6 +1180,292 @@ class MatchRunner:
             )
         )
 
+    # ------------------------------------------------------------------
+    # Register mode (Phase 2) — round-based plan phase + priority execution
+    # ------------------------------------------------------------------
+
+    def _run_register_rounds(
+        self,
+        mech_a: ModelSOMechRuntimeState,
+        mech_b: ModelSOMechRuntimeState,
+        pilots: dict[str, PilotProtocol],
+    ) -> ModelSOMatchState:
+        """Drive a Phase-2 register match: plan phases + priority-ordered execution.
+
+        Round structure (design, Phase 2): every ``round_length`` ticks a PLAN
+        PHASE deals a fresh hand and each living seat programs its FREE registers
+        (``PLAN_COMMITTED``). The following execution ticks resolve register ``k``
+        for ALL seats simultaneously in priority order (``REGISTER_RESOLVED``),
+        translating each resolved card into the same intent path a Phase-1
+        decision takes. ``register_count`` is contract data (the deck);
+        ``self._round_length`` is the round cadence (design's canonical R).
+
+        The scheduling helpers (:func:`is_plan_phase`, :func:`register_index_for_tick`)
+        drive the loop directly, so a plan commits at each round boundary and its
+        register 0 resolves on the very next tick.
+        """
+        assert self._card_registry is not None and self._deck_registry is not None
+        cards = self._card_registry
+        # Resolve each seat's deck + open its draw pile (deals are BY SEAT).
+        for mech, loadout, seat in (
+            (mech_a, self._loadout_a, self._side_a),
+            (mech_b, self._loadout_b, self._side_b),
+        ):
+            deck = self._deck_registry.resolve(loadout)
+            if deck.register_count > deck.hand_size:
+                raise ValueError(
+                    f"deck {deck.id!r} register_count ({deck.register_count}) exceeds hand_size "
+                    f"({deck.hand_size}); a Phase-2 deck must deal at least as many cards as it "
+                    "programs so every free register gets a card"
+                )
+            self._deck_of[mech.mech_id] = deck
+            self._seat_of[mech.mech_id] = seat
+            self._mech_of_seat[seat] = mech.mech_id
+            self._deck_states[mech.mech_id] = self._dealer.open_deck_for_seat(
+                deck=deck, match_rng=self._rng, tick=0, seat=seat
+            )
+            self._redline_streak[mech.mech_id] = 0
+
+        round_index = 0
+        # This round's resolution, regenerated at each plan phase:
+        # register index -> the priority-ordered REGISTER_RESOLVED payloads.
+        current: dict[int, tuple[ModelSORegisterResolvedPayload, ...]] = {}
+        while self.fold.state.status is SOMatchStatus.RUNNING:
+            tick = self.fold.state.tick
+            if is_plan_phase(tick, self._round_length):
+                current = self._plan_round(round_index, tick, pilots, cards)
+                round_index += 1
+
+            next_tick = tick + 1
+            self._sensor_buffer.clear()
+            self._intent_buffer.clear()
+            tick_event = self._make_match_event(SOEventType.MATCH_TICK, tick=next_tick, payload={})
+            self._bus.publish(tick_event)
+            if self.fold.state.status is not SOMatchStatus.RUNNING:
+                break  # terminal tick (max_ticks bound or failure-cascade kill)
+            ReducerSensors(
+                self._match_id,
+                self.fold.state,
+                self._catalog.sensors,
+                emit=self._bus.publish,
+                correlation_id=self._correlation_id,
+                obstacles=self._obstacles,
+            ).apply(tick_event)
+            index = register_index_for_tick(tick, self._round_length)
+            self._execute_register(index, current.get(index, ()))
+
+        final = self.fold.state
+        if not self._match_ended_events and final.end_reason is not None:
+            self._bus.publish(
+                self._make_match_event(
+                    SOEventType.MATCH_ENDED,
+                    tick=final.tick,
+                    payload={"reason": final.end_reason.value, "winner_id": final.winner_id},
+                )
+            )
+        return self.fold.state
+
+    def _plan_round(
+        self,
+        round_index: int,
+        tick: int,
+        pilots: dict[str, PilotProtocol],
+        cards: CardRegistry,
+    ) -> dict[int, tuple[ModelSORegisterResolvedPayload, ...]]:
+        """Run one plan phase: deal, program, emit PLAN_COMMITTED, resolve the round.
+
+        Returns the round's resolution bucketed by register index (each bucket in
+        priority order). Also captures the reducer contexts + resolution into
+        ``self.resolved_rounds`` so the whole match can be replay-verified at the
+        register layer (:func:`verify_register_replay_over_rounds`).
+        """
+        # Stable seat order (by mech_id) so context construction is deterministic.
+        living = sorted(self.fold.state.living_mechs(), key=lambda m: m.mech_id)
+        # 1. Deal a fresh hand to every living seat (discarding the prior hand).
+        for mech in living:
+            self._deal_register_hand(mech, tick, round_index)
+        # 2. Program each seat's free registers over its freshly dealt hand.
+        contexts: list[ModelSOSeatResolutionContext] = []
+        for mech in living:
+            seat = self._seat_of[mech.mech_id]
+            deck = self._deck_of[mech.mech_id]
+            hand = tuple(cards.require(cid) for cid in self.fold.state.hands.get(mech.mech_id, ()))
+            observation = build_observation(
+                mech,
+                self.fold.state,
+                list(self._sensor_buffer),
+                self._catalog.weapons,
+                self._obstacles,
+                self._arena_size,
+                hand,
+            )
+            # Heat-lock: sustained redline locks the LAST registers (floor of one
+            # free). The streak advances every plan phase the seat opens hot and
+            # resets the moment heat clears — a deterministic, replay-derivable
+            # lock_depth.
+            streak = self._redline_streak.get(mech.mech_id, 0)
+            streak = streak + 1 if mech.boiler.status_redline else 0
+            self._redline_streak[mech.mech_id] = streak
+            register_count = deck.register_count
+            free_indices = free_register_indices(register_count, streak)
+            plan = program_for_seat(
+                pilots[mech.mech_id], observation, seat=seat, free_indices=free_indices
+            )
+            self._bus.publish(
+                build_plan_committed_event(
+                    match_id=self._match_id,
+                    correlation_id=self._correlation_id,
+                    tick=tick,
+                    mech_id=mech.mech_id,
+                    player_id=mech.player_id,
+                    payload=plan,
+                )
+            )
+            contexts.append(
+                ModelSOSeatResolutionContext(
+                    seat=seat,
+                    register_count=register_count,
+                    initiative=seat_initiative(self._catalog.chassis[mech.chassis_id], mech.boiler),
+                    lock_depth=streak,
+                    plan=plan,
+                    previous_plan=self._previous_plan.get(mech.mech_id),
+                )
+            )
+            self._previous_plan[mech.mech_id] = plan
+        # 3. Resolve the whole round (pure reducer) + capture for replay honesty.
+        contexts_t = tuple(contexts)
+        resolved = resolve_round(contexts_t, self._round_length, cards)
+        self.resolved_rounds.append(
+            ModelSORoundResolution(
+                round_index=round_index,
+                round_length=self._round_length,
+                contexts=contexts_t,
+                resolved=resolved,
+            )
+        )
+        # 4. Bucket by register index (each bucket already in priority order).
+        return {
+            index: tuple(r for r in resolved if r.register_index == index)
+            for index in range(self._round_length)
+        }
+
+    def _deal_register_hand(
+        self, mech: ModelSOMechRuntimeState, tick: int, round_index: int
+    ) -> None:
+        """Deal a fresh register-round hand for one seat (discard prior hand first).
+
+        Round 0 draws from the freshly opened deck; later rounds discard the
+        seat's previous hand (``CARDS_DISCARDED`` reason ``end_of_round``) into the
+        discard pile, then draw ``deck.hand_size`` — the seeded dealer reshuffles
+        the discard back in when the draw pile empties.
+        """
+        seat = self._seat_of[mech.mech_id]
+        deck = self._deck_of[mech.mech_id]
+        state = self._deck_states[mech.mech_id]
+        if round_index > 0:
+            prev_hand = self.fold.state.hands.get(mech.mech_id, ())
+            if prev_hand:
+                self._publish_card_event(
+                    SOEventType.CARDS_DISCARDED,
+                    tick=tick,
+                    mech_id=mech.mech_id,
+                    player_id=mech.player_id,
+                    payload=ModelSOCardsDiscardedPayload(
+                        seat=seat, card_ids=prev_hand, reason="end_of_round"
+                    ).model_dump(mode="json"),
+                )
+                state = ModelSODeckState(
+                    draw_pile=state.draw_pile, discard_pile=(*state.discard_pile, *prev_hand)
+                )
+        result = self._dealer.deal_hand_for_seat(
+            deck=deck,
+            state=state,
+            match_rng=self._rng,
+            tick=tick,
+            seat=seat,
+            count=deck.hand_size,
+        )
+        self._deck_states[mech.mech_id] = result.state
+        self._publish_card_event(
+            SOEventType.HAND_DEALT,
+            tick=tick,
+            mech_id=mech.mech_id,
+            player_id=mech.player_id,
+            payload=ModelSOHandDealtPayload(
+                seat=seat,
+                deck_id=deck.id,
+                card_ids=result.hand,
+                hand_size=deck.hand_size,
+                deck_remaining=len(result.state.draw_pile),
+                reshuffled=result.reshuffled,
+            ).model_dump(mode="json"),
+        )
+
+    def _execute_register(
+        self,
+        index: int,
+        resolved_for_index: tuple[ModelSORegisterResolvedPayload, ...],
+    ) -> None:
+        """Emit + apply one register's resolution for all seats, in priority order.
+
+        ``resolved_for_index`` is already priority-ordered (the reducer's
+        ``priority_rank``), so iterating it and resolving each intent in turn IS
+        the simultaneous-resolution order. A seat whose mech died earlier this
+        round does not fire (its programmed register is void). ``REGISTER_RESOLVED``
+        carries ``priority_rank`` as its ``sequence_in_tick`` so the ledger keeps
+        the priority order under the canonical ``(tick, sequence_in_tick)``
+        authority.
+        """
+        assert self._card_registry is not None  # register-mode invariant
+        for payload in resolved_for_index:
+            mech_id = self._mech_of_seat.get(payload.seat)
+            if mech_id is None:
+                continue
+            state = self.fold.state
+            if state.status is not SOMatchStatus.RUNNING:
+                return  # an earlier register this tick ended the match
+            mech = state.mech_states.get(mech_id)
+            if mech is None or not mech.alive or not mech.pilot_alive:
+                continue  # a destroyed mech's programmed register does not fire
+            resolved_event = build_register_resolved_event(
+                match_id=self._match_id,
+                correlation_id=self._correlation_id,
+                tick=state.tick,
+                mech_id=mech_id,
+                player_id=mech.player_id,
+                payload=payload,
+                sequence_in_tick=payload.priority_rank,
+            )
+            self._bus.publish(resolved_event)
+            # AUTO_REMAIN / heat-locked-with-no-history: no card, nothing fires.
+            if payload.card_id is None:
+                continue
+            card = self._card_registry.require(payload.card_id)
+            observation = build_observation(
+                mech,
+                state,
+                list(self._sensor_buffer),
+                self._catalog.weapons,
+                self._obstacles,
+                self._arena_size,
+            )
+            action, params = resolve_card_to_action(card, observation)
+            intent_type = _CARD_ACTION_TO_INTENT.get(action)
+            if intent_type is None:
+                continue  # REMAIN-like: no intent event
+            intent = caused_by(
+                resolved_event,
+                match_id=self._match_id,
+                tick=state.tick,
+                sequence_in_tick=0,  # bus re-stamps
+                event_type=intent_type,
+                producer_node=_PRODUCER_NODE,
+                subject=ModelSOEventSubject(mech_id=mech_id, player_id=mech.player_id),
+                payload=params,
+            )
+            self._bus.publish(intent)
+            self._resolve_intent(intent)
+
 
 def _remove_first(cards: tuple[str, ...], target: str) -> tuple[str, ...]:
     """Return *cards* with the first occurrence of *target* removed."""
@@ -1235,6 +1581,8 @@ def run_match(
     contracts_data_dir: Path | None = None,
     arena: ModelSOArena | None = None,
     cards_enabled: bool = False,
+    registers_enabled: bool = False,
+    round_length: int = 5,
 ) -> ModelSOMatchState:
     """Wire the full Task 1-33 stack and drive one red-vs-blue duel to its end.
 
@@ -1272,6 +1620,8 @@ def run_match(
         pilot_registry=pilot_registry,
         arena=arena,
         cards_enabled=cards_enabled,
+        registers_enabled=registers_enabled,
+        round_length=round_length,
     )
     final = stack.runner.run()
 
@@ -1279,4 +1629,13 @@ def run_match(
         raise RuntimeError(f"match {stack.match_id!r} did not terminate: {final.status.value}")
     if final.end_reason is SOMatchEndReason.DRAW_MAX_TICKS and final.winner_id is not None:
         raise RuntimeError("draw recorded a winner — lifecycle invariant violated")
+    # Register-layer replay-honesty hard gate (Phase 2): re-run the pure reducer
+    # over every round's recorded contexts and prove it reproduces the emitted
+    # REGISTER_RESOLVED sequence byte-for-byte. The analogue of the match-state
+    # replay-validity gate, on a REAL match's plans — a card contract edited under
+    # a recorded match fails this LOUDLY.
+    if registers_enabled and stack.runner._card_registry is not None:
+        verify_register_replay_over_rounds(
+            tuple(stack.runner.resolved_rounds), stack.runner._card_registry
+        )
     return final
