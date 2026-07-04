@@ -15,6 +15,15 @@ emitted_at) is persisted as a JSON column and round-tripped verbatim, so
 causation chains survive persistence. The denormalized correlation_id /
 causation_id / emitted_at columns are retained as legacy/secondary for
 back-compat with existing rows and external SQL consumers.
+
+Transactional cell mode (W-D battery runner): constructing with
+``autocommit=False`` defers the commit so a whole match's events land as ONE
+transaction, committed at the cell boundary (``commit()``). An interruption
+mid-cell (SIGKILL, crash) rolls the open transaction back, leaving ZERO
+partial rows — the resumable battery's zero-double-run guarantee rides this
+plus the ``(match_id, tick, sequence_in_tick)`` uniqueness constraint. This
+does not weaken append-only: ``rollback()`` only discards rows that were never
+committed; committed history remains immutable (triggers still enforce it).
 """
 
 from __future__ import annotations
@@ -24,7 +33,7 @@ import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
-from steel_onslaught.events.envelope import ModelSOEventEnvelope
+from steel_onslaught.events.envelope import ModelSOEventEnvelope, SOEventType
 from steel_onslaught.ledger.migrate import run_migrations
 
 _INSERT_SQL = """
@@ -60,6 +69,13 @@ SELECT event_id, match_id, tick, sequence_in_tick, event_type,
 _SELECT_MATCH_IDS_SQL = """
 SELECT DISTINCT match_id
   FROM events
+ ORDER BY match_id ASC
+"""
+
+_SELECT_MATCH_IDS_BY_EVENT_TYPE_SQL = """
+SELECT DISTINCT match_id
+  FROM events
+ WHERE event_type = ?
  ORDER BY match_id ASC
 """
 
@@ -144,15 +160,19 @@ class SQLiteLedger:
     triggers enforce the same invariant at the SQL layer.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, autocommit: bool = True) -> None:
         self._path = path
+        self._autocommit = autocommit
         self._conn = sqlite3.connect(path)
         self._conn.execute("PRAGMA journal_mode=WAL")
         run_migrations(self._conn)
 
     def append(self, env: ModelSOEventEnvelope) -> None:
         """Insert *env* as a new row.  Raises ``sqlite3.IntegrityError`` on
-        duplicate ``event_id`` or duplicate ``(match_id, tick, sequence_in_tick)``."""
+        duplicate ``event_id`` or duplicate ``(match_id, tick, sequence_in_tick)``.
+
+        With ``autocommit=False`` the insert stays in the open transaction
+        until ``commit()`` — the battery runner's per-cell boundary."""
         self._conn.execute(
             _INSERT_SQL,
             (
@@ -171,7 +191,18 @@ class SQLiteLedger:
                 env.envelope.model_dump_json(),
             ),
         )
+        if self._autocommit:
+            self._conn.commit()
+
+    def commit(self) -> None:
+        """Commit the open transaction (cell boundary in ``autocommit=False``
+        mode; a no-op when nothing is pending)."""
         self._conn.commit()
+
+    def rollback(self) -> None:
+        """Discard uncommitted appends (an interrupted battery cell must leave
+        no partial rows). Never touches committed history."""
+        self._conn.rollback()
 
     def read_all(self, match_id: str) -> Iterator[ModelSOEventEnvelope]:
         """Yield all events for *match_id* in canonical order
@@ -186,9 +217,19 @@ class SQLiteLedger:
         for row in cursor:
             yield _row_to_envelope(row)
 
-    def read_match_ids(self) -> list[str]:
-        """Return every distinct ``match_id`` in the ledger, ascending."""
-        cursor = self._conn.execute(_SELECT_MATCH_IDS_SQL)
+    def read_match_ids(self, event_type: SOEventType | None = None) -> list[str]:
+        """Return every distinct ``match_id`` in the ledger, ascending.
+
+        With *event_type* set, only matches that recorded at least one event of
+        that type are returned — e.g. ``SOEventType.MATCH_SCORED`` yields the
+        terminally-scored set the battery's outstanding-cell computation gates
+        on (a ``MATCH_STARTED`` with no ``MATCH_SCORED`` is an interrupted
+        cell, NOT a completed one).
+        """
+        if event_type is None:
+            cursor = self._conn.execute(_SELECT_MATCH_IDS_SQL)
+        else:
+            cursor = self._conn.execute(_SELECT_MATCH_IDS_BY_EVENT_TYPE_SQL, (event_type.value,))
         return [str(row[0]) for row in cursor]
 
     def read_all_matches(self) -> Iterator[ModelSOEventEnvelope]:

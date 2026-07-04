@@ -22,6 +22,7 @@ import ulid
 from steel_onslaught.bus.in_process import InProcessEventBus
 from steel_onslaught.cli.adaptation import adaptation_command
 from steel_onslaught.cli.balance import balance_command
+from steel_onslaught.cli.battery import battery_command
 from steel_onslaught.cli.experiment import learn_experiment_command
 from steel_onslaught.cli.learn import learn_command
 from steel_onslaught.cli.serve import serve_command
@@ -30,11 +31,14 @@ from steel_onslaught.contracts.pilot_overlay import (
     ModelSOAppliedOverlay,
     ModelSOPilotOverlay,
     ModelSOResolvedPilotRecord,
-    load_overlay,
     overlay_content_hash,
     spec_content_hash,
 )
-from steel_onslaught.contracts.pilot_registry import DEFAULT_PILOTS_DIR, PilotSpecRegistry
+from steel_onslaught.contracts.pilot_registry import (
+    PilotResolutionError,
+    PilotSpecRegistry,
+    resolve_overlay_ref,
+)
 from steel_onslaught.events.envelope import ModelSOEventEnvelope, SOEventType
 from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
 from steel_onslaught.match.runner import MatchRunner, load_loadout, pilot_from_spec
@@ -55,29 +59,17 @@ SELECT match_id, winner_player_id, winner_loadout_id, winner_score, duration_tic
 """
 
 
-# Named overlay refs resolve under this directory (sibling of the pilot specs;
-# the registry's non-recursive *.yaml glob never picks these up as specs).
-_OVERLAYS_DIR = DEFAULT_PILOTS_DIR / "overlays"
-
-
 def _resolve_overlay_ref(ref: str) -> tuple[str, ModelSOPilotOverlay]:
-    """Resolve one ``--overlay`` ref to ``(overlay_id, overlay)``.
+    """Resolve one ``--overlay`` ref via the shared contract-level resolver.
 
-    A ref is either a YAML file path or a bare name looked up as
-    ``contracts_data/pilots/overlays/<name>.yaml``. The overlay_id recorded in
-    MATCH_STARTED provenance is the file's stem (the content hash is the
-    load-bearing part; the id is the human-readable handle).
+    Thin ClickException wrapper over ``pilot_registry.resolve_overlay_ref``
+    (also used by the battery runner, so ``so run --overlay`` and arm
+    ``overlay_refs`` resolve identically).
     """
-    path = Path(ref)
-    if not path.is_file():
-        named = _OVERLAYS_DIR / f"{ref}.yaml"
-        if not named.is_file():
-            raise click.ClickException(
-                f"overlay ref {ref!r} is neither an existing YAML file nor a named "
-                f"overlay at {named}"
-            )
-        path = named
-    return path.stem, load_overlay(path)
+    try:
+        return resolve_overlay_ref(ref)
+    except PilotResolutionError as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 @click.group()
@@ -86,6 +78,7 @@ def main() -> None:
 
 
 main.add_command(serve_command)
+main.add_command(battery_command)
 main.add_command(balance_command)
 main.add_command(learn_command)
 main.add_command(learn_experiment_command)

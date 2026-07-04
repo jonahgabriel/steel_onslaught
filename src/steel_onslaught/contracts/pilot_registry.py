@@ -27,9 +27,13 @@ import yaml  # type: ignore[import-untyped]
 
 from steel_onslaught.contracts.loadout import ModelSOLoadout
 from steel_onslaught.contracts.pilot import ModelSOPilotSpec
-from steel_onslaught.contracts.pilot_overlay import ModelSOPilotOverlay, compose
+from steel_onslaught.contracts.pilot_overlay import ModelSOPilotOverlay, compose, load_overlay
 
 DEFAULT_PILOTS_DIR = Path(__file__).parent.parent.parent.parent / "contracts_data" / "pilots"
+
+# Named overlay refs resolve under this directory (sibling of the pilot specs;
+# the registry's non-recursive *.yaml glob never picks these up as specs).
+DEFAULT_OVERLAYS_DIR = DEFAULT_PILOTS_DIR / "overlays"
 
 # Characterization order from the MVP `_pilot_for` (Task 5 step 0): substring
 # checks ran aggressive -> defensive -> predictive; first match wins.
@@ -45,6 +49,31 @@ class PilotResolutionError(ValueError):
 def load_pilot_spec(path: Path) -> ModelSOPilotSpec:
     """Load and validate one pilot spec contract YAML."""
     return ModelSOPilotSpec.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def resolve_overlay_ref(
+    ref: str, *, overlays_dir: Path | None = None
+) -> tuple[str, ModelSOPilotOverlay]:
+    """Resolve one overlay ref to ``(overlay_id, overlay)``.
+
+    A ref is either a YAML file path or a bare name looked up as
+    ``<overlays_dir>/<name>.yaml`` (default: ``contracts_data/pilots/overlays``).
+    The overlay_id recorded in MATCH_STARTED provenance is the file's stem (the
+    content hash is the load-bearing part; the id is the human-readable
+    handle). Shared by ``so run --overlay`` and the battery runner's arm
+    ``overlay_refs`` so both resolve refs identically.
+    """
+    directory = overlays_dir if overlays_dir is not None else DEFAULT_OVERLAYS_DIR
+    path = Path(ref)
+    if not path.is_file():
+        named = directory / f"{ref}.yaml"
+        if not named.is_file():
+            raise PilotResolutionError(
+                f"overlay ref {ref!r} is neither an existing YAML file nor a named "
+                f"overlay at {named}"
+            )
+        path = named
+    return path.stem, load_overlay(path)
 
 
 class PilotSpecRegistry:

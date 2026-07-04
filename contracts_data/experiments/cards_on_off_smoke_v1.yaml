@@ -1,0 +1,33 @@
+# Pre-registered battery experiment (battery-statsig design §2; first concrete
+# experiment per mechanic-measurement design §6(a): cards ON vs OFF).
+#
+# HONESTY BOUNDARY: this file is fixed before the first cell runs. Amending an
+# experiment with completed cells recorded against it is a NEW id/revision —
+# the runner's registration guard refuses a content-hash drift once any match
+# is recorded (battery/registration.py).
+#
+# Sizing note (design §4): 10 seeds x 2 sides = 20 cells per arm is a SMOKE
+# battery — Wilson half-width ~±20 points at p=0.5. It proves the runner and
+# metric pipeline end-to-end; it does not support a headline win-rate claim
+# (that needs ~200 cells per arm). Register a larger revision for claims.
+experiment_id: cards_on_off_smoke_v1
+arms:
+  - arm_id: cards_off
+    loadout_a_ref: proof_blue_aggressive_hunter
+    loadout_b_ref: proof_red_predictive_ironclad
+    cards_enabled: false
+  - arm_id: cards_on
+    loadout_a_ref: proof_blue_aggressive_hunter
+    loadout_b_ref: proof_red_predictive_ironclad
+    cards_enabled: true
+seed_battery:
+  seed_range_start: 4000
+  seed_range_count: 10
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - arm_vs_arm_decisiveness
+  - action_category_divergence
+  - engagement_range_profile
+max_ticks: 200
+arena_ref: open_field

@@ -283,9 +283,23 @@ def test_correlation_and_causation_preserved(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 def test_no_mutation_api() -> None:
-    """SQLiteLedger public API is frozen to the allowlist — no update/delete/truncate."""
+    """SQLiteLedger public API is frozen to the allowlist — no update/delete/truncate.
+
+    ``commit``/``rollback`` (W-D battery transactional cell mode) are allowed:
+    neither can touch committed history — rollback only discards rows that
+    were never committed, and the BEFORE UPDATE / BEFORE DELETE triggers keep
+    enforcing immutability on everything that was.
+    """
     allowed_public_methods = frozenset(
-        {"append", "read_all", "read_after", "read_match_ids", "read_all_matches"}
+        {
+            "append",
+            "read_all",
+            "read_after",
+            "read_match_ids",
+            "read_all_matches",
+            "commit",
+            "rollback",
+        }
     )
 
     public_methods = {
