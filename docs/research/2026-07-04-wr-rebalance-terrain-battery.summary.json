@@ -1,0 +1,41 @@
+{
+  "action_divergences": [],
+  "arms": [
+    {
+      "achieved_n": 100,
+      "action_histogram": {},
+      "arm_id": "rebalance_foundry",
+      "ci_half_width": 0.09615164715089852,
+      "ci_high": 0.6057816990761385,
+      "ci_low": 0.4134784047743415,
+      "decisive_n": 100,
+      "draws": 0,
+      "engagement": {
+        "max_range": 1,
+        "mean_range": 1.0,
+        "median_range": 1.0,
+        "min_range": 1,
+        "n_fires": 4030
+      },
+      "llm_calls": 9514,
+      "max_calls_per_arm": null,
+      "stop_reason": "target_n_reached",
+      "subject_losses": 49,
+      "subject_wins": 51,
+      "target_n": 100,
+      "win_rate": 0.51
+    }
+  ],
+  "cells_completed": 100,
+  "cells_total": 100,
+  "comparisons": [],
+  "content_hash": "2b2f7d614c79cc84c2df56a6bc8aacbe3b815bdf0de8ebb3c2cca0c821576896",
+  "experiment_id": "terrain_rebalance_intent_v1",
+  "generated_at": "2026-07-04T16:28:41.822419Z",
+  "metrics": [
+    "win_rate_ci",
+    "engagement_range_profile"
+  ],
+  "n_seeds": 50,
+  "pairing_rule": "seed_matched_side_swap"
+}

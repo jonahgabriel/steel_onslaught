@@ -157,6 +157,58 @@ before this round is called done):
   repo's standing rule that display fixes need rendered-output proof, not
   just passing tests.
 
+### 3.1 Measured outcome + W-R revision (2026-07-04)
+
+> Per the mechanic-measurement doctrine (§3 of the mechanic-measurement
+> design: measurement that contradicts the doc means the DOC is revised,
+> citing the experiment id). This subsection records what the pre-registered
+> batteries actually found and the resulting rebalance.
+
+**The "longer matches" intent SURVIVED measurement; the "more maneuver" intent
+was FALSIFIED** — experiment **`terrain_rev2_intent_v1`** (100 seed-and-side
+matched pairs vs the pinned pre-rev-2 checkout `fa674e7`;
+`docs/research/2026-07-03-terrain-rev2-intent-verification.md`):
+
+- Match length ROSE 24 → 35.5 median (100/100 pairs up, p≈1.6e-30), clearing
+  the ≥35 bar — but the 40-60 TARGET band was NOT reached (only 18/100).
+- Movement-per-match FELL 34 → 11 (100/100 pairs DOWN). Rev-2 bought length by
+  killing mobility: obstacles-as-translucent-cover let mechs stand and shoot
+  *through* cover instead of repositioning for a clean lane. The original "more
+  maneuver" prose above is therefore struck for this ruleset — cover as shipped
+  trades maneuver for through-cover attrition.
+
+Companion finding, **`persona_balance_rev2_v1`**
+(`docs/research/2026-07-03-persona-balance-rev2.md`): at 3.5× HP the HULL, not
+the persona, was the dominant axis (matched-light berserker crushed sniper
+0.995; sniper-vs-opportunist was a 200/200 zero-fire stalemate).
+
+**W-R rebalance (2026-07-04; `terrain_rebalance_intent_v1`,
+`persona_balance_rebalance_v1`;
+`docs/research/2026-07-04-wr-rebalance-results.md`)** acted on all three
+findings with dials only (the hashed contract schema unchanged):
+
+- **Cover ceiling** `COVER_PENALTY_CAP` 0.75 → 0.60 so a dug-in camper is no
+  longer near-unhittable, plus a shoot-and-scoot / passive-engagement-floor
+  doctrine. This FIXED the matched berserker-vs-sniper degeneracy
+  (0.995 → 0.485 balanced) and BROKE the stalemate (200/200 draws → 175
+  decisive), and recovered movement in the asymmetric arms (21-58) — but NOT in
+  the symmetric matched-light brawl (still 11): equal speed + an always-ready
+  weapon make the stationary point-blank trade the equilibrium there, and only
+  a mechanical movement-since-last-fire accuracy bonus (deferred — it needs
+  runner fire-resolution state that collided with the in-flight card-register
+  lane) lifts it.
+- **HP re-derived from the new length reality: 3.5× → 3.0×** (60/100/160 →
+  180/300/480). The 3.5× LAST-RESORT dial above was justified only while
+  cover-camping attrition was the sole length source and it still only reached
+  a 35.5 median. With the rebalance adding length (longer balanced fights + the
+  broken stalemate running to a decision), the SAME matched-light matchup ran a
+  47-tick median at 3.0× — **finally inside the 40-60 target band** this section
+  set, with the ≥35 bar kept at a wide margin. HP no longer has to carry the
+  whole length budget, so the crudest lever comes back down.
+- **Honest residual:** the opportunist is now the underpowered persona (loses
+  to both berserker and sniper) — the next balance target. The stalemate hid
+  it; breaking the stalemate exposed it.
+
 ## 4. Sequencing
 
 Runs immediately after the in-flight Wave 1 gate closes, **before** the

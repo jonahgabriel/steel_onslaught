@@ -1,0 +1,256 @@
+{
+  "action_divergences": [
+    {
+      "arm_x": "bers_vs_snip_light",
+      "arm_y": "bers_vs_opp_light",
+      "total_variation": 0.0838670403540913
+    },
+    {
+      "arm_x": "bers_vs_snip_light",
+      "arm_y": "snip_vs_opp_light",
+      "total_variation": 0.449766796085331
+    },
+    {
+      "arm_x": "bers_vs_snip_light",
+      "arm_y": "bers_light_vs_snip_heavy",
+      "total_variation": 0.20152547958511113
+    },
+    {
+      "arm_x": "bers_vs_opp_light",
+      "arm_y": "snip_vs_opp_light",
+      "total_variation": 0.3658997557312397
+    },
+    {
+      "arm_x": "bers_vs_opp_light",
+      "arm_y": "bers_light_vs_snip_heavy",
+      "total_variation": 0.11765843923101985
+    },
+    {
+      "arm_x": "snip_vs_opp_light",
+      "arm_y": "bers_light_vs_snip_heavy",
+      "total_variation": 0.24824131650021986
+    }
+  ],
+  "arms": [
+    {
+      "achieved_n": 200,
+      "action_histogram": {
+        "fire_weapon": 8209,
+        "move": 1400
+      },
+      "arm_id": "bers_vs_snip_light",
+      "ci_half_width": 0.06861006516492235,
+      "ci_high": 0.5538927552536972,
+      "ci_low": 0.4166726249238525,
+      "decisive_n": 200,
+      "draws": 0,
+      "engagement": {
+        "max_range": 1,
+        "mean_range": 1.0,
+        "median_range": 1.0,
+        "min_range": 1,
+        "n_fires": 8157
+      },
+      "llm_calls": 19218,
+      "max_calls_per_arm": null,
+      "stop_reason": "target_n_reached",
+      "subject_losses": 103,
+      "subject_wins": 97,
+      "target_n": 200,
+      "win_rate": 0.485
+    },
+    {
+      "achieved_n": 200,
+      "action_histogram": {
+        "fire_weapon": 8407,
+        "move": 2505
+      },
+      "arm_id": "bers_vs_opp_light",
+      "ci_half_width": 0.009423002959160431,
+      "ci_high": 1.0,
+      "ci_low": 0.9811539940816791,
+      "decisive_n": 200,
+      "draws": 0,
+      "engagement": {
+        "max_range": 6,
+        "mean_range": 1.2371832996312597,
+        "median_range": 1.0,
+        "min_range": 1,
+        "n_fires": 8407
+      },
+      "llm_calls": 21824,
+      "max_calls_per_arm": null,
+      "stop_reason": "target_n_reached",
+      "subject_losses": 0,
+      "subject_wins": 200,
+      "target_n": 200,
+      "win_rate": 1.0
+    },
+    {
+      "achieved_n": 200,
+      "action_histogram": {
+        "fire_weapon": 5725,
+        "move": 8027,
+        "remain": 400
+      },
+      "arm_id": "snip_vs_opp_light",
+      "ci_half_width": 0.04314385500732609,
+      "ci_high": 0.9429389809735442,
+      "ci_low": 0.856651270958892,
+      "decisive_n": 175,
+      "draws": 25,
+      "engagement": {
+        "max_range": 11,
+        "mean_range": 3.8996491228070176,
+        "median_range": 1.0,
+        "min_range": 1,
+        "n_fires": 5700
+      },
+      "llm_calls": 28304,
+      "max_calls_per_arm": null,
+      "stop_reason": "target_n_reached",
+      "subject_losses": 16,
+      "subject_wins": 159,
+      "target_n": 200,
+      "win_rate": 0.9085714285714286
+    },
+    {
+      "achieved_n": 200,
+      "action_histogram": {
+        "fire_weapon": 4512,
+        "move": 2400
+      },
+      "arm_id": "bers_light_vs_snip_heavy",
+      "ci_half_width": 0.009423002959160447,
+      "ci_high": 0.018846005918320894,
+      "ci_low": 0.0,
+      "decisive_n": 200,
+      "draws": 0,
+      "engagement": {
+        "max_range": 1,
+        "mean_range": 1.0,
+        "median_range": 1.0,
+        "min_range": 1,
+        "n_fires": 4512
+      },
+      "llm_calls": 13824,
+      "max_calls_per_arm": null,
+      "stop_reason": "target_n_reached",
+      "subject_losses": 200,
+      "subject_wins": 0,
+      "target_n": 200,
+      "win_rate": 0.0
+    }
+  ],
+  "cells_completed": 800,
+  "cells_total": 800,
+  "comparisons": [
+    {
+      "arm_x": "bers_vs_snip_light",
+      "arm_y": "bers_vs_opp_light",
+      "comparison": {
+        "candidate_win_rate": 0.0,
+        "candidate_wins": 0,
+        "ci_high": 0.04137800296418846,
+        "ci_low": 0.0,
+        "draws": 11,
+        "effect_size": -0.5,
+        "n_seeds": 100,
+        "p_value": 3.2311742677852644e-27,
+        "parent_wins": 89
+      },
+      "decisive": true
+    },
+    {
+      "arm_x": "bers_vs_snip_light",
+      "arm_y": "snip_vs_opp_light",
+      "comparison": {
+        "candidate_win_rate": 0.029850746268656716,
+        "candidate_wins": 2,
+        "ci_high": 0.10246750041883029,
+        "ci_low": 0.008224522347453904,
+        "draws": 33,
+        "effect_size": -0.4701492537313433,
+        "n_seeds": 100,
+        "p_value": 3.088620938868081e-17,
+        "parent_wins": 65
+      },
+      "decisive": true
+    },
+    {
+      "arm_x": "bers_vs_snip_light",
+      "arm_y": "bers_light_vs_snip_heavy",
+      "comparison": {
+        "candidate_win_rate": 1.0,
+        "candidate_wins": 86,
+        "ci_high": 1.0,
+        "ci_low": 0.9572402984808819,
+        "draws": 14,
+        "effect_size": 0.5,
+        "n_seeds": 100,
+        "p_value": 2.5849394142282115e-26,
+        "parent_wins": 0
+      },
+      "decisive": true
+    },
+    {
+      "arm_x": "bers_vs_opp_light",
+      "arm_y": "snip_vs_opp_light",
+      "comparison": {
+        "candidate_win_rate": 1.0,
+        "candidate_wins": 34,
+        "ci_high": 1.0,
+        "ci_low": 0.8984820937803899,
+        "draws": 66,
+        "effect_size": 0.5,
+        "n_seeds": 100,
+        "p_value": 1.1641532182693481e-10,
+        "parent_wins": 0
+      },
+      "decisive": true
+    },
+    {
+      "arm_x": "bers_vs_opp_light",
+      "arm_y": "bers_light_vs_snip_heavy",
+      "comparison": {
+        "candidate_win_rate": 1.0,
+        "candidate_wins": 100,
+        "ci_high": 0.9999999999999999,
+        "ci_low": 0.9630051925239981,
+        "draws": 0,
+        "effect_size": 0.5,
+        "n_seeds": 100,
+        "p_value": 1.5777218104420236e-30,
+        "parent_wins": 0
+      },
+      "decisive": true
+    },
+    {
+      "arm_x": "snip_vs_opp_light",
+      "arm_y": "bers_light_vs_snip_heavy",
+      "comparison": {
+        "candidate_win_rate": 1.0,
+        "candidate_wins": 100,
+        "ci_high": 0.9999999999999999,
+        "ci_low": 0.9630051925239981,
+        "draws": 0,
+        "effect_size": 0.5,
+        "n_seeds": 100,
+        "p_value": 1.5777218104420236e-30,
+        "parent_wins": 0
+      },
+      "decisive": true
+    }
+  ],
+  "content_hash": "9ea0fad8dd9e5d46b9126b90078970f33001069501795282cc7cdc4c4e84896c",
+  "experiment_id": "persona_balance_rebalance_v1",
+  "generated_at": "2026-07-04T16:29:55.043395Z",
+  "metrics": [
+    "win_rate_ci",
+    "arm_vs_arm_decisiveness",
+    "action_category_divergence",
+    "engagement_range_profile"
+  ],
+  "n_seeds": 100,
+  "pairing_rule": "seed_matched_side_swap"
+}
