@@ -1,0 +1,245 @@
+{
+  "battery_summary": {
+    "action_divergences": [],
+    "arms": [
+      {
+        "achieved_n": 100,
+        "action_histogram": {},
+        "arm_id": "rev2_foundry",
+        "ci_half_width": 0.018497403738000906,
+        "ci_high": 0.9999999999999999,
+        "ci_low": 0.9630051925239981,
+        "decisive_n": 100,
+        "draws": 0,
+        "engagement": {
+          "max_range": 1,
+          "mean_range": 1.0,
+          "median_range": 1.0,
+          "min_range": 1,
+          "n_fires": 2625
+        },
+        "llm_calls": 7250,
+        "max_calls_per_arm": null,
+        "stop_reason": "target_n_reached",
+        "subject_losses": 0,
+        "subject_wins": 100,
+        "target_n": 100,
+        "win_rate": 1.0
+      }
+    ],
+    "cells_completed": 100,
+    "cells_total": 100,
+    "comparisons": [],
+    "content_hash": "03d0aa5b729f1507ad7f12b27f53b61db1564be12c509bf2e62113c080ed9d1e",
+    "experiment_id": "terrain_rev2_intent_v1",
+    "generated_at": "2026-07-04T01:47:28.447574Z",
+    "metrics": [
+      "win_rate_ci",
+      "engagement_range_profile"
+    ],
+    "n_seeds": 50,
+    "pairing_rule": "seed_matched_side_swap"
+  },
+  "quality_metrics": {
+    "arms": {
+      "rev1_foundry": {
+        "action_entropy_bits_subject": 1.0792233243309683,
+        "action_entropy_bits_total": 0.894904946791889,
+        "action_histogram_subject": {
+          "fire_weapon": 1208,
+          "move": 1192,
+          "remain": 28
+        },
+        "action_histogram_total": {
+          "fire_weapon": 1272,
+          "move": 3544,
+          "remain": 40
+        },
+        "decisive_n": 100,
+        "draw_rate": 0.0,
+        "draw_rate_wilson95": [
+          0.0,
+          0.03699480747600191
+        ],
+        "draws": 0,
+        "fires_per_match": {
+          "ci95_high": 11.0,
+          "ci95_low": 10.0,
+          "iqr_high": 12.0,
+          "iqr_low": 9.0,
+          "max": 17.0,
+          "mean": 10.72,
+          "median": 11.0,
+          "min": 7.0,
+          "n": 100
+        },
+        "fires_subject_per_match": {
+          "ci95_high": 10.0,
+          "ci95_low": 9.0,
+          "iqr_high": 11.0,
+          "iqr_low": 9.0,
+          "max": 16.0,
+          "mean": 10.08,
+          "median": 10.0,
+          "min": 7.0,
+          "n": 100
+        },
+        "min_per_mech_fires_any_match": 0,
+        "movement_per_match": {
+          "ci95_high": 35.0,
+          "ci95_low": 33.0,
+          "iqr_high": 38.0,
+          "iqr_low": 31.0,
+          "max": 51.0,
+          "mean": 34.86,
+          "median": 34.0,
+          "min": 26.0,
+          "n": 100
+        },
+        "movement_subject_per_match": {
+          "ci95_high": 12.0,
+          "ci95_low": 11.0,
+          "iqr_high": 13.0,
+          "iqr_low": 11.0,
+          "max": 17.0,
+          "mean": 11.92,
+          "median": 12.0,
+          "min": 9.0,
+          "n": 100
+        },
+        "n_cells": 100,
+        "subject_losses": 0,
+        "subject_win_rate_decisive": 1.0,
+        "subject_wins": 100,
+        "ticks": {
+          "ci95_high": 24.0,
+          "ci95_low": 23.0,
+          "iqr_high": 26.0,
+          "iqr_low": 22.0,
+          "max": 35.0,
+          "mean": 24.28,
+          "median": 24.0,
+          "min": 18.0,
+          "n": 100
+        },
+        "win_rate_wilson95": [
+          0.9630051925239981,
+          0.9999999999999999
+        ]
+      },
+      "rev2_foundry": {
+        "action_entropy_bits_subject": 0.8497511372532974,
+        "action_entropy_bits_total": 1.123619952146486,
+        "action_histogram_subject": {
+          "fire_weapon": 2625,
+          "move": 1000
+        },
+        "action_histogram_total": {
+          "fire_weapon": 5250,
+          "move": 1100,
+          "remain": 900
+        },
+        "decisive_n": 100,
+        "draw_rate": 0.0,
+        "draw_rate_wilson95": [
+          0.0,
+          0.03699480747600191
+        ],
+        "draws": 0,
+        "fires_per_match": {
+          "ci95_high": 53.0,
+          "ci95_low": 49.0,
+          "iqr_high": 57.0,
+          "iqr_low": 47.0,
+          "max": 76.0,
+          "mean": 51.96,
+          "median": 50.5,
+          "min": 41.0,
+          "n": 100
+        },
+        "fires_subject_per_match": {
+          "ci95_high": 27.0,
+          "ci95_low": 25.0,
+          "iqr_high": 29.0,
+          "iqr_low": 24.0,
+          "max": 38.0,
+          "mean": 26.25,
+          "median": 25.5,
+          "min": 21.0,
+          "n": 100
+        },
+        "min_per_mech_fires_any_match": 20,
+        "movement_per_match": {
+          "ci95_high": 11.0,
+          "ci95_low": 11.0,
+          "iqr_high": 11.0,
+          "iqr_low": 11.0,
+          "max": 11.0,
+          "mean": 11.0,
+          "median": 11.0,
+          "min": 11.0,
+          "n": 100
+        },
+        "movement_subject_per_match": {
+          "ci95_high": 10.0,
+          "ci95_low": 10.0,
+          "iqr_high": 10.0,
+          "iqr_low": 10.0,
+          "max": 10.0,
+          "mean": 10.0,
+          "median": 10.0,
+          "min": 10.0,
+          "n": 100
+        },
+        "n_cells": 100,
+        "subject_losses": 0,
+        "subject_win_rate_decisive": 1.0,
+        "subject_wins": 100,
+        "ticks": {
+          "ci95_high": 37.0,
+          "ci95_low": 35.0,
+          "iqr_high": 39.0,
+          "iqr_low": 34.0,
+          "max": 48.0,
+          "mean": 36.25,
+          "median": 35.5,
+          "min": 31.0,
+          "n": 100
+        },
+        "win_rate_wilson95": [
+          0.9630051925239981,
+          0.9999999999999999
+        ]
+      }
+    },
+    "paired": {
+      "rev2_foundry_vs_rev1_foundry": {
+        "fires_total": {
+          "p_two_sided": 1.5777218104420236e-30,
+          "ties": 0,
+          "x_greater": 100,
+          "y_greater": 0
+        },
+        "movement_total": {
+          "p_two_sided": 1.5777218104420236e-30,
+          "ties": 0,
+          "x_greater": 0,
+          "y_greater": 100
+        },
+        "n_pairs": 100,
+        "subject_outcome": {
+          "p_two_sided": 1.0,
+          "ties": 100,
+          "x_better": 0,
+          "y_better": 0
+        },
+        "ticks": {
+          "p_two_sided": 1.5777218104420236e-30,
+          "ties": 0,
+          "x_greater": 100,
+          "y_greater": 0
+        }
+      }
+    }
+  }
+}

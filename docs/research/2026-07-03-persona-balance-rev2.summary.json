@@ -1,0 +1,597 @@
+{
+  "battery_summary": {
+    "action_divergences": [
+      {
+        "arm_x": "bers_vs_snip_light",
+        "arm_y": "bers_vs_opp_light",
+        "total_variation": 0.04812687166933202
+      },
+      {
+        "arm_x": "bers_vs_snip_light",
+        "arm_y": "snip_vs_opp_light",
+        "total_variation": 0.9915966386554622
+      },
+      {
+        "arm_x": "bers_vs_snip_light",
+        "arm_y": "bers_light_vs_snip_heavy",
+        "total_variation": 0.11970821744726992
+      },
+      {
+        "arm_x": "bers_vs_opp_light",
+        "arm_y": "snip_vs_opp_light",
+        "total_variation": 0.9915966386554622
+      },
+      {
+        "arm_x": "bers_vs_opp_light",
+        "arm_y": "bers_light_vs_snip_heavy",
+        "total_variation": 0.16783508911660194
+      },
+      {
+        "arm_x": "snip_vs_opp_light",
+        "arm_y": "bers_light_vs_snip_heavy",
+        "total_variation": 0.9915966386554622
+      }
+    ],
+    "arms": [
+      {
+        "achieved_n": 200,
+        "action_histogram": {
+          "fire_weapon": 5369,
+          "move": 2000
+        },
+        "arm_id": "bers_vs_snip_light",
+        "ci_half_width": 0.013445626940202682,
+        "ci_high": 0.999116854010634,
+        "ci_low": 0.9722256001302286,
+        "decisive_n": 200,
+        "draws": 0,
+        "engagement": {
+          "max_range": 1,
+          "mean_range": 1.0,
+          "median_range": 1.0,
+          "min_range": 1,
+          "n_fires": 5368
+        },
+        "llm_calls": 14738,
+        "max_calls_per_arm": null,
+        "stop_reason": "target_n_reached",
+        "subject_losses": 1,
+        "subject_wins": 199,
+        "target_n": 200,
+        "win_rate": 0.995
+      },
+      {
+        "achieved_n": 200,
+        "action_histogram": {
+          "fire_weapon": 5375,
+          "move": 2524
+        },
+        "arm_id": "bers_vs_opp_light",
+        "ci_half_width": 0.025037496950862548,
+        "ci_high": 0.9861798741692518,
+        "ci_low": 0.9361048802675267,
+        "decisive_n": 200,
+        "draws": 0,
+        "engagement": {
+          "max_range": 6,
+          "mean_range": 1.2099776619508562,
+          "median_range": 1.0,
+          "min_range": 1,
+          "n_fires": 5372
+        },
+        "llm_calls": 15798,
+        "max_calls_per_arm": null,
+        "stop_reason": "target_n_reached",
+        "subject_losses": 6,
+        "subject_wins": 194,
+        "target_n": 200,
+        "win_rate": 0.97
+      },
+      {
+        "achieved_n": 200,
+        "action_histogram": {
+          "move": 200,
+          "remain": 23600
+        },
+        "arm_id": "snip_vs_opp_light",
+        "ci_half_width": 0.5,
+        "ci_high": 1.0,
+        "ci_low": 0.0,
+        "decisive_n": 0,
+        "draws": 200,
+        "engagement": {
+          "max_range": null,
+          "mean_range": null,
+          "median_range": null,
+          "min_range": null,
+          "n_fires": 0
+        },
+        "llm_calls": 47600,
+        "max_calls_per_arm": null,
+        "stop_reason": "target_n_reached",
+        "subject_losses": 0,
+        "subject_wins": 0,
+        "target_n": 200,
+        "win_rate": 0.5
+      },
+      {
+        "achieved_n": 200,
+        "action_histogram": {
+          "fire_weapon": 11184,
+          "move": 2000
+        },
+        "arm_id": "bers_light_vs_snip_heavy",
+        "ci_half_width": 0.009611612397018438,
+        "ci_high": 0.019223224794036875,
+        "ci_low": 0.0,
+        "decisive_n": 196,
+        "draws": 4,
+        "engagement": {
+          "max_range": 1,
+          "mean_range": 1.0,
+          "median_range": 1.0,
+          "min_range": 1,
+          "n_fires": 11184
+        },
+        "llm_calls": 26368,
+        "max_calls_per_arm": null,
+        "stop_reason": "target_n_reached",
+        "subject_losses": 196,
+        "subject_wins": 0,
+        "target_n": 200,
+        "win_rate": 0.0
+      }
+    ],
+    "cells_completed": 800,
+    "cells_total": 800,
+    "comparisons": [
+      {
+        "arm_x": "bers_vs_snip_light",
+        "arm_y": "bers_vs_opp_light",
+        "comparison": {
+          "candidate_win_rate": 1.0,
+          "candidate_wins": 5,
+          "ci_high": 1.0,
+          "ci_low": 0.5655085052479191,
+          "draws": 95,
+          "effect_size": 0.5,
+          "n_seeds": 100,
+          "p_value": 0.0625,
+          "parent_wins": 0
+        },
+        "decisive": true
+      },
+      {
+        "arm_x": "bers_vs_snip_light",
+        "arm_y": "snip_vs_opp_light",
+        "comparison": {
+          "candidate_win_rate": 1.0,
+          "candidate_wins": 99,
+          "ci_high": 1.0,
+          "ci_low": 0.9626454664260378,
+          "draws": 1,
+          "effect_size": 0.5,
+          "n_seeds": 100,
+          "p_value": 3.1554436208840472e-30,
+          "parent_wins": 0
+        },
+        "decisive": true
+      },
+      {
+        "arm_x": "bers_vs_snip_light",
+        "arm_y": "bers_light_vs_snip_heavy",
+        "comparison": {
+          "candidate_win_rate": 1.0,
+          "candidate_wins": 100,
+          "ci_high": 0.9999999999999999,
+          "ci_low": 0.9630051925239981,
+          "draws": 0,
+          "effect_size": 0.5,
+          "n_seeds": 100,
+          "p_value": 1.5777218104420236e-30,
+          "parent_wins": 0
+        },
+        "decisive": true
+      },
+      {
+        "arm_x": "bers_vs_opp_light",
+        "arm_y": "snip_vs_opp_light",
+        "comparison": {
+          "candidate_win_rate": 1.0,
+          "candidate_wins": 94,
+          "ci_high": 1.0,
+          "ci_low": 0.9607365374237544,
+          "draws": 6,
+          "effect_size": 0.5,
+          "n_seeds": 100,
+          "p_value": 1.0097419586828951e-28,
+          "parent_wins": 0
+        },
+        "decisive": true
+      },
+      {
+        "arm_x": "bers_vs_opp_light",
+        "arm_y": "bers_light_vs_snip_heavy",
+        "comparison": {
+          "candidate_win_rate": 1.0,
+          "candidate_wins": 100,
+          "ci_high": 0.9999999999999999,
+          "ci_low": 0.9630051925239981,
+          "draws": 0,
+          "effect_size": 0.5,
+          "n_seeds": 100,
+          "p_value": 1.5777218104420236e-30,
+          "parent_wins": 0
+        },
+        "decisive": true
+      },
+      {
+        "arm_x": "snip_vs_opp_light",
+        "arm_y": "bers_light_vs_snip_heavy",
+        "comparison": {
+          "candidate_win_rate": 1.0,
+          "candidate_wins": 97,
+          "ci_high": 0.9999999999999999,
+          "ci_low": 0.9619046107955446,
+          "draws": 3,
+          "effect_size": 0.5,
+          "n_seeds": 100,
+          "p_value": 1.262177448353619e-29,
+          "parent_wins": 0
+        },
+        "decisive": true
+      }
+    ],
+    "content_hash": "6630e878a02307552be912f11091132b20f019094ddbccf586032528ae81b5dc",
+    "experiment_id": "persona_balance_rev2_v1",
+    "generated_at": "2026-07-04T01:48:29.756176Z",
+    "metrics": [
+      "win_rate_ci",
+      "arm_vs_arm_decisiveness",
+      "action_category_divergence",
+      "engagement_range_profile"
+    ],
+    "n_seeds": 100,
+    "pairing_rule": "seed_matched_side_swap"
+  },
+  "quality_metrics": {
+    "arms": {
+      "bers_light_vs_snip_heavy": {
+        "action_entropy_bits_subject": 0.6140758442946371,
+        "action_entropy_bits_total": 1.3082749781664407,
+        "action_histogram_subject": {
+          "fire_weapon": 11184,
+          "move": 2000
+        },
+        "action_histogram_total": {
+          "fire_weapon": 15397,
+          "move": 2600,
+          "remain": 8371
+        },
+        "decisive_n": 196,
+        "draw_rate": 0.02,
+        "draw_rate_wilson95": [
+          0.007804300176394188,
+          0.050287865505193874
+        ],
+        "draws": 4,
+        "fires_per_match": {
+          "ci95_high": 76.0,
+          "ci95_low": 68.0,
+          "iqr_high": 94.0,
+          "iqr_low": 57.75,
+          "max": 145.0,
+          "mean": 76.985,
+          "median": 76.0,
+          "min": 32.0,
+          "n": 200
+        },
+        "fires_subject_per_match": {
+          "ci95_high": 55.0,
+          "ci95_low": 49.0,
+          "iqr_high": 69.0,
+          "iqr_low": 41.0,
+          "max": 109.0,
+          "mean": 55.92,
+          "median": 55.0,
+          "min": 22.0,
+          "n": 200
+        },
+        "min_per_mech_fires_any_match": 10,
+        "movement_per_match": {
+          "ci95_high": 13.0,
+          "ci95_low": 13.0,
+          "iqr_high": 13.0,
+          "iqr_low": 13.0,
+          "max": 13.0,
+          "mean": 13.0,
+          "median": 13.0,
+          "min": 13.0,
+          "n": 200
+        },
+        "movement_subject_per_match": {
+          "ci95_high": 10.0,
+          "ci95_low": 10.0,
+          "iqr_high": 10.0,
+          "iqr_low": 10.0,
+          "max": 10.0,
+          "mean": 10.0,
+          "median": 10.0,
+          "min": 10.0,
+          "n": 200
+        },
+        "n_cells": 200,
+        "subject_losses": 196,
+        "subject_win_rate_decisive": 0.0,
+        "subject_wins": 0,
+        "ticks": {
+          "ci95_high": 65.0,
+          "ci95_low": 59.0,
+          "iqr_high": 79.0,
+          "iqr_low": 51.0,
+          "max": 120.0,
+          "mean": 65.94,
+          "median": 65.0,
+          "min": 32.0,
+          "n": 200
+        },
+        "win_rate_wilson95": [
+          0.0,
+          0.019223224794036875
+        ]
+      },
+      "bers_vs_opp_light": {
+        "action_entropy_bits_subject": 0.9038741089297144,
+        "action_entropy_bits_total": 1.371200471381376,
+        "action_histogram_subject": {
+          "fire_weapon": 5375,
+          "move": 2524
+        },
+        "action_histogram_total": {
+          "fire_weapon": 7307,
+          "move": 6891,
+          "remain": 1600
+        },
+        "decisive_n": 200,
+        "draw_rate": 0.0,
+        "draw_rate_wilson95": [
+          0.0,
+          0.018846005918320894
+        ],
+        "draws": 0,
+        "fires_per_match": {
+          "ci95_high": 40.0,
+          "ci95_low": 30.0,
+          "iqr_high": 46.0,
+          "iqr_low": 27.0,
+          "max": 61.0,
+          "mean": 36.52,
+          "median": 34.5,
+          "min": 20.0,
+          "n": 200
+        },
+        "fires_subject_per_match": {
+          "ci95_high": 27.0,
+          "ci95_low": 26.0,
+          "iqr_high": 29.0,
+          "iqr_low": 25.0,
+          "max": 38.0,
+          "mean": 26.86,
+          "median": 27.0,
+          "min": 20.0,
+          "n": 200
+        },
+        "min_per_mech_fires_any_match": 0,
+        "movement_per_match": {
+          "ci95_high": 20.0,
+          "ci95_low": 19.0,
+          "iqr_high": 20.0,
+          "iqr_low": 17.0,
+          "max": 24.0,
+          "mean": 18.92,
+          "median": 19.0,
+          "min": 11.0,
+          "n": 200
+        },
+        "movement_subject_per_match": {
+          "ci95_high": 12.0,
+          "ci95_low": 12.0,
+          "iqr_high": 12.0,
+          "iqr_low": 12.0,
+          "max": 13.0,
+          "mean": 12.12,
+          "median": 12.0,
+          "min": 9.0,
+          "n": 200
+        },
+        "n_cells": 200,
+        "subject_losses": 6,
+        "subject_win_rate_decisive": 0.97,
+        "subject_wins": 194,
+        "ticks": {
+          "ci95_high": 40.0,
+          "ci95_low": 39.0,
+          "iqr_high": 41.0,
+          "iqr_low": 37.0,
+          "max": 51.0,
+          "mean": 39.495,
+          "median": 40.0,
+          "min": 33.0,
+          "n": 200
+        },
+        "win_rate_wilson95": [
+          0.9361048802675267,
+          0.9861798741692518
+        ]
+      },
+      "bers_vs_snip_light": {
+        "action_entropy_bits_subject": 0.843476706705329,
+        "action_entropy_bits_total": 1.1129228877306536,
+        "action_histogram_subject": {
+          "fire_weapon": 5369,
+          "move": 2000
+        },
+        "action_histogram_total": {
+          "fire_weapon": 10738,
+          "move": 2200,
+          "remain": 1800
+        },
+        "decisive_n": 200,
+        "draw_rate": 0.0,
+        "draw_rate_wilson95": [
+          0.0,
+          0.018846005918320894
+        ],
+        "draws": 0,
+        "fires_per_match": {
+          "ci95_high": 54.0,
+          "ci95_low": 52.0,
+          "iqr_high": 57.0,
+          "iqr_low": 49.0,
+          "max": 76.0,
+          "mean": 53.215,
+          "median": 53.0,
+          "min": 41.0,
+          "n": 200
+        },
+        "fires_subject_per_match": {
+          "ci95_high": 27.0,
+          "ci95_low": 26.0,
+          "iqr_high": 29.0,
+          "iqr_low": 25.0,
+          "max": 38.0,
+          "mean": 26.84,
+          "median": 27.0,
+          "min": 21.0,
+          "n": 200
+        },
+        "min_per_mech_fires_any_match": 20,
+        "movement_per_match": {
+          "ci95_high": 11.0,
+          "ci95_low": 11.0,
+          "iqr_high": 11.0,
+          "iqr_low": 11.0,
+          "max": 11.0,
+          "mean": 11.0,
+          "median": 11.0,
+          "min": 11.0,
+          "n": 200
+        },
+        "movement_subject_per_match": {
+          "ci95_high": 10.0,
+          "ci95_low": 10.0,
+          "iqr_high": 10.0,
+          "iqr_low": 10.0,
+          "max": 10.0,
+          "mean": 10.0,
+          "median": 10.0,
+          "min": 10.0,
+          "n": 200
+        },
+        "n_cells": 200,
+        "subject_losses": 1,
+        "subject_win_rate_decisive": 0.995,
+        "subject_wins": 199,
+        "ticks": {
+          "ci95_high": 37.0,
+          "ci95_low": 36.0,
+          "iqr_high": 39.0,
+          "iqr_low": 35.0,
+          "max": 48.0,
+          "mean": 36.845,
+          "median": 37.0,
+          "min": 31.0,
+          "n": 200
+        },
+        "win_rate_wilson95": [
+          0.9722256001302286,
+          0.999116854010634
+        ]
+      },
+      "snip_vs_opp_light": {
+        "action_entropy_bits_subject": 0.07001205049536138,
+        "action_entropy_bits_total": 0.039220494447072034,
+        "action_histogram_subject": {
+          "move": 200,
+          "remain": 23600
+        },
+        "action_histogram_total": {
+          "move": 200,
+          "remain": 47400
+        },
+        "decisive_n": 0,
+        "draw_rate": 1.0,
+        "draw_rate_wilson95": [
+          0.9811539940816791,
+          1.0
+        ],
+        "draws": 200,
+        "fires_per_match": {
+          "ci95_high": 0.0,
+          "ci95_low": 0.0,
+          "iqr_high": 0.0,
+          "iqr_low": 0.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 200
+        },
+        "fires_subject_per_match": {
+          "ci95_high": 0.0,
+          "ci95_low": 0.0,
+          "iqr_high": 0.0,
+          "iqr_low": 0.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 200
+        },
+        "min_per_mech_fires_any_match": 0,
+        "movement_per_match": {
+          "ci95_high": 1.0,
+          "ci95_low": 1.0,
+          "iqr_high": 1.0,
+          "iqr_low": 1.0,
+          "max": 1.0,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "n": 200
+        },
+        "movement_subject_per_match": {
+          "ci95_high": 1.0,
+          "ci95_low": 1.0,
+          "iqr_high": 1.0,
+          "iqr_low": 1.0,
+          "max": 1.0,
+          "mean": 1.0,
+          "median": 1.0,
+          "min": 1.0,
+          "n": 200
+        },
+        "n_cells": 200,
+        "subject_losses": 0,
+        "subject_win_rate_decisive": null,
+        "subject_wins": 0,
+        "ticks": {
+          "ci95_high": 120.0,
+          "ci95_low": 120.0,
+          "iqr_high": 120.0,
+          "iqr_low": 120.0,
+          "max": 120.0,
+          "mean": 120.0,
+          "median": 120.0,
+          "min": 120.0,
+          "n": 200
+        },
+        "win_rate_wilson95": [
+          0.0,
+          1.0
+        ]
+      }
+    },
+    "paired": {}
+  }
+}
