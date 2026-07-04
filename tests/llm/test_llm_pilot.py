@@ -394,6 +394,51 @@ def test_fallback_on_transport_error() -> None:
 
 
 @pytest.mark.unit
+def test_fallback_on_illegal_move_direction() -> None:
+    """An LLM MOVE with an out-of-vocab direction (e.g. a compass 'e' the model
+    improvises when its exemplar shows only prose) degrades to REMAIN — it must
+    NOT emit an illegal MOVE_INTENT that crashes the move resolver.
+    Regression: the Phase-1 rationale-only ablation surfaced qwen35 emitting
+    direction='e', which the resolver rejected as a hard ReducerError."""
+
+    class _BadDirection:
+        def complete(self, system_prompt: str, user_prompt: str, **opts: Any) -> LlmResponse:
+            return LlmResponse(
+                text=json.dumps(
+                    {"action": "move", "action_params": {"direction": "e"}, "confidence": 0.8}
+                ),
+                usage=LlmUsage(),
+                model="test",
+            )
+
+    pilot = LLMPilot(client=_BadDirection(), persona=BERSERKER)
+    decision = pilot.decide(_observation(enemy_distance=8.0))
+    assert decision.action is SOPilotAction.REMAIN
+    assert decision.reason_code is SOPilotReasonCode.LLM_FALLBACK
+    assert "direction" in (decision.rationale or "")
+
+
+@pytest.mark.unit
+def test_missing_move_direction_defaults_not_fallback() -> None:
+    """A MOVE with NO direction is a legal shorthand → default toward_enemy
+    (unchanged behavior); only a PRESENT-but-illegal direction falls back."""
+
+    class _NoDirection:
+        def complete(self, system_prompt: str, user_prompt: str, **opts: Any) -> LlmResponse:
+            return LlmResponse(
+                text=json.dumps({"action": "move", "action_params": {}, "confidence": 0.8}),
+                usage=LlmUsage(),
+                model="test",
+            )
+
+    pilot = LLMPilot(client=_NoDirection(), persona=BERSERKER)
+    decision = pilot.decide(_observation(enemy_distance=8.0))
+    assert decision.action is SOPilotAction.MOVE
+    assert decision.action_params.get("direction") == "toward_enemy"
+    assert decision.reason_code is SOPilotReasonCode.LLM_DECISION
+
+
+@pytest.mark.unit
 def test_fallback_on_unavailable_action() -> None:
     """An LLM returning a valid action that's unavailable this tick falls back."""
 

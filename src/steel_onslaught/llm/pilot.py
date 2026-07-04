@@ -54,6 +54,12 @@ _LLM_ACTION_VOCAB: dict[str, SOPilotAction] = {
     "vent": SOPilotAction.VENT,
 }
 
+# The move-resolver's only recognized directions (match/runner.py::_resolve_move).
+# An LLM MOVE naming anything else (e.g. an improvised compass 'e') is invalid
+# output, not a legal intent — it must fall back, never emit an illegal
+# MOVE_INTENT that hard-crashes the resolver.
+_LEGAL_MOVE_DIRECTIONS: frozenset[str] = frozenset({"toward_enemy", "defensive"})
+
 
 def _serialize_observation(obs: ModelSOPilotObservation) -> str:
     """Compact one-mech observation → prompt text (own state + noisy enemy)."""
@@ -356,9 +362,20 @@ class LLMPilot:
             chosen = max(ready, key=lambda w: w.damage)
             action_params["weapon_id"] = chosen.weapon_id
 
-        # If moving, ensure direction is set (the resolver requires it).
-        if action is SOPilotAction.MOVE and "direction" not in action_params:
-            action_params["direction"] = "toward_enemy"
+        # If moving, ensure direction is set (the resolver requires it). A
+        # MISSING direction is a legal shorthand → default toward_enemy; a
+        # PRESENT-but-illegal direction (e.g. the model improvising a compass
+        # 'e' when its exemplar carries only prose) is invalid output and falls
+        # back — never pass an unrecognized direction to the move resolver,
+        # which rejects it as a hard crash.
+        if action is SOPilotAction.MOVE:
+            if "direction" not in action_params:
+                action_params["direction"] = "toward_enemy"
+            elif str(action_params["direction"]) not in _LEGAL_MOVE_DIRECTIONS:
+                return _fallback_decision(
+                    f"illegal move direction {action_params['direction']!r} "
+                    f"(expected one of {sorted(_LEGAL_MOVE_DIRECTIONS)})"
+                )
 
         confidence = float(parsed.get("confidence", 0.5))
         rationale = str(parsed.get("rationale", "")) or None
