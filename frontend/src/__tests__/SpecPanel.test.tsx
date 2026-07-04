@@ -16,7 +16,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { applyGaugeEvent, type GaugeState, initGauges } from "../lib/gauges";
 import { buildSideMap } from "../lib/river";
-import { parseEnvelope, type SOEventEnvelope } from "../types";
+import { parseEnvelope, type SOEventEnvelope, type SOResolvedPilotRecord } from "../types";
 import SpecPanel from "../views/SpecPanel";
 import { makeDecision, makeEnvelope, makeLlmRequest, makeLlmResolved } from "./helpers";
 
@@ -31,7 +31,7 @@ function foldedGauges(): GaugeState[] {
   const started = parseEnvelope(JSON.parse(fixtureText("match_started")));
   if (started.event_type !== "match_started") throw new Error("fixture is not match_started");
   const sides = buildSideMap(started.payload.mechs);
-  let gauges = initGauges(started.payload.mechs, sides);
+  let gauges = initGauges(started.payload.mechs, sides, started.payload.pilots);
 
   const events: SOEventEnvelope[] = [
     makeEnvelope(
@@ -156,6 +156,39 @@ describe("SpecPanel — fixture replay", () => {
   });
 });
 
+describe("SpecPanel — resolved pilot record overrides stale runtime pilot_id", () => {
+  // Root cause of the bea70c2 display debt: a `so play` human seat's mech
+  // runtime state keeps the LOADOUT's originally-configured (heuristic)
+  // pilot_id — only the separate MATCH_STARTED provenance record
+  // (`payload.pilots[].pilot_spec_id`) is repinned to `pilot.template.human`.
+  // `initGauges` must prefer the provenance record over the stale runtime
+  // field, or the human seat reads HEURISTIC forever (never fed a
+  // llm_completion_* event, so there is no later fold to correct it).
+  it("labels a human-overridden seat HUMAN even though its mech runtime pilot_id is still a heuristic archetype id", () => {
+    const started = parseEnvelope(JSON.parse(fixtureText("match_started")));
+    if (started.event_type !== "match_started") throw new Error("fixture is not match_started");
+    const sides = buildSideMap(started.payload.mechs);
+    // The fixture's mech.a.01 runtime state carries pilot_id "pilot.aggressive"
+    // (see fixtures/match_started.json) — never touched here, exactly like the
+    // real `so play` ledger where the runtime state is unaware of the override.
+    const humanOverride: SOResolvedPilotRecord[] = [
+      {
+        mech_id: "mech.a.01",
+        pilot_spec_id: "pilot.template.human",
+        pilot_spec_hash: "0".repeat(64),
+        overlays: [],
+        exemplar_packs: [],
+      },
+    ];
+    const gauges = initGauges(started.payload.mechs, sides, humanOverride);
+    render(<SpecPanel gauges={Object.values(gauges)} />);
+    const pilot = screen.getByTestId("spec-pilot-mech.a.01");
+    expect(pilot.textContent).toContain("HUMAN");
+    expect(pilot.textContent).not.toContain("HEURISTIC");
+    expect(pilot.textContent).not.toContain("LLM");
+  });
+});
+
 describe("SpecPanel — synthetic state", () => {
   function gauge(overrides: Partial<GaugeState>): GaugeState {
     return {
@@ -216,6 +249,16 @@ describe("SpecPanel — synthetic state", () => {
     const pilot = screen.getByTestId("spec-pilot-mech.x.01");
     expect(pilot.textContent).toContain("HEURISTIC");
     expect(pilot.textContent).toContain("tactician");
+  });
+
+  it("labels the human seat HUMAN, never HEURISTIC (bea70c2 display debt)", () => {
+    // pilot.template.human carries the `human` segment — the spec panel must
+    // read it as a distinct HUMAN kind, not fall through to the heuristic
+    // bucket just because it also isn't an LLM pilot.
+    render(<SpecPanel gauges={[gauge({ pilotId: "pilot.template.human", isLlm: false })]} />);
+    const pilot = screen.getByTestId("spec-pilot-mech.x.01");
+    expect(pilot.textContent).toContain("HUMAN");
+    expect(pilot.textContent).not.toContain("HEURISTIC");
   });
 
   it("marks a destroyed mech in the status lamp + section", () => {

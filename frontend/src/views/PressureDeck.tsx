@@ -163,7 +163,7 @@ export function reduce(state: DeckState, action: DeckAction): DeckState {
     switch (env.event_type) {
       case "match_started": {
         sides = buildSideMap(env.payload.mechs);
-        gauges = initGauges(env.payload.mechs, sides);
+        gauges = initGauges(env.payload.mechs, sides, env.payload.pilots);
         break;
       }
       case "pilot_decision_made": {

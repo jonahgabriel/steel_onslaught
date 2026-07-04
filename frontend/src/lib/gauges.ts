@@ -8,6 +8,18 @@
  *
  * Field provenance (read from `types.ts` + fixtures, never guessed):
  *   - identity / vitals / cooldowns : `MATCH_STARTED` mech runtime state.
+ *   - pilot identity                : `MATCH_STARTED` resolved pilot records
+ *                                     (`payload.pilots[].pilot_spec_id`) when
+ *                                     present, else the mech runtime state's
+ *                                     own `pilot_id` (pre-provenance ledgers).
+ *                                     The runtime state's `pilot_id` is always
+ *                                     the LOADOUT's configured pilot and is
+ *                                     stale for any seat whose pilot was
+ *                                     swapped at construction time (`so play`
+ *                                     human override, exemplar-fed overlay
+ *                                     seats) — the resolved pilot record is
+ *                                     the only field that reflects what
+ *                                     actually drove the seat.
  *   - hp / armor / heat / pressure  : boiler_updated, damage_applied,
  *                                     armor_absorbed.
  *   - overload + redline ticks      : boiler_overloaded / heat_redline_exited.
@@ -19,7 +31,7 @@
  */
 
 import type { ChassisClass, MechState } from "../assets/theme";
-import type { SOEventEnvelope, SOMechRuntimeState } from "../types";
+import type { SOEventEnvelope, SOMechRuntimeState, SOResolvedPilotRecord } from "../types";
 import type { Side, SideMap } from "./river";
 
 export type MechStatus = "alive" | "pilot_killed" | "destroyed";
@@ -100,6 +112,11 @@ function isLlmPilotId(pilotId: string): boolean {
   return pilotId.split(".").includes("llm");
 }
 
+/** A human pilot spec id carries a `human` segment (`pilot.template.human`). */
+function isHumanPilotId(pilotId: string): boolean {
+  return pilotId.split(".").includes("human");
+}
+
 /** Persona encoded in an LLM pilot id: the segment after `llm` (`…llm.berserker` → `berserker`). */
 function personaFromPilotId(pilotId: string): string | null {
   const parts = pilotId.split(".");
@@ -109,23 +126,38 @@ function personaFromPilotId(pilotId: string): string | null {
 
 /**
  * Honest pilot descriptor for the spec panel (D4). LLM pilots read
- * `LLM · <persona> · <provider>` (e.g. `LLM · berserker · stub`); heuristic
- * pilots read `HEURISTIC · <archetype>`. Persona + provider come from the
- * `llm_completion_*` evidence events; until the first one folds we fall back to
- * the persona encoded in the pilot_id, so an LLM pilot is never mislabelled
- * `HEURISTIC` during the opening ticks (the reported bug). Provider is omitted
- * until a resolved event supplies the model.
+ * `LLM · <persona> · <provider>` (e.g. `LLM · berserker · stub`); the human
+ * pilot (`pilot.template.human`, archetype `human`) reads `HUMAN · <spec>`;
+ * remaining heuristic pilots read `HEURISTIC · <archetype>`. Persona + provider
+ * come from the `llm_completion_*` evidence events; until the first one folds
+ * we fall back to the persona encoded in the pilot_id, so an LLM pilot is
+ * never mislabelled `HEURISTIC` during the opening ticks (the reported bug).
+ * Provider is omitted until a resolved event supplies the model. The human
+ * check is pilot_id-derived only (no stream fallback needed): unlike LLM
+ * persona/model, the pilot_id carries the `human` segment from tick 0 via
+ * MATCH_STARTED, so there is no window where it would be mislabelled.
  */
-export function pilotDescriptor(g: GaugeState): { kind: "LLM" | "HEURISTIC"; label: string } {
+export function pilotDescriptor(g: GaugeState): {
+  kind: "LLM" | "HUMAN" | "HEURISTIC";
+  label: string;
+} {
   const isLlm = g.isLlm || g.persona !== null || g.model !== null;
   if (isLlm) {
     const persona = g.persona ?? personaFromPilotId(g.pilotId) ?? g.pilotId.replace(/^pilot\./, "");
     return { kind: "LLM", label: g.model !== null ? `${persona} · ${g.model}` : persona };
   }
+  if (isHumanPilotId(g.pilotId)) {
+    return { kind: "HUMAN", label: g.pilotId.replace(/^pilot\./, "") };
+  }
   return { kind: "HEURISTIC", label: g.pilotId.replace(/^pilot\./, "") };
 }
 
-function fromRuntime(state: SOMechRuntimeState, sides: SideMap): GaugeState {
+function fromRuntime(
+  state: SOMechRuntimeState,
+  sides: SideMap,
+  resolvedPilotId: string | undefined,
+): GaugeState {
+  const pilotId = resolvedPilotId ?? state.pilot_id;
   return {
     mechId: state.mech_id,
     playerId: state.player_id,
@@ -133,8 +165,8 @@ function fromRuntime(state: SOMechRuntimeState, sides: SideMap): GaugeState {
     displayName: displayNameOf(state.mech_id),
     chassisClass: state.chassis_class,
     chassisId: state.chassis_id,
-    pilotId: state.pilot_id,
-    isLlm: isLlmPilotId(state.pilot_id),
+    pilotId,
+    isLlm: isLlmPilotId(pilotId),
     persona: null,
     model: null,
     heat: state.boiler.heat_current,
@@ -160,9 +192,24 @@ function fromRuntime(state: SOMechRuntimeState, sides: SideMap): GaugeState {
   };
 }
 
-export function initGauges(mechs: readonly SOMechRuntimeState[], sides: SideMap): Gauges {
+/**
+ * `pilotRecords` is `MATCH_STARTED.payload.pilots` (optional/additive, absent
+ * on pre-provenance ledgers): when a mech has a resolved pilot record, its
+ * `pilot_spec_id` is the authoritative pilot identity for that seat — NOT the
+ * mech runtime state's own `pilot_id`, which stays the loadout's originally
+ * configured pilot even when the seat's actual pilot was overridden.
+ */
+export function initGauges(
+  mechs: readonly SOMechRuntimeState[],
+  sides: SideMap,
+  pilotRecords?: readonly SOResolvedPilotRecord[],
+): Gauges {
+  const resolvedPilotId = new Map<string, string>();
+  for (const record of pilotRecords ?? []) {
+    resolvedPilotId.set(record.mech_id, record.pilot_spec_id);
+  }
   const out: Record<string, GaugeState> = {};
-  for (const m of mechs) out[m.mech_id] = fromRuntime(m, sides);
+  for (const m of mechs) out[m.mech_id] = fromRuntime(m, sides, resolvedPilotId.get(m.mech_id));
   return out;
 }
 
