@@ -86,6 +86,15 @@ _OPPORTUNIST_DISENGAGE_HP = 30.0
 # rupture ceiling applied to the estimated enemy heat (the sensor reports a raw
 # heat estimate; the ceiling is the only scale the observation gives us).
 _OPPORTUNIST_ENEMY_OVERHEAT_FRACTION = 0.6
+# W-R rebalance dial (2026-07-04, experiment persona_balance_rev2_v1): passive-
+# persona ENGAGEMENT FLOOR. sniper-vs-opportunist stalemated at 200/200 zero-
+# fire draws because both doctrines held an overwatch that waited for a
+# detection that never came (spawn separation exceeds sensor range). After this
+# many ticks with NO contact, a passive persona stops camping overwatch and
+# advances to force contact — a forcing function so two passive doctrines can
+# no longer stand forever. Kept low so contact is guaranteed well inside the
+# tick cap, but non-zero so the opening overwatch beat still reads.
+_ENGAGEMENT_FLOOR_TICK = 4
 
 
 # ---------------------------------------------------------------------------
@@ -117,9 +126,11 @@ class _ParsedObservation:
     redline: bool
     pressure_current: int
     hp_percent: float
+    elapsed_tick: int
     weapons: tuple[_WeaponView, ...]
 
 
+_TICK_RE = re.compile(r"YOUR MECH \(tick (\d+)\)")
 _HEAT_RE = re.compile(r"heat (\d+)/(\d+)")
 _PRESSURE_RE = re.compile(r"pressure (\d+)/(\d+)")
 _HP_RE = re.compile(r"hp:\s*(\d+(?:\.\d+)?)%")
@@ -156,6 +167,9 @@ def _parse_observation(user_prompt: str) -> _ParsedObservation:
     hp_match = _HP_RE.search(user_prompt)
     hp_percent = float(hp_match.group(1)) if hp_match else 100.0
 
+    tick_match = _TICK_RE.search(user_prompt)
+    elapsed_tick = int(tick_match.group(1)) if tick_match else 0
+
     weapons = tuple(
         _WeaponView(
             weapon_id=m.group("wid"),
@@ -185,6 +199,7 @@ def _parse_observation(user_prompt: str) -> _ParsedObservation:
         redline="redline: True" in user_prompt,
         pressure_current=pressure_current,
         hp_percent=hp_percent,
+        elapsed_tick=elapsed_tick,
         weapons=weapons,
     )
 
@@ -294,22 +309,24 @@ def _sniper_decision(user_prompt: str) -> str:
     """
     obs = _parse_observation(user_prompt)
     if not obs.detected:
-        if obs.cover_adjacent:
-            # Beside cover with no contact: this IS the forward overwatch —
-            # hold the covered position and make the brawler cross the open
-            # ground (cover-seek doctrine, terrain Rev 2).
+        if obs.cover_adjacent and obs.elapsed_tick < _ENGAGEMENT_FLOOR_TICK:
+            # Beside cover with no contact, still in the opening beat: this IS
+            # the forward overwatch — hold the covered position briefly and make
+            # the brawler cross the open ground (cover-seek doctrine, Rev 2).
             return _decision(
                 "remain",
                 confidence=0.6,
                 rationale="No contact — holding overwatch beside cover; let them come to me.",
             )
-        # No lock yet and caught in the open — pull off the spawn corner and
-        # push out to a covered overwatch, rather than let the brawler dictate
-        # the ground.
+        # Engagement floor (W-R rebalance): no lock yet — either caught in the
+        # open, or the overwatch beat has elapsed with no contact. Either way,
+        # close in to FORCE contact rather than camp a detection that may never
+        # come (two passive doctrines stalemated 200/200 at zero fire before
+        # this floor). The forcing function beats the stalemate.
         return _decision(
             "move",
             confidence=0.55,
-            rationale="No contact — advance off the corner toward a covered overwatch.",
+            rationale="No contact — close in to force the fight rather than wait forever.",
             params={"direction": "toward_enemy"},
         )
     if _heat_pressing(obs):
@@ -329,15 +346,15 @@ def _sniper_decision(user_prompt: str) -> str:
             rationale="Clean lock and a ready weapon — take the measured shot through the gap.",
         )
     # No shot worth taking this tick (weapon cycling, deep cover on the lane,
-    # or a soft lock). Cover-seek rule first: an adjacent cover cell IS the
-    # firing position — hold it at ANY range rather than abandoning it to
-    # meet the charge in the open or kiting off it into a naked corner.
-    if obs.cover_adjacent:
-        return _decision(
-            "remain",
-            confidence=0.6,
-            rationale="Hugging cover — hold this firing position until the shot is clean.",
-        )
+    # or a soft lock). SHOOT-AND-SCOOT (W-R rebalance): rather than camp an
+    # adjacent-cover firing position and wait — which let the sniper win by
+    # never moving (movement 34 -> 11/match, matches decided by standing-and-
+    # spraying-through-cover) — reposition every tick it cannot fire, flanking
+    # to open a clean lane (cover_cells -> 0 is full accuracy, a materially
+    # bigger reward than a penalised covered shot). The band logic below IS the
+    # maneuver policy: advance to the standoff line, kite when crowded, or slip
+    # toward the cover-dense midfield to find a clean angle. It only holds still
+    # to take an actual shot (handled above).
     max_range = _max_weapon_range(obs)
     band_inner = max_range * _SNIPER_BAND_INNER
     if obs.nearest_distance > max_range:
@@ -374,10 +391,20 @@ def _opportunist_decision(user_prompt: str) -> str:
     """
     obs = _parse_observation(user_prompt)
     if not obs.detected:
+        if obs.elapsed_tick < _ENGAGEMENT_FLOOR_TICK:
+            return _decision(
+                "remain",
+                confidence=0.6,
+                rationale="Watch and wait — let them overextend before committing.",
+            )
+        # Engagement floor (W-R rebalance): the patience beat has elapsed with
+        # no contact — advance to find the enemy rather than bide time forever
+        # (opportunist-vs-sniper stalemated 200/200 at zero fire before this).
         return _decision(
-            "remain",
-            confidence=0.6,
-            rationale="Watch and wait — let them overextend before committing.",
+            "move",
+            confidence=0.55,
+            rationale="No contact after biding time — move up to find the fight.",
+            params={"direction": "toward_enemy"},
         )
     if obs.hp_percent < _OPPORTUNIST_DISENGAGE_HP:
         if _heat_pressing(obs):

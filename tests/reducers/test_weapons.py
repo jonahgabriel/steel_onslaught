@@ -259,6 +259,10 @@ def test_resolve_cover_penalty_graduated_and_capped() -> None:
     assert resolve_cover_penalty(2) == pytest.approx(2 * COVER_PENALTY_PER_CELL)
     assert resolve_cover_penalty(1000) == pytest.approx(COVER_PENALTY_CAP)
     assert COVER_PENALTY_CAP < 1.0
+    # W-R rebalance dial pins (2026-07-04): deep-cover ceiling lowered 0.75 ->
+    # 0.60 so a dug-in camper is no longer near-unhittable. per-cell unchanged.
+    assert COVER_PENALTY_PER_CELL == pytest.approx(0.25)
+    assert COVER_PENALTY_CAP == pytest.approx(0.60)
 
 
 @pytest.mark.unit

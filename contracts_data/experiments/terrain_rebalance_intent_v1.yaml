@@ -1,0 +1,38 @@
+# PRE-REGISTERED experiment — W-R rebalance re-run of the terrain design-intent
+# battery at the NEW dials (SO-0010). Mirrors terrain_rev2_intent_v1's design
+# (berserker-light vs sniper-light stub personas, foundry, max_ticks 120,
+# seeds 7000-7049 side-swapped) EXACTLY — same arm, same seeds, same pairing —
+# so its distribution is directly comparable to the rev-2 baseline row.
+#
+# The ONLY difference from terrain_rev2_intent_v1 is the experiment_id and the
+# engine dials the code carries at run time (this is intentional: the wave
+# CHANGES dials, which legitimately changes outcomes; the hashed *schema* of
+# ModelSOBatteryArm / ModelSOLlmPilotParams is unchanged). New dials at run:
+#   - reducers/weapons.py COVER_PENALTY_CAP 0.75 -> 0.60 (deep-cover ceiling)
+#   - llm/stub.py sniper shoot-and-scoot + passive engagement floor (tick >= 4)
+#   - contracts_data/chassis base_hp 3.5x -> 3.0x (180/300/480)
+#
+# Comparison arms are the PRIOR COMMITTED measurements, not re-run here:
+#   - rev-2 baseline (terrain_rev2_intent_v1): median 35.5 ticks, movement 11,
+#     berserker win 1.000 (docs/research/2026-07-03-terrain-rev2-intent-*).
+#   - rev-1 reference: median 24 ticks, movement 34 (same doc's pinned fa674e7
+#     control) — the movement level the rebalance aims to recover toward.
+#
+# Decision rules + the pre-declared fair band are pre-registered in the
+# companion doc committed with this file:
+# docs/research/2026-07-04-wr-rebalance-batteries-prereg.md
+experiment_id: terrain_rebalance_intent_v1
+arms:
+  - arm_id: rebalance_foundry
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_light
+    cards_enabled: false
+seed_battery:
+  seed_range_start: 7000
+  seed_range_count: 50
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: foundry

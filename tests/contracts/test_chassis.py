@@ -155,18 +155,29 @@ def test_base_hp_and_armor_increase_with_chassis_class() -> None:
 
 @pytest.mark.unit
 def test_chassis_durability_matches_terrain_rev2_rebase() -> None:
-    """Chassis hull pools are pinned at the terrain-Rev 2 durability rebase.
+    """Chassis hull pools are pinned at the W-R re-derived durability curve.
 
-    The 2026-07-03 balance pass scaled every ``base_hp`` 3.5x (60/100/160 ->
-    210/350/560) — the plan's last-resort match-length dial, pulled only after
-    board scale + graduated cover misses measured short of the >=35-tick
-    median bar. Armor pools are unchanged. Pinning all three catches an
-    accidental partial re-tune that would silently skew class balance.
+    History: the 2026-07-03 terrain-Rev 2 pass scaled every ``base_hp`` 3.5x
+    (60/100/160 -> 210/350/560) as a LAST-RESORT match-length dial, pulled only
+    after board scale + graduated cover misses measured short of the >=35-tick
+    median bar (it landed the matched-light median at 35.5 — clearing the bar
+    but never the 40-60 target band).
+
+    W-R re-derivation (2026-07-04, experiment terrain_rebalance_intent_v1): the
+    3.5x was justified when cover-camping attrition was the ONLY length source.
+    The W-R rebalance added two more length sources (cover-cap rebalance + the
+    shoot-and-scoot/engagement-floor doctrine make longer, balanced fights), so
+    the same matched-light matchup ran a median of ~55 ticks at 3.5x — over the
+    40-60 target band. HP no longer needs to carry the whole length budget: it
+    is re-derived DOWN 3.5x -> 3.0x (60/100/160 -> 180/300/480), centering the
+    matched-light median inside the 40-60 target band while keeping the >=35
+    bar with wide margin. Armor pools are unchanged. Pinning all three catches
+    an accidental partial re-tune that would silently skew class balance.
     """
     light = _load("light_scout_mk1.yaml").constraints
     medium = _load("medium_hunter_mk1.yaml").constraints
     heavy = _load("heavy_ironclad_mk1.yaml").constraints
-    assert (light.base_hp, medium.base_hp, heavy.base_hp) == (210, 350, 560)
+    assert (light.base_hp, medium.base_hp, heavy.base_hp) == (180, 300, 480)
     assert (light.base_armor, medium.base_armor, heavy.base_armor) == (6, 10, 16)
 
 

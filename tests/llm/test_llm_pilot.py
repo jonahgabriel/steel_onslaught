@@ -75,6 +75,7 @@ def _observation(
     has_los: bool = True,
     cover_cells: int | None = None,
     cover_adjacent: bool = False,
+    tick: int = 1,
 ) -> ModelSOPilotObservation:
     """Build a one-mech observation with the fields the stub personas read.
 
@@ -89,8 +90,8 @@ def _observation(
     return ModelSOPilotObservation(
         match_id="m",
         mech_id="mech.a",
-        tick=1,
-        match_elapsed_ticks=1,
+        tick=tick,
+        match_elapsed_ticks=tick,
         boiler=_boiler(heat=heat, pressure=pressure),
         weapons=weapons if weapons is not None else [_weapon()],
         current_mode="assault",
@@ -238,9 +239,11 @@ def test_sniper_seeks_cover_when_caught_in_the_open() -> None:
 
 
 @pytest.mark.unit
-def test_sniper_holds_covered_firing_position_without_a_clean_shot() -> None:
-    """In-band, no shot worth taking, but hugging cover ⇒ hold the position
-    and let the lock firm up (the covered cell IS the firing position)."""
+def test_sniper_shoots_and_scoots_instead_of_camping_cover() -> None:
+    """W-R rebalance: in-band, no clean shot, beside cover — the sniper no
+    longer camps the covered cell (which let it win by never moving, movement
+    34 -> 11/match). It REPOSITIONS to flank for a clean lane (shoot-and-scoot):
+    only holding still to take an actual shot, moving every other tick."""
     d = _decide(
         SNIPER,
         enemy_distance=10.0,
@@ -249,7 +252,8 @@ def test_sniper_holds_covered_firing_position_without_a_clean_shot() -> None:
         cover_cells=3,
         cover_adjacent=True,
     )
-    assert d.action is SOPilotAction.REMAIN
+    assert d.action is SOPilotAction.MOVE
+    assert d.action_params.get("direction") == "toward_enemy"
 
 
 @pytest.mark.unit
@@ -267,20 +271,41 @@ def test_sniper_advances_off_corner_when_undetected_in_the_open() -> None:
 
 
 @pytest.mark.unit
-def test_sniper_holds_overwatch_beside_cover_when_undetected() -> None:
-    """Beside cover with no contact ⇒ the covered position IS the overwatch —
-    hold it and make the brawler cross the open ground."""
-    d = _decide(SNIPER, enemy_confidence=None, cover_adjacent=True)
+def test_sniper_holds_overwatch_beside_cover_in_the_opening_beat() -> None:
+    """Beside cover with no contact, still in the opening beat (tick < the
+    engagement floor) ⇒ the covered position IS the overwatch — hold it and
+    make the brawler cross the open ground."""
+    d = _decide(SNIPER, enemy_confidence=None, cover_adjacent=True, tick=1)
     assert d.action is SOPilotAction.REMAIN
+
+
+@pytest.mark.unit
+def test_sniper_advances_off_overwatch_past_the_engagement_floor() -> None:
+    """W-R rebalance engagement floor: beside cover with STILL no contact after
+    the opening beat ⇒ stop camping and close in to force the fight (breaks the
+    sniper-vs-opportunist 200/200 zero-fire stalemate)."""
+    d = _decide(SNIPER, enemy_confidence=None, cover_adjacent=True, tick=8)
+    assert d.action is SOPilotAction.MOVE
+    assert d.action_params.get("direction") == "toward_enemy"
 
 
 # --- opportunist: wait, punish overheat, flank for the angle, cut losses -------
 
 
 @pytest.mark.unit
-def test_opportunist_waits_when_undetected() -> None:
-    d = _decide(OPPORTUNIST, enemy_confidence=None)
+def test_opportunist_waits_when_undetected_in_the_opening_beat() -> None:
+    d = _decide(OPPORTUNIST, enemy_confidence=None, tick=1)
     assert d.action is SOPilotAction.REMAIN
+
+
+@pytest.mark.unit
+def test_opportunist_advances_past_the_engagement_floor() -> None:
+    """W-R rebalance engagement floor: no contact after the patience beat ⇒
+    move up to find the fight rather than bide time forever (breaks the
+    opportunist-vs-sniper 200/200 zero-fire stalemate)."""
+    d = _decide(OPPORTUNIST, enemy_confidence=None, tick=8)
+    assert d.action is SOPilotAction.MOVE
+    assert d.action_params.get("direction") == "toward_enemy"
 
 
 @pytest.mark.unit

@@ -43,7 +43,20 @@ from steel_onslaught.reducers.errors import ReducerError
 COVER_PENALTY_PER_CELL = 0.25
 # Ceiling on the summed cover penalty — even firing through a full cluster
 # leaves a real (1 - cap) chance channel open.
-COVER_PENALTY_CAP = 0.75
+#
+# W-R rebalance dial (2026-07-04, experiment terrain_rev2_intent_v1): lowered
+# 0.75 -> 0.60. The 0.75 ceiling made a mech dug into deep cover ~75%
+# unhittable — a near-invulnerable camping fortress that made *never moving*
+# the dominant strategy (movement collapsed 34 -> 11/match, sniper_vs_opp went
+# 200/200 zero-fire draws). At 0.60 deep cover is still strong (a 60% accuracy
+# haircut) but no longer lets a passive mech win by refusing to reposition:
+# opening a clean lane (cover_cells == 0, zero penalty) is a materially bigger
+# reward than burrowing, so repositioning-for-angle beats camping. The full
+# "movement-since-last-fire" accuracy bonus is the cleaner mechanical lever but
+# needs shooter-movement state threaded through the runner's fire resolution,
+# deferred to avoid colliding with the in-flight card-register work in that
+# file (see the W-R decision memo in the terrain design doc §3).
+COVER_PENALTY_CAP = 0.60
 
 
 def resolve_cover_penalty(cover_cells: int) -> float:
