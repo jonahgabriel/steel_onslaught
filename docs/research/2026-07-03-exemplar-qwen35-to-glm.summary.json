@@ -1,0 +1,100 @@
+{
+  "action_divergences": [
+    {
+      "arm_x": "exemplar_fed",
+      "arm_y": "control",
+      "total_variation": 0.0320917508417508
+    }
+  ],
+  "arms": [
+    {
+      "achieved_n": 8,
+      "action_histogram": {
+        "fire_weapon": 237,
+        "move": 34,
+        "remain": 13,
+        "switch_mode": 4
+      },
+      "arm_id": "exemplar_fed",
+      "ci_half_width": 0.16220780975543844,
+      "ci_high": 0.3244156195108769,
+      "ci_low": 0.0,
+      "decisive_n": 8,
+      "draws": 0,
+      "engagement": {
+        "max_range": 11,
+        "mean_range": 9.724576271186441,
+        "median_range": 10.0,
+        "min_range": 4,
+        "n_fires": 236
+      },
+      "llm_calls": 576,
+      "max_calls_per_arm": 1800,
+      "stop_reason": "target_n_reached",
+      "subject_losses": 8,
+      "subject_wins": 0,
+      "target_n": 8,
+      "win_rate": 0.0
+    },
+    {
+      "achieved_n": 8,
+      "action_histogram": {
+        "fire_weapon": 236,
+        "move": 40,
+        "remain": 18,
+        "switch_mode": 3
+      },
+      "arm_id": "control",
+      "ci_half_width": 0.16220780975543844,
+      "ci_high": 0.3244156195108769,
+      "ci_low": 0.0,
+      "decisive_n": 8,
+      "draws": 0,
+      "engagement": {
+        "max_range": 11,
+        "mean_range": 6.4425531914893615,
+        "median_range": 5.0,
+        "min_range": 4,
+        "n_fires": 235
+      },
+      "llm_calls": 594,
+      "max_calls_per_arm": 1800,
+      "stop_reason": "target_n_reached",
+      "subject_losses": 8,
+      "subject_wins": 0,
+      "target_n": 8,
+      "win_rate": 0.0
+    }
+  ],
+  "cells_completed": 16,
+  "cells_total": 16,
+  "comparisons": [
+    {
+      "arm_x": "exemplar_fed",
+      "arm_y": "control",
+      "comparison": {
+        "candidate_win_rate": 0.5,
+        "candidate_wins": 0,
+        "ci_high": 1.0,
+        "ci_low": 0.0,
+        "draws": 4,
+        "effect_size": 0.0,
+        "n_seeds": 4,
+        "p_value": 1.0,
+        "parent_wins": 0
+      },
+      "decisive": false
+    }
+  ],
+  "content_hash": "422303a286a29092f206a7844b19d0deac3c6b338eb78d693f0428087d68a702",
+  "experiment_id": "exemplar_qwen35_to_glm_v1",
+  "generated_at": "2026-07-04T05:53:17.679224Z",
+  "metrics": [
+    "win_rate_ci",
+    "arm_vs_arm_decisiveness",
+    "action_category_divergence",
+    "engagement_range_profile"
+  ],
+  "n_seeds": 4,
+  "pairing_rule": "seed_matched_side_swap"
+}
