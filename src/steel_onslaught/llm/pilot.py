@@ -26,10 +26,12 @@ from steel_onslaught.cards.play import (
     constrain_decision_to_hand,
     resolve_card_to_action,
 )
+from steel_onslaught.llm.exemplars import format_exemplar_addendum
 from steel_onslaught.llm.personas import Persona, get_persona
 from steel_onslaught.llm.schemas import LlmResponse, ProtocolLlmClient
 
 if TYPE_CHECKING:
+    from steel_onslaught.contracts.exemplar import ModelSOExemplarPack
     from steel_onslaught.llm.effect import LlmCompletionEffect
 from steel_onslaught.pilots.schemas import (
     ModelSOConsideredAction,
@@ -155,11 +157,27 @@ class LLMPilot:
         for real play, or a future omnimarket-imported handler adapter).
     persona:
         The persona contract (system prompt + opts) shaping the playstyle.
+    exemplar_packs:
+        Exemplar packs whose formatted content is appended to the persona
+        system prompt (exemplar cross-pollination Phase 0). The pilot renders
+        whatever it is given — WHICH packs a pilot sees is experiment config
+        (``so run --exemplar-a/-b``, the runner override), never code here.
     """
 
-    def __init__(self, *, client: ProtocolLlmClient, persona: Persona) -> None:
+    def __init__(
+        self,
+        *,
+        client: ProtocolLlmClient,
+        persona: Persona,
+        exemplar_packs: tuple[ModelSOExemplarPack, ...] = (),
+    ) -> None:
         self._client = client
         self._persona = persona
+        self._exemplar_packs = exemplar_packs
+        # The full system prompt this pilot actually sends: persona doctrine
+        # plus the exemplar addendum (empty for a clean pilot). Computed once —
+        # deterministic in (persona, packs).
+        self._system_prompt = persona.system_prompt + format_exemplar_addendum(exemplar_packs)
         # Set by ``bind_bus`` once the match bus is known. When present, every
         # ``decide`` call routes through the effect so LLM_COMPLETION_REQUESTED /
         # _RESOLVED evidence lands in the ledger; when absent (pure unit tests
@@ -167,9 +185,20 @@ class LLMPilot:
         self._effect: LlmCompletionEffect | None = None
 
     @classmethod
-    def from_persona_id(cls, *, client: ProtocolLlmClient, persona_id: str) -> LLMPilot:
+    def from_persona_id(
+        cls,
+        *,
+        client: ProtocolLlmClient,
+        persona_id: str,
+        exemplar_packs: tuple[ModelSOExemplarPack, ...] = (),
+    ) -> LLMPilot:
         """Construct from a persona id (fail-fast on unknown persona)."""
-        return cls(client=client, persona=get_persona(persona_id))
+        return cls(client=client, persona=get_persona(persona_id), exemplar_packs=exemplar_packs)
+
+    @property
+    def exemplar_pack_ids(self) -> tuple[str, ...]:
+        """The bound exemplar pack ids (the runner's carriage/record cross-check)."""
+        return tuple(pack.pack_id for pack in self._exemplar_packs)
 
     def bind_bus(self, *, emit: Any, match_id: str, correlation_id: UUID) -> None:
         """Wire this pilot's LLM calls to the match bus via ``LlmCompletionEffect``.
@@ -194,19 +223,22 @@ class LLMPilot:
         try:
             if self._effect is not None:
                 # Effect boundary: publishes request + resolved evidence around
-                # the client call (the tick/mech identify the subject).
+                # the client call (the tick/mech identify the subject). The
+                # exemplar pack ids ride the request evidence so the ledger
+                # records what the prompt carried (replay honesty, Phase 0).
                 response = self._effect.complete(
                     tick=observation.tick,
                     mech_id=observation.mech_id,
-                    system_prompt=self._persona.system_prompt,
+                    system_prompt=self._system_prompt,
                     user_prompt=user_prompt,
+                    exemplar_pack_ids=self.exemplar_pack_ids,
                     persona=self._persona.persona_id,
                     temperature=self._persona.temperature,
                     json_mode=True,
                 )
             else:
                 response = self._client.complete(
-                    system_prompt=self._persona.system_prompt,
+                    system_prompt=self._system_prompt,
                     user_prompt=user_prompt,
                     persona=self._persona.persona_id,
                     temperature=self._persona.temperature,

@@ -14,7 +14,11 @@
     "kind": "llm_completion_requested",
     "persona": "berserker",
     "system_prompt_len": 55,
-    "user_prompt_len": 42
+    "user_prompt_len": 42,
+    "system_prompt_sha256": "9aa99f0c40daff07dc3c60185103f7bbe2ccfac8dd9d991bfab7351b4e4cbd02",
+    "exemplar_pack_ids": [
+      "pack.fixture.glm_berserker"
+    ]
   },
   "envelope": {
     "message_id": "fe5e2e52-8c34-5988-990e-836a55264573",

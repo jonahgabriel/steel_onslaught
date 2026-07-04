@@ -18,6 +18,7 @@ from pathlib import Path
 
 import click
 import ulid
+import yaml  # type: ignore[import-untyped]
 
 from steel_onslaught.bus.in_process import InProcessEventBus
 from steel_onslaught.cli.adaptation import adaptation_command
@@ -27,6 +28,16 @@ from steel_onslaught.cli.experiment import learn_experiment_command
 from steel_onslaught.cli.learn import learn_command
 from steel_onslaught.cli.serve import serve_command
 from steel_onslaught.contracts.arena import load_arena
+from steel_onslaught.contracts.exemplar import (
+    ExemplarLineageError,
+    ExemplarResolutionError,
+    ModelSOExemplarPack,
+    ModelSOExemplarProvenance,
+    ModelSOExemplarSliceRef,
+    exemplar_content_hash,
+    load_exemplar_pack,
+    resolve_exemplar_ref,
+)
 from steel_onslaught.contracts.pilot_overlay import (
     ModelSOAppliedOverlay,
     ModelSOPilotOverlay,
@@ -140,6 +151,25 @@ main.add_command(adaptation_command)
         "overlay content hashes. Supersedes --llm-provider for provider selection."
     ),
 )
+@click.option(
+    "--exemplar-a",
+    "exemplar_refs_a",
+    multiple=True,
+    help=(
+        "Exemplar pack ref for seat A: a YAML file path, or a name resolved to "
+        "contracts_data/exemplars/<name>.yaml. Repeatable. The pack's formatted "
+        "content is appended to seat A's persona prompt and MATCH_STARTED records "
+        "the pack id + content hash on that seat's provenance record. Requires "
+        "seat A to be --overlay-bound (a spec-resolved LLM pilot) so the "
+        "injection is recordable."
+    ),
+)
+@click.option(
+    "--exemplar-b",
+    "exemplar_refs_b",
+    multiple=True,
+    help="Exemplar pack ref for seat B (see --exemplar-a).",
+)
 def run_command(
     loadout_a_path: Path,
     loadout_b_path: Path,
@@ -153,6 +183,8 @@ def run_command(
     llm_provider: str,
     llm_base_url: str | None,
     overlay_refs: tuple[str, ...],
+    exemplar_refs_a: tuple[str, ...],
+    exemplar_refs_b: tuple[str, ...],
 ) -> None:
     """Run a live match between two loadouts (heuristic or LLM pilots)."""
     bus = InProcessEventBus()
@@ -178,6 +210,28 @@ def run_command(
     persona_flag_of_seat = {"a": llm_persona_a, "b": llm_persona_b}
     overlay_pilots: dict[str, PilotProtocol] = {}
     pilot_records_override: dict[str, ModelSOResolvedPilotRecord] = {}
+
+    # Exemplar packs per seat (exemplar cross-pollination Phase 0). WHICH packs
+    # a pilot sees is experiment config — these flags — never code. A pack ref
+    # requires its seat to be overlay-bound: only a spec-resolved LLM pilot can
+    # both carry the injection AND record it on MATCH_STARTED (replay honesty).
+    exemplar_packs_override: dict[str, tuple[ModelSOExemplarPack, ...]] = {}
+    overlay_seats = {f"mech.{seat}.01" for seat, _ in zip(("a", "b"), overlay_refs, strict=False)}
+    for seat, refs in (("a", exemplar_refs_a), ("b", exemplar_refs_b)):
+        if not refs:
+            continue
+        mech_id = f"mech.{seat}.01"
+        if mech_id not in overlay_seats:
+            raise click.UsageError(
+                f"--exemplar-{seat} requires seat {seat.upper()} to be --overlay-bound "
+                f"(a spec-resolved LLM pilot); exemplar injection on an unrecordable "
+                f"seat would break MATCH_STARTED provenance"
+            )
+        try:
+            exemplar_packs_override[mech_id] = tuple(resolve_exemplar_ref(ref) for ref in refs)
+        except ExemplarResolutionError as exc:
+            raise click.ClickException(str(exc)) from exc
+
     if overlay_refs:
         registry = PilotSpecRegistry.load()
         for seat, ref in zip(("a", "b"), overlay_refs, strict=False):
@@ -189,7 +243,9 @@ def run_command(
             overlay_id, overlay = _resolve_overlay_ref(ref)
             composed = registry.resolve_overlay(overlay)
             mech_id = f"mech.{seat}.01"
-            overlay_pilots[mech_id] = pilot_from_spec(composed)
+            overlay_pilots[mech_id] = pilot_from_spec(
+                composed, exemplar_packs=exemplar_packs_override.get(mech_id, ())
+            )
             pilot_records_override[mech_id] = ModelSOResolvedPilotRecord(
                 mech_id=mech_id,
                 pilot_spec_id=composed.id,
@@ -242,6 +298,7 @@ def run_command(
         arena=load_arena(arena_ref),
         pilots_override=pilots_override,
         pilot_records_override=pilot_records_override or None,
+        exemplar_packs_override=exemplar_packs_override or None,
     )
 
     # Wire the scoring reducer + leaderboard projection onto the same bus so
@@ -316,6 +373,181 @@ def replay_command(
                 else ""
             )
         )
+
+
+@main.command(name="exemplar-curate")
+@click.option("--ledger", "ledger_path", type=_LEDGER_PATH_EXISTING, required=True)
+@click.option("--match-id", required=True, help="Source match to extract from.")
+@click.option("--mech-id", required=True, help="Source seat (e.g. mech.a.01).")
+@click.option("--pack-id", required=True, help="Pack id (pack.<group>.<name>).")
+@click.option("--display-name", required=True)
+@click.option(
+    "--limit",
+    type=click.IntRange(min=1),
+    default=16,
+    show_default=True,
+    help="Max decision events in the slice (evenly spaced over the match; deterministic).",
+)
+@click.option(
+    "--lineage",
+    "lineage_ids",
+    multiple=True,
+    help=(
+        "Declared ancestry pack id (repeatable). REQUIRED when the source match "
+        "was itself exemplar-fed: curation refuses a slice from a match whose "
+        "MATCH_STARTED records active packs unless every one is declared here "
+        "(no silent feedback loops)."
+    ),
+)
+@click.option(
+    "--out",
+    "out_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    required=True,
+    help="Output pack YAML (commit under contracts_data/exemplars/).",
+)
+def exemplar_curate_command(
+    ledger_path: Path,
+    match_id: str,
+    mech_id: str,
+    pack_id: str,
+    display_name: str,
+    limit: int,
+    lineage_ids: tuple[str, ...],
+    out_path: Path,
+) -> None:
+    """Curate an exemplar pack from one seat's recorded decision trace.
+
+    THE explicit promotion step (exemplar doc §4.2): a match's slice enters the
+    exemplar pool only through this command, never automatically. Selects the
+    seat's real LLM decisions (reason_code=llm_decision), derives source
+    provenance from the ledger's own LLM evidence events, extracts the
+    formatted content via the pure extraction compute, enforces the lineage
+    guard, writes the pack YAML, and proves the file round-trips (reload +
+    re-verify against the ledger) before reporting success.
+    """
+    from steel_onslaught.llm.exemplars import (
+        extract_exemplar_text,
+        verify_pack_against_ledger,
+    )
+
+    events = list(SQLiteLedger(ledger_path).read_all(match_id))
+    if not events:
+        raise click.ClickException(f"no events found for match {match_id!r} in {ledger_path}")
+
+    decisions = [
+        event
+        for event in events
+        if event.event_type is SOEventType.PILOT_DECISION_MADE
+        and event.subject.mech_id == mech_id
+        and event.payload.get("reason_code") == "llm_decision"
+    ]
+    if not decisions:
+        raise click.ClickException(
+            f"no llm_decision PILOT_DECISION_MADE events for mech {mech_id!r} in match "
+            f"{match_id!r} — exemplar curation needs a real LLM decision trace"
+        )
+
+    # Deterministic even-spaced downsample over the whole match (first and last
+    # decision always included), preserving ledger order.
+    if len(decisions) > limit:
+        if limit == 1:
+            indices = [0]
+        else:
+            indices = [round(i * (len(decisions) - 1) / (limit - 1)) for i in range(limit)]
+        selected = [decisions[i] for i in dict.fromkeys(indices)]
+    else:
+        selected = decisions
+
+    # The match outcome rides the slice (the exemplar declares whether its
+    # source's strategy WON — §6's imitation-vs-improvement question needs it).
+    victories = [e for e in events if e.event_type is SOEventType.VICTORY_DECLARED]
+    if victories:
+        selected = [*selected, victories[0]]
+
+    # Source provenance derived from the ledger's own LLM evidence — never
+    # caller-asserted. Phase 0 is model-to-model only: a seat without exactly
+    # one recorded model + persona cannot be curated.
+    models = sorted(
+        {
+            str(e.payload.get("model"))
+            for e in events
+            if e.event_type is SOEventType.LLM_COMPLETION_RESOLVED and e.subject.mech_id == mech_id
+        }
+    )
+    personas = sorted(
+        {
+            str(e.payload.get("persona"))
+            for e in events
+            if e.event_type is SOEventType.LLM_COMPLETION_REQUESTED and e.subject.mech_id == mech_id
+        }
+    )
+    if len(models) != 1 or len(personas) != 1:
+        raise click.ClickException(
+            f"ambiguous_or_missing_provenance: mech {mech_id!r} in match {match_id!r} "
+            f"records models={models} personas={personas}; exemplar provenance needs "
+            f"exactly one of each (Phase 0 is model-to-model only)"
+        )
+
+    slice_ref = ModelSOExemplarSliceRef(
+        match_id=match_id, event_ids=tuple(e.event_id for e in selected)
+    )
+    content = extract_exemplar_text(events, [slice_ref])
+    pack = ModelSOExemplarPack(
+        pack_id=pack_id,
+        display_name=display_name,
+        provenance=ModelSOExemplarProvenance(
+            pilot_kind="llm", model_id=models[0], persona_id=personas[0]
+        ),
+        slices=(slice_ref,),
+        lineage=lineage_ids,
+        content=content,
+        content_hash=exemplar_content_hash(content),
+    )
+    try:
+        verify_pack_against_ledger(pack, events)
+    except ExemplarLineageError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(
+        yaml.dump(
+            pack.model_dump(mode="json"),
+            Dumper=_LiteralBlockDumper,
+            sort_keys=False,
+            allow_unicode=True,
+            width=4096,
+        ),
+        encoding="utf-8",
+    )
+
+    # Round-trip proof: the committed file must reload (content-hash self-check)
+    # and re-verify against the source ledger before this command claims success.
+    reloaded = load_exemplar_pack(out_path)
+    verify_pack_against_ledger(reloaded, events)
+
+    click.echo(f"pack_id: {pack.pack_id}", err=True)
+    click.echo(f"content_hash: {pack.content_hash}", err=True)
+    click.echo(
+        f"slice: {len(selected)} events from match {match_id} "
+        f"(decisions={len(selected) - len(victories[:1])}, outcome={bool(victories)})",
+        err=True,
+    )
+    click.echo(f"wrote: {out_path}", err=True)
+
+
+class _LiteralBlockDumper(yaml.SafeDumper):  # type: ignore[misc]  # yaml is untyped
+    """SafeDumper that renders multi-line strings as literal blocks (readable
+    committed pack content). Single-line strings dump unchanged."""
+
+
+def _multiline_str_representer(dumper: yaml.SafeDumper, data: str) -> object:
+    if "\n" in data:
+        return dumper.represent_scalar("tag:yaml.org,2002:str", data, style="|")
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data)
+
+
+_LiteralBlockDumper.add_representer(str, _multiline_str_representer)
 
 
 @main.command(name="leaderboard")

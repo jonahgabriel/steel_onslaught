@@ -17,6 +17,7 @@ node_type: effect, purity: impure — the honest archetype (network I/O).
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 from uuid import UUID
 
@@ -76,11 +77,18 @@ class LlmCompletionEffect:
         system_prompt: str,
         user_prompt: str,
         persona: str = "",
+        exemplar_pack_ids: tuple[str, ...] = (),
         **opts: Any,
     ) -> LlmResponse:
         """One LLM call with full evidence published. Raises on transport error.
 
         The caller (LLMPilot) wraps this in try/except → REMAIN fallback.
+        ``exemplar_pack_ids`` is evidence-only metadata (NOT forwarded to the
+        client): it names the exemplar packs the caller injected into
+        ``system_prompt``, and ``system_prompt_sha256`` — computed HERE over
+        the exact string sent to the client — is the carriage proof: anyone
+        auditing the ledger can recompute sha256(persona prompt + exemplar
+        addendum) from the recorded pack hashes and match it.
         """
         # 1. Publish the request evidence.
         self._emit(
@@ -96,6 +104,10 @@ class LlmCompletionEffect:
                     "persona": persona,
                     "system_prompt_len": len(system_prompt),
                     "user_prompt_len": len(user_prompt),
+                    "system_prompt_sha256": hashlib.sha256(
+                        system_prompt.encode("utf-8")
+                    ).hexdigest(),
+                    "exemplar_pack_ids": list(exemplar_pack_ids),
                 },
                 correlation_id=self._correlation_id,
             )

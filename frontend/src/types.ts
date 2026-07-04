@@ -158,6 +158,17 @@ export interface SOAppliedOverlay {
   overlay_hash: string;
 }
 
+/** Mirror of steel_onslaught.contracts.pilot_overlay.ModelSOAppliedExemplarPack. */
+export interface SOAppliedExemplarPack {
+  pack_id: string;
+  /** sha256 hex of the pack's extracted content. */
+  content_hash: string;
+  /** Source attribution (exemplar cross-pollination Phase 0). */
+  source_pilot_kind: string;
+  source_model_id: string | null;
+  source_persona_id: string | null;
+}
+
 /** Mirror of steel_onslaught.contracts.pilot_overlay.ModelSOResolvedPilotRecord. */
 export interface SOResolvedPilotRecord {
   mech_id: string;
@@ -166,6 +177,9 @@ export interface SOResolvedPilotRecord {
   pilot_spec_hash: string;
   /** Applied overlays in application order; empty = base spec as-is. */
   overlays: SOAppliedOverlay[];
+  /** Exemplar packs this seat's pilot consumed; `[]` for clean matches and
+   * for pre-exemplar ledger rows (the field is optional on the wire). */
+  exemplar_packs: SOAppliedExemplarPack[];
 }
 
 export interface MatchStartedPayload {
@@ -369,6 +383,12 @@ export interface LlmCompletionRequestedPayload {
   persona: string;
   system_prompt_len: number;
   user_prompt_len: number;
+  /** sha256 hex over the exact system prompt sent to the client — the
+   * exemplar-carriage proof. Absent on pre-exemplar ledger rows. */
+  system_prompt_sha256?: string;
+  /** Exemplar packs injected into this request's system prompt; absent on
+   * pre-exemplar ledger rows, `[]` for a clean request. */
+  exemplar_pack_ids?: string[];
 }
 
 export interface LlmCompletionResolvedPayload {
@@ -704,12 +724,44 @@ function parseAppliedOverlay(value: unknown, context: string): SOAppliedOverlay 
   };
 }
 
+function parseAppliedExemplarPack(value: unknown, context: string): SOAppliedExemplarPack {
+  const record = asRecord(value, context);
+  rejectUnknown(
+    record,
+    ["pack_id", "content_hash", "source_pilot_kind", "source_model_id", "source_persona_id"],
+    context,
+  );
+  return {
+    pack_id: str(record, "pack_id", context),
+    content_hash: str(record, "content_hash", context),
+    source_pilot_kind: str(record, "source_pilot_kind", context),
+    source_model_id: nullableStr(record, "source_model_id", context),
+    source_persona_id: nullableStr(record, "source_persona_id", context),
+  };
+}
+
 function parseResolvedPilotRecord(value: unknown, context: string): SOResolvedPilotRecord {
   const record = asRecord(value, context);
-  rejectUnknown(record, ["mech_id", "pilot_spec_id", "pilot_spec_hash", "overlays"], context);
+  rejectUnknown(
+    record,
+    ["mech_id", "pilot_spec_id", "pilot_spec_hash", "overlays", "exemplar_packs"],
+    context,
+  );
   const overlays = record["overlays"];
   if (!Array.isArray(overlays)) {
     fail(context, 'field "overlays" must be an array');
+  }
+  // Optional/additive on the wire: pre-exemplar ledger rows carry no
+  // exemplar_packs and materialize as [].
+  let exemplarPacks: SOAppliedExemplarPack[] = [];
+  if (record["exemplar_packs"] !== undefined && record["exemplar_packs"] !== null) {
+    const rawPacks = record["exemplar_packs"];
+    if (!Array.isArray(rawPacks)) {
+      fail(context, 'field "exemplar_packs" must be an array');
+    }
+    exemplarPacks = rawPacks.map((pack, index) =>
+      parseAppliedExemplarPack(pack, `${context}.exemplar_packs[${index}]`),
+    );
   }
   return {
     mech_id: str(record, "mech_id", context),
@@ -718,6 +770,7 @@ function parseResolvedPilotRecord(value: unknown, context: string): SOResolvedPi
     overlays: overlays.map((overlay, index) =>
       parseAppliedOverlay(overlay, `${context}.overlays[${index}]`),
     ),
+    exemplar_packs: exemplarPacks,
   };
 }
 
@@ -1249,13 +1302,32 @@ const PAYLOAD_PARSERS: PayloadParsers = {
   },
   llm_completion_requested: (value, context) => {
     const record = asRecord(value, context);
-    rejectUnknown(record, ["kind", "persona", "system_prompt_len", "user_prompt_len"], context);
-    return {
+    rejectUnknown(
+      record,
+      [
+        "kind",
+        "persona",
+        "system_prompt_len",
+        "user_prompt_len",
+        "system_prompt_sha256",
+        "exemplar_pack_ids",
+      ],
+      context,
+    );
+    const payload: LlmCompletionRequestedPayload = {
       kind: str(record, "kind", context),
       persona: str(record, "persona", context),
       system_prompt_len: num(record, "system_prompt_len", context),
       user_prompt_len: num(record, "user_prompt_len", context),
     };
+    const promptSha = optionalStr(record, "system_prompt_sha256", context);
+    if (promptSha !== undefined) {
+      payload.system_prompt_sha256 = promptSha;
+    }
+    if ("exemplar_pack_ids" in record) {
+      payload.exemplar_pack_ids = strArray(record, "exemplar_pack_ids", context);
+    }
+    return payload;
   },
   llm_completion_resolved: (value, context) => {
     const record = asRecord(value, context);

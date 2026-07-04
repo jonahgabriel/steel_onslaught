@@ -445,6 +445,7 @@ def test_match_started_payload_member_set_is_pinned() -> None:
     the 0f2d575 discipline. If this fails, you changed the payload: update the
     pinned set here ONLY alongside those mirrors."""
     from steel_onslaught.contracts.pilot_overlay import (
+        ModelSOAppliedExemplarPack,
         ModelSOAppliedOverlay,
         ModelSOResolvedPilotRecord,
     )
@@ -468,8 +469,18 @@ def test_match_started_payload_member_set_is_pinned() -> None:
         "pilot_spec_id",
         "pilot_spec_hash",
         "overlays",
+        # Exemplar cross-pollination Phase 0: applied exemplar packs
+        # (optional/additive — pre-exemplar ledgers carry none, default ()).
+        "exemplar_packs",
     }
     assert set(ModelSOAppliedOverlay.model_fields) == {"overlay_id", "overlay_hash"}
+    assert set(ModelSOAppliedExemplarPack.model_fields) == {
+        "pack_id",
+        "content_hash",
+        "source_pilot_kind",
+        "source_model_id",
+        "source_persona_id",
+    }
 
 
 @pytest.mark.unit

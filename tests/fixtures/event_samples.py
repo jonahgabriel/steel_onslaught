@@ -38,6 +38,13 @@ from steel_onslaught.cards.actions import action_for_card
 from steel_onslaught.cards.dealer import DealerCompute
 from steel_onslaught.cards.registry import CardRegistry, DeckRegistry
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
+from steel_onslaught.contracts.exemplar import (
+    ModelSOExemplarPack,
+    ModelSOExemplarProvenance,
+    ModelSOExemplarSliceRef,
+    applied_exemplar_record,
+    exemplar_content_hash,
+)
 from steel_onslaught.contracts.pilot import ModelSOPilotSpec
 from steel_onslaught.contracts.pilot_overlay import (
     ModelSOAppliedOverlay,
@@ -99,6 +106,32 @@ _CORRELATION_ID: UUID = uuid5(UUID(int=0), _MATCH_ID)
 # deck), so the fixtures stay deterministic across runs.
 _CARD_MATCH_SEED = 20260703
 _CARD_SEAT = "a"
+
+# Deterministic exemplar pack for the provenance fixtures (exemplar
+# cross-pollination Phase 0). Fixed content; the content_hash is computed by
+# the REAL hash function (never hand-authored), so the fixture pins the exact
+# applied-pack shape MATCH_STARTED and LLM_COMPLETION_REQUESTED record.
+_EXEMPLAR_CONTENT = (
+    "match match.fixture.9999:\n"
+    "tick 3: fire_weapon(weapon_id=module.weapon.machine_gun) confidence=0.9 "
+    ":: Close range, full pressure - commit to the alpha strike.\n"
+    "outcome: winner=player.a (last_mech_standing)"
+)
+_EXEMPLAR_PACK = ModelSOExemplarPack(
+    pack_id="pack.fixture.glm_berserker",
+    display_name="GLM Berserker Trace (Fixture)",
+    provenance=ModelSOExemplarProvenance(
+        pilot_kind="llm", model_id="glm-5.2", persona_id="berserker"
+    ),
+    slices=(
+        ModelSOExemplarSliceRef(
+            match_id="match.fixture.9999",
+            event_ids=("01FIXTUREEXEMPLARDECISION0", "01FIXTUREEXEMPLARVICTORY00"),
+        ),
+    ),
+    content=_EXEMPLAR_CONTENT,
+    content_hash=exemplar_content_hash(_EXEMPLAR_CONTENT),
+)
 
 
 def _card_event_payloads() -> dict[SOEventType, dict[str, Any]]:
@@ -165,8 +198,9 @@ def _resolved_pilot_records() -> list[dict[str, Any]]:
 
     Built from an inline base spec + overlay (not the shipped contract files)
     so the fixture stays deterministic and does not churn when contract data
-    is rebalanced. Seat A demonstrates an overlay-bound pilot; seat B a plain
-    spec-resolved pilot (empty overlays).
+    is rebalanced. Seat A demonstrates an overlay-bound, EXEMPLAR-FED pilot
+    (the applied pack built by the real ``applied_exemplar_record``); seat B a
+    plain spec-resolved pilot (empty overlays, no exemplar packs).
     """
     base = ModelSOPilotSpec.model_validate(
         {
@@ -188,6 +222,7 @@ def _resolved_pilot_records() -> list[dict[str, Any]]:
         overlays=(
             ModelSOAppliedOverlay(overlay_id="glm", overlay_hash=overlay_content_hash(overlay)),
         ),
+        exemplar_packs=(applied_exemplar_record(_EXEMPLAR_PACK),),
     )
     record_b = ModelSOResolvedPilotRecord(
         mech_id="mech.b.01",
@@ -473,6 +508,9 @@ def _llm_effect_envelopes() -> dict[SOEventType, ModelSOEventEnvelope]:
         system_prompt=_LLM_SYSTEM_PROMPT,
         user_prompt=_LLM_USER_PROMPT,
         persona=_LLM_PERSONA,
+        # Pins the exemplar-fed request shape (pack ids ride the evidence; the
+        # effect computes system_prompt_sha256 over the actual prompt string).
+        exemplar_pack_ids=(_EXEMPLAR_PACK.pack_id,),
     )
     result: dict[SOEventType, ModelSOEventEnvelope] = {}
     for env in captured:

@@ -40,6 +40,10 @@ from steel_onslaught.contracts.arena import ModelSOArena, ModelSOArenaBlock
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
 from steel_onslaught.contracts.budget import ModelSOModuleBudget, validate_loadout_budgets
 from steel_onslaught.contracts.deck import ModelSODeck
+from steel_onslaught.contracts.exemplar import (
+    ModelSOExemplarPack,
+    applied_exemplar_record,
+)
 from steel_onslaught.contracts.gizmo import ModelSOGizmoConstraints
 from steel_onslaught.contracts.loadout import ModelSOLoadout
 from steel_onslaught.contracts.pilot import ModelSOPilotSpec
@@ -133,17 +137,33 @@ def load_loadout(path: Path) -> ModelSOLoadout:
     return ModelSOLoadout.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
-    """Construct the archetype implementation a resolved pilot spec drives."""
+def pilot_from_spec(
+    spec: ModelSOPilotSpec,
+    *,
+    exemplar_packs: tuple[ModelSOExemplarPack, ...] = (),
+) -> PilotProtocol:
+    """Construct the archetype implementation a resolved pilot spec drives.
+
+    ``exemplar_packs`` (exemplar cross-pollination Phase 0) is only meaningful
+    for the ``llm`` archetype — a heuristic pilot has no prompt to inject into,
+    so binding packs to one fails loudly rather than silently recording
+    exemplar provenance that nothing consumed.
+    """
     match spec.archetype:
+        case "llm":
+            return _llm_pilot_from_spec(spec, exemplar_packs=exemplar_packs)
+        case _ if exemplar_packs:
+            raise ValueError(
+                f"exemplar_packs_on_non_llm_pilot: spec {spec.id!r} has archetype "
+                f"{spec.archetype!r}, which has no prompt to inject exemplar packs "
+                f"into — exemplar injection is an LLM-pilot config surface"
+            )
         case "aggressive":
             return AggressivePilot(spec=spec)
         case "defensive":
             return DefensivePilot(spec=spec)
         case "predictive":
             return PredictivePilot(spec=spec)
-        case "llm":
-            return _llm_pilot_from_spec(spec)
         case _:
             # archetype is a Literal, so this is only reachable via a spec that
             # bypassed validation — fail loudly rather than yielding a mech that
@@ -151,7 +171,11 @@ def pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
             raise ValueError(f"unknown pilot archetype {spec.archetype!r} (spec id: {spec.id!r})")
 
 
-def _llm_pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
+def _llm_pilot_from_spec(
+    spec: ModelSOPilotSpec,
+    *,
+    exemplar_packs: tuple[ModelSOExemplarPack, ...] = (),
+) -> PilotProtocol:
     """Build an LLMPilot from a spec with archetype='llm'.
 
     Resolves the persona + provider from the spec's categorical params, then
@@ -172,7 +196,9 @@ def _llm_pilot_from_spec(spec: ModelSOPilotSpec) -> PilotProtocol:
         from steel_onslaught.llm.client_http import client_for_provider
 
         client = client_for_provider(params.provider)
-    return LLMPilot.from_persona_id(client=client, persona_id=params.persona)
+    return LLMPilot.from_persona_id(
+        client=client, persona_id=params.persona, exemplar_packs=exemplar_packs
+    )
 
 
 def _clamp(value: int, magnitude: int) -> int:
@@ -206,6 +232,7 @@ class MatchRunner:
         arena: ModelSOArena | None = None,
         pilots_override: dict[str, PilotProtocol] | None = None,
         pilot_records_override: dict[str, ModelSOResolvedPilotRecord] | None = None,
+        exemplar_packs_override: dict[str, tuple[ModelSOExemplarPack, ...]] | None = None,
         experiment_id: str | None = None,
         arm_id: str | None = None,
         cards_enabled: bool = False,
@@ -266,6 +293,12 @@ class MatchRunner:
         # no record simply record no provenance (never a fabricated hash).
         self._pilots_override = pilots_override
         self._pilot_records_override = pilot_records_override
+        # Exemplar packs per seat (exemplar cross-pollination Phase 0), keyed by
+        # mech_id — EXPERIMENT CONFIG, never code: the caller (CLI --exemplar-a/-b,
+        # a future battery arm) names pack ids; the runner injects them into the
+        # seat's LLM pilot and records their ids + content hashes on the seat's
+        # MATCH_STARTED provenance record (replay honesty, design §4.1).
+        self._exemplar_packs_override = exemplar_packs_override
         # Optional experiment identity (W-D battery runs) recorded verbatim on
         # MATCH_STARTED; omitted from the payload entirely when unset.
         self._experiment_id = experiment_id
@@ -347,25 +380,76 @@ class MatchRunner:
         records_override = (
             self._pilot_records_override if self._pilot_records_override is not None else {}
         )
+        exemplar_override = (
+            self._exemplar_packs_override if self._exemplar_packs_override is not None else {}
+        )
+        known_mech_ids = {mech_a.mech_id, mech_b.mech_id}
+        unknown_exemplar_seats = sorted(set(exemplar_override) - known_mech_ids)
+        if unknown_exemplar_seats:
+            raise ValueError(
+                f"unknown_exemplar_seat: exemplar_packs_override names mech_ids "
+                f"{unknown_exemplar_seats} but this match's seats are "
+                f"{sorted(known_mech_ids)} — a typo here would silently drop the "
+                f"exemplar injection"
+            )
+
+        # Deferred import (mirrors the bind_bus site below): the LLM stack is
+        # only needed when a seat is LLM-bound.
+        from steel_onslaught.llm.pilot import LLMPilot
+
         for mech, loadout, loadout_dir in (
             (mech_a, self._loadout_a, self._loadout_dir_a),
             (mech_b, self._loadout_b, self._loadout_dir_b),
         ):
+            seat_packs = exemplar_override.get(mech.mech_id, ())
+            applied_packs = tuple(applied_exemplar_record(pack) for pack in seat_packs)
             injected = overrides.get(mech.mech_id)
             if injected is not None:
                 pilots[mech.mech_id] = injected
                 injected_record = records_override.get(mech.mech_id)
+                if seat_packs:
+                    # Replay honesty: exemplar packs must be RECORDED (on the
+                    # seat's provenance record) and CARRIED (bound into the
+                    # injected LLM pilot's prompt) — both, or the match refuses
+                    # to start. Never record packs nothing consumed, never
+                    # inject packs the ledger would not record.
+                    if not isinstance(injected, LLMPilot):
+                        raise ValueError(
+                            f"exemplar_packs_on_non_llm_pilot: seat {mech.mech_id!r} "
+                            f"has exemplar packs but its injected pilot "
+                            f"({type(injected).__name__}) has no prompt to carry them"
+                        )
+                    expected_ids = tuple(pack.pack_id for pack in seat_packs)
+                    if injected.exemplar_pack_ids != expected_ids:
+                        raise ValueError(
+                            f"exemplar_binding_mismatch: seat {mech.mech_id!r} override "
+                            f"declares packs {list(expected_ids)} but the injected "
+                            f"pilot carries {list(injected.exemplar_pack_ids)} — "
+                            f"construct the pilot with the same packs named in "
+                            f"exemplar_packs_override"
+                        )
+                    if injected_record is None:
+                        raise ValueError(
+                            f"exemplar_packs_unrecordable: seat {mech.mech_id!r} has "
+                            f"exemplar packs but no pilot_records_override entry — "
+                            f"without a resolved pilot record MATCH_STARTED cannot "
+                            f"record the pack provenance (replay honesty)"
+                        )
+                    injected_record = injected_record.model_copy(
+                        update={"exemplar_packs": applied_packs}
+                    )
                 if injected_record is not None:
                     pilot_records.append(injected_record)
                 continue
             spec = self._pilot_registry.resolve(loadout, base_dir=loadout_dir)
-            pilots[mech.mech_id] = pilot_from_spec(spec)
+            pilots[mech.mech_id] = pilot_from_spec(spec, exemplar_packs=seat_packs)
             pilot_records.append(
                 ModelSOResolvedPilotRecord(
                     mech_id=mech.mech_id,
                     pilot_spec_id=spec.id,
                     pilot_spec_hash=spec_content_hash(spec),
                     overlays=(),
+                    exemplar_packs=applied_packs,
                 )
             )
 
@@ -373,7 +457,6 @@ class MatchRunner:
         # / _RESOLVED evidence is published into the ledger (D5). Covers both the
         # spec-resolved and the caller-injected (pilots_override) construction
         # paths — a bare LLMPilot publishes nothing until bound.
-        from steel_onslaught.llm.pilot import LLMPilot
 
         for pilot in pilots.values():
             if isinstance(pilot, LLMPilot):

@@ -44,6 +44,14 @@ if TYPE_CHECKING:
 # ``llm/experiment.py`` (factor_subset_hash / routing_overlay_hash).
 Sha256Hex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
+# Exemplar pack ids (exemplar-cross-pollination §3). The pattern lives HERE —
+# not in contracts/exemplar.py — because :class:`ModelSOAppliedExemplarPack`
+# below is part of the MATCH_STARTED provenance record and exemplar.py imports
+# this module (one-direction dependency, no cycle).
+EXEMPLAR_PACK_ID_PATTERN = r"^pack\.[a-z0-9_]+\.[a-z0-9_]+$"
+
+ExemplarPackId = Annotated[str, StringConstraints(pattern=EXEMPLAR_PACK_ID_PATTERN)]
+
 
 class PilotOverlayError(ValueError):
     """An overlay cannot be composed onto its base spec (target mismatch,
@@ -86,6 +94,28 @@ class ModelSOAppliedOverlay(BaseModel):
     overlay_hash: Sha256Hex = Field(description="sha256 of the overlay's canonical JSON")
 
 
+class ModelSOAppliedExemplarPack(BaseModel):
+    """Provenance of one exemplar pack a seat's pilot consumed (exemplar doc §4.1).
+
+    Recorded on ``MATCH_STARTED`` so an exemplar-fed match is never confusable
+    with a clean one. Carries the SOURCE attribution fields verbatim (dispatch
+    decision (c)): a result can be traced to "sniper learning from berserker"
+    from the ledger alone, without re-resolving the pack contract.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    pack_id: ExemplarPackId
+    content_hash: Sha256Hex = Field(description="sha256 of the pack's extracted content")
+    source_pilot_kind: str = Field(min_length=1, description="Provenance: llm|human|heuristic")
+    source_model_id: str | None = Field(
+        default=None, description="Source model id (None for non-model sources, e.g. human)"
+    )
+    source_persona_id: str | None = Field(
+        default=None, description="Source persona id (None when the source had no persona)"
+    )
+
+
 class ModelSOResolvedPilotRecord(BaseModel):
     """Per-seat resolved pilot-spec provenance recorded on ``MATCH_STARTED``."""
 
@@ -98,6 +128,13 @@ class ModelSOResolvedPilotRecord(BaseModel):
     )
     overlays: tuple[ModelSOAppliedOverlay, ...] = Field(
         default=(), description="Applied overlays in application order (empty = base spec as-is)"
+    )
+    # Additive, optional (exemplar cross-pollination Phase 0): the exemplar
+    # packs this seat's pilot consumed, with content hashes + source
+    # attribution. Pre-exemplar ledgers carry none and keep folding/verifying.
+    exemplar_packs: tuple[ModelSOAppliedExemplarPack, ...] = Field(
+        default=(),
+        description="Exemplar packs injected into this seat's prompt (empty = clean match)",
     )
 
 
@@ -197,11 +234,15 @@ def verify_pilot_provenance(
 
 
 __all__ = [
+    "EXEMPLAR_PACK_ID_PATTERN",
+    "ExemplarPackId",
+    "ModelSOAppliedExemplarPack",
     "ModelSOAppliedOverlay",
     "ModelSOPilotOverlay",
     "ModelSOResolvedPilotRecord",
     "PilotOverlayError",
     "PilotProvenanceMismatchError",
+    "Sha256Hex",
     "compose",
     "load_overlay",
     "overlay_content_hash",

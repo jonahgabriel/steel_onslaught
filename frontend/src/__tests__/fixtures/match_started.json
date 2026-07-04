@@ -183,13 +183,23 @@
             "overlay_id": "glm",
             "overlay_hash": "57732d2591821ed97f94650ca403fa3e7ae4c3312b58b07babfa6507fe91384c"
           }
+        ],
+        "exemplar_packs": [
+          {
+            "pack_id": "pack.fixture.glm_berserker",
+            "content_hash": "97f2054e134065459fdf10d6310025de2571d1a9cea1523d5b3ad3f6b263f7f2",
+            "source_pilot_kind": "llm",
+            "source_model_id": "glm-5.2",
+            "source_persona_id": "berserker"
+          }
         ]
       },
       {
         "mech_id": "mech.b.01",
         "pilot_spec_id": "pilot.template.aggressive",
         "pilot_spec_hash": "bc5382b698bd4f267c3d5aa49302ff59a8cca076462d8a9c18ed77f608dc6bb3",
-        "overlays": []
+        "overlays": [],
+        "exemplar_packs": []
       }
     ],
     "experiment_id": "exp.fixture.ctx-arms-v1",
