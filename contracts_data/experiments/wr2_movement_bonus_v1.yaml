@@ -1,0 +1,37 @@
+# PRE-REGISTERED experiment — W-R2 movement-since-last-fire accuracy bonus
+# (MOVEMENT_SINCE_FIRE_BONUS = 0.15, commit 992731d) re-measurement of the
+# symmetric matched-light brawl. Mirrors terrain_rebalance_intent_v1's
+# rebalance_foundry arm EXACTLY (same loadouts/arena/seeds/pairing) so this
+# run is directly seed-and-side-matched against that already-committed
+# 11/match zero-variance baseline (docs/research/2026-07-04-wr-rebalance-
+# terrain.summary.json, arm rebalance_foundry). No separate control arm is
+# registered here for that reason.
+#
+# The ONLY code difference between this run and terrain_rebalance_intent_v1's
+# committed measurement is the movement-since-last-fire bonus landed at
+# 992731d on top of the SO-0010 W-R dials (819023c) — confirmed via
+# `git diff --stat 819023c 3d8d542 -- src/ contracts_data/` touching only
+# llm/pilot.py + llm/providers.yaml (LLM-provider wiring, not the stub
+# decision path or match mechanics used by this battery).
+#
+# Amendment of a registered experiment_id is mechanically refused
+# (battery/registration.py, ExperimentAmendedError) — a changed dial is a new
+# experiment id, per SO-0010 convention.
+#
+# Pre-declared PASS/FAIL criterion (committed BEFORE the first ledger event):
+# see docs/research/2026-07-04-wr2-movement-bonus-prereg.md.
+experiment_id: wr2_movement_bonus_v1
+arms:
+  - arm_id: rebalance_foundry
+    loadout_a_ref: example_llm_berserker_light
+    loadout_b_ref: example_llm_sniper_light
+    cards_enabled: false
+seed_battery:
+  seed_range_start: 7000
+  seed_range_count: 50
+pairing_rule: seed_matched_side_swap
+metrics:
+  - win_rate_ci
+  - engagement_range_profile
+max_ticks: 120
+arena_ref: foundry
