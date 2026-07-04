@@ -1,0 +1,41 @@
+{
+  "action_divergences": [],
+  "arms": [
+    {
+      "achieved_n": 4,
+      "action_histogram": {},
+      "arm_id": "qwen35_foundry",
+      "ci_half_width": 0.24495001020199958,
+      "ci_high": 1.0,
+      "ci_low": 0.5100999795960008,
+      "decisive_n": 4,
+      "draws": 0,
+      "engagement": {
+        "max_range": 10,
+        "mean_range": 4.353448275862069,
+        "median_range": 2.0,
+        "min_range": 1,
+        "n_fires": 116
+      },
+      "llm_calls": 362,
+      "max_calls_per_arm": null,
+      "stop_reason": "operator_abort",
+      "subject_losses": 0,
+      "subject_wins": 4,
+      "target_n": 6,
+      "win_rate": 1.0
+    }
+  ],
+  "cells_completed": 4,
+  "cells_total": 6,
+  "comparisons": [],
+  "content_hash": "6975b05b087069a15bfeb34efe59174d8fe318dc7502612318a7cb82e913fea0",
+  "experiment_id": "wr2_movement_bonus_llm_pilot_v1",
+  "generated_at": "2026-07-04T23:06:34.853658Z",
+  "metrics": [
+    "win_rate_ci",
+    "engagement_range_profile"
+  ],
+  "n_seeds": 3,
+  "pairing_rule": "seed_matched_side_swap"
+}

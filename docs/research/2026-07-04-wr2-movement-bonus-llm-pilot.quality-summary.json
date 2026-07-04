@@ -1,0 +1,93 @@
+{
+  "arms": {
+    "qwen35_foundry": {
+      "action_entropy_bits_subject": 1.148482642688334,
+      "action_entropy_bits_total": 1.9178772559382524,
+      "action_histogram_subject": {
+        "fire_weapon": 128,
+        "move": 42,
+        "remain": 6,
+        "switch_mode": 5
+      },
+      "action_histogram_total": {
+        "fire_weapon": 151,
+        "move": 62,
+        "remain": 35,
+        "switch_mode": 7,
+        "vent": 107
+      },
+      "decisive_n": 4,
+      "draw_rate": 0.0,
+      "draw_rate_wilson95": [
+        0.0,
+        0.48990002040399916
+      ],
+      "draws": 0,
+      "fires_per_match": {
+        "ci95_high": 43.0,
+        "ci95_low": 26.0,
+        "iqr_high": 40.75,
+        "iqr_low": 26.0,
+        "max": 43.0,
+        "mean": 33.75,
+        "median": 33.0,
+        "min": 26.0,
+        "n": 4
+      },
+      "fires_subject_per_match": {
+        "ci95_high": 36.0,
+        "ci95_low": 26.0,
+        "iqr_high": 30.0,
+        "iqr_low": 26.0,
+        "max": 36.0,
+        "mean": 29.0,
+        "median": 27.0,
+        "min": 26.0,
+        "n": 4
+      },
+      "min_per_mech_fires_any_match": 0,
+      "movement_per_match": {
+        "ci95_high": 16.0,
+        "ci95_low": 12.0,
+        "iqr_high": 15.25,
+        "iqr_low": 13.5,
+        "max": 16.0,
+        "mean": 14.25,
+        "median": 14.5,
+        "min": 12.0,
+        "n": 4
+      },
+      "movement_subject_per_match": {
+        "ci95_high": 11.0,
+        "ci95_low": 10.0,
+        "iqr_high": 11.0,
+        "iqr_low": 10.0,
+        "max": 11.0,
+        "mean": 10.5,
+        "median": 10.5,
+        "min": 10.0,
+        "n": 4
+      },
+      "n_cells": 4,
+      "subject_losses": 0,
+      "subject_win_rate_decisive": 1.0,
+      "subject_wins": 4,
+      "ticks": {
+        "ci95_high": 60.0,
+        "ci95_low": 39.0,
+        "iqr_high": 45.75,
+        "iqr_low": 40.5,
+        "max": 60.0,
+        "mean": 45.25,
+        "median": 41.0,
+        "min": 39.0,
+        "n": 4
+      },
+      "win_rate_wilson95": [
+        0.5100999795960008,
+        1.0
+      ]
+    }
+  },
+  "paired": {}
+}
