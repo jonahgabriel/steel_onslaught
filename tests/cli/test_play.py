@@ -132,6 +132,133 @@ def test_play_ledger_replays_cleanly(tmp_path: Path) -> None:
     assert state.tick == final_tick
 
 
+# One card pick per line; every plan phase consumes register_count picks. '1'
+# always names the first card still in the (shrinking) hand, so a long run of
+# ones programs each round cleanly and any leftover lines are never read.
+REGISTER_SCRIPT = "1\n" * 60
+
+
+def _play_registers(
+    tmp_path: Path, *, seat: str, max_ticks: int = 12, round_length: int = 5
+) -> tuple[str, list[ModelSOEventEnvelope]]:
+    ledger_path = tmp_path / "reg_ledger.sqlite"
+    result = CliRunner().invoke(
+        main,
+        [
+            "play",
+            "--loadout-a",
+            LOADOUT_A,
+            "--loadout-b",
+            LOADOUT_B,
+            "--seed",
+            "20260704",
+            "--seat",
+            seat,
+            "--max-ticks",
+            str(max_ticks),
+            "--round-length",
+            str(round_length),
+            "--ledger-path",
+            str(ledger_path),
+            "--registers",
+            "--no-color",
+        ],
+        input=REGISTER_SCRIPT,
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    match = re.search(r"^match_id: (\S+)$", result.stderr, flags=re.MULTILINE)
+    assert match is not None, f"match_id line missing from stderr: {result.stderr!r}"
+    return match.group(1), list(SQLiteLedger(ledger_path).read_all(match.group(1)))
+
+
+@pytest.mark.integration
+def test_play_registers_records_human_plan_committed(tmp_path: Path) -> None:
+    # W-F2: `so play --registers` surfaces the Phase-2 register mode with the
+    # human on one seat. The human's whole-round program is recorded as
+    # PLAN_COMMITTED — the human-exemplar axis source.
+    _match_id, events = _play_registers(tmp_path, seat="a")
+
+    human_plans = [
+        event
+        for event in events
+        if event.event_type is SOEventType.PLAN_COMMITTED and event.subject.mech_id == "mech.a.01"
+    ]
+    assert human_plans, "no human PLAN_COMMITTED rows recorded in register mode"
+    # At least the first round is fully human-chosen (fresh input): confidence 1
+    # and the honest "human programmed" rationale — not a fallback fill.
+    assert any(
+        event.payload["confidence"] == 1.0
+        and (event.payload["rationale"] or "").startswith("human programmed")
+        for event in human_plans
+    )
+    # Every free register in a committed plan carries a real card (REMAIN is
+    # never programmed into a free register).
+    for event in human_plans:
+        registers = event.payload["registers"]
+        assert registers, "a committed plan must program at least one register"
+        assert all(reg["card_id"] for reg in registers)
+
+    # The opponent seat also programs (heuristic default_program), so both plans
+    # resolve each round.
+    opponent_plans = [
+        event
+        for event in events
+        if event.event_type is SOEventType.PLAN_COMMITTED and event.subject.mech_id == "mech.b.01"
+    ]
+    assert opponent_plans
+
+
+@pytest.mark.integration
+def test_play_registers_ledger_replays_cleanly(tmp_path: Path) -> None:
+    match_id, events = _play_registers(tmp_path, seat="a")
+
+    # Register resolution actually drove the match (blind priority-order execute).
+    assert [e for e in events if e.event_type is SOEventType.REGISTER_RESOLVED]
+
+    # The scoring reducer's replay-validity hard gate passed at record time, on a
+    # register-mode ledger with recorded human plans.
+    scored = [
+        event
+        for event in events
+        if event.event_type is SOEventType.MATCH_SCORED
+        and event.payload.get("kind") == "steel_onslaught.match_scored"
+    ]
+    assert len(scored) == 1
+    player_scores = scored[0].payload["scores"]
+    assert all(block["replay_validity"] == 1 for block in player_scores.values())
+
+    # Independent replay: recorded human plans are replayed, never re-solicited.
+    final_tick = max(event.tick for event in events)
+    state = ReplayEngine(
+        SQLiteLedger(tmp_path / "reg_ledger.sqlite"), match_id
+    ).reconstruct_at_tick(final_tick)
+    assert state.status is SOMatchStatus.ENDED
+    assert state.tick == final_tick
+
+
+@pytest.mark.integration
+def test_play_cards_and_registers_are_mutually_exclusive(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        main,
+        [
+            "play",
+            "--loadout-a",
+            LOADOUT_A,
+            "--loadout-b",
+            LOADOUT_B,
+            "--seed",
+            "1",
+            "--cards",
+            "--registers",
+        ],
+        input="",
+        catch_exceptions=False,
+    )
+    assert result.exit_code != 0
+    assert "mutually exclusive" in result.output
+
+
 @pytest.mark.integration
 def test_play_seat_b_puts_human_on_seat_b(tmp_path: Path) -> None:
     _match_id, events = _play(tmp_path, seat="b")

@@ -84,6 +84,25 @@ HUMAN_SPEC_ID = "pilot.template.human"
     help="Deal hands (card system Phase 1): the human plays cards from hand "
     "under the same in-hand legality the LLM pilot gets.",
 )
+@click.option(
+    "--registers/--no-registers",
+    "registers_enabled",
+    default=False,
+    show_default=True,
+    help="Card system Phase 2 (RoboRally programmed registers): the match runs "
+    "in ROUNDS — at each plan phase you program your free registers up front "
+    "(one card each), then the execution ticks resolve both seats' plans blind "
+    "in priority order. Person-vs-AI is turn-based here (the engine waits at "
+    "the plan phase). Mutually exclusive with --cards.",
+)
+@click.option(
+    "--round-length",
+    type=click.IntRange(min=1),
+    default=5,
+    show_default=True,
+    help="Register-round cadence (design's canonical R): ticks per round, i.e. "
+    "one plan phase every N ticks. Only meaningful with --registers.",
+)
 @click.option("--no-color", is_flag=True, default=False, help="Disable ANSI colors.")
 def play_command(
     loadout_a_path: Path,
@@ -94,9 +113,16 @@ def play_command(
     max_ticks: int,
     arena_ref: str,
     cards_enabled: bool,
+    registers_enabled: bool,
+    round_length: int,
     no_color: bool,
 ) -> None:
     """Play one seat yourself at the terminal (vs the configured opponent)."""
+    if cards_enabled and registers_enabled:
+        raise click.UsageError(
+            "--cards (Phase 1) and --registers (Phase 2) are mutually exclusive "
+            "card modes; pick one"
+        )
     bus = InProcessEventBus()
     renderer = CliTextRenderer(out=click.get_text_stream("stdout"), color=not no_color)
     renderer.attach(bus)
@@ -141,6 +167,8 @@ def play_command(
         pilots_override=pilots_override,
         pilot_records_override=pilot_records_override,
         cards_enabled=cards_enabled,
+        registers_enabled=registers_enabled,
+        round_length=round_length,
     )
 
     # Scoring + leaderboard on recorded runs — the exact `so run` subscriber

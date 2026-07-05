@@ -173,6 +173,32 @@ main.add_command(adaptation_command)
     multiple=True,
     help="Exemplar pack ref for seat B (see --exemplar-a).",
 )
+@click.option(
+    "--cards/--no-cards",
+    "cards_enabled",
+    default=False,
+    show_default=True,
+    help="Card system Phase 1: deal hands; pilots become hand-constrained "
+    "(REMAIN always legal). Mutually exclusive with --registers.",
+)
+@click.option(
+    "--registers/--no-registers",
+    "registers_enabled",
+    default=False,
+    show_default=True,
+    help="Card system Phase 2 (RoboRally programmed registers): the match runs "
+    "in ROUNDS — at each plan phase every seat programs its free registers up "
+    "front, then the execution ticks resolve all plans blind in priority order. "
+    "Mutually exclusive with --cards.",
+)
+@click.option(
+    "--round-length",
+    type=click.IntRange(min=1),
+    default=5,
+    show_default=True,
+    help="Register-round cadence (design's canonical R): ticks per round. Only "
+    "meaningful with --registers.",
+)
 def run_command(
     loadout_a_path: Path,
     loadout_b_path: Path,
@@ -188,8 +214,16 @@ def run_command(
     overlay_refs: tuple[str, ...],
     exemplar_refs_a: tuple[str, ...],
     exemplar_refs_b: tuple[str, ...],
+    cards_enabled: bool,
+    registers_enabled: bool,
+    round_length: int,
 ) -> None:
     """Run a live match between two loadouts (heuristic or LLM pilots)."""
+    if cards_enabled and registers_enabled:
+        raise click.UsageError(
+            "--cards (Phase 1) and --registers (Phase 2) are mutually exclusive "
+            "card modes; pick one"
+        )
     bus = InProcessEventBus()
     renderer = CliTextRenderer(out=click.get_text_stream("stdout"), color=not no_color)
     renderer.attach(bus)
@@ -302,6 +336,9 @@ def run_command(
         pilots_override=pilots_override,
         pilot_records_override=pilot_records_override or None,
         exemplar_packs_override=exemplar_packs_override or None,
+        cards_enabled=cards_enabled,
+        registers_enabled=registers_enabled,
+        round_length=round_length,
     )
 
     # Wire the scoring reducer + leaderboard projection onto the same bus so

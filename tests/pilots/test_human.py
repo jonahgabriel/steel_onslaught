@@ -19,6 +19,7 @@ import io
 
 import pytest
 
+from steel_onslaught.cards.program import ProgrammingPilot
 from steel_onslaught.cards.registry import CardRegistry
 from steel_onslaught.contracts.boiler import ModelSOBoilerState
 from steel_onslaught.contracts.pilot import ModelSOHumanPilotParams, ModelSOPilotSpec
@@ -228,6 +229,112 @@ def test_legacy_unknown_verb_reprompts() -> None:
     decision = pilot.decide(_obs())
     assert decision.action is SOPilotAction.REMAIN
     assert "unknown action" in sink.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Register match (Phase 2): program a whole round at the plan phase
+# ---------------------------------------------------------------------------
+
+_HAND5 = (
+    "card.attack.fire_primary",
+    "card.movement.advance",
+    "card.vent.emergency_vent",
+    "card.attack.fire_secondary",
+    "card.special.mode_recon",
+)
+
+
+@pytest.mark.unit
+def test_human_is_a_programming_pilot() -> None:
+    # HumanPilot implements the whole-round ``program`` seam, so the runner
+    # dispatches to it (isinstance ProgrammingPilot) instead of deriving a plan
+    # from per-register ``decide`` — the same seam the browser HumanPilot uses.
+    assert isinstance(HumanPilot(), ProgrammingPilot)
+
+
+@pytest.mark.unit
+def test_program_by_index_commits_human_choices() -> None:
+    pilot, _ = _pilot("1\n1\n")
+    plan = pilot.program(_obs(hand=_HAND5), seat="a", free_indices=(0, 1))
+    assert plan.seat == "a"
+    assert [(r.register_index, r.card_id) for r in plan.registers] == [
+        (0, "card.attack.fire_primary"),  # working[0] before removal
+        (1, "card.movement.advance"),  # working[0] after fire_primary removed
+    ]
+    assert plan.confidence == 1.0
+    assert plan.rationale == "human programmed 2 register(s)"
+
+
+@pytest.mark.unit
+def test_program_by_card_id() -> None:
+    pilot, _ = _pilot("card.vent.emergency_vent\ncard.attack.fire_primary\n")
+    plan = pilot.program(_obs(hand=_HAND5), seat="b", free_indices=(0, 1))
+    assert [r.card_id for r in plan.registers] == [
+        "card.vent.emergency_vent",
+        "card.attack.fire_primary",
+    ]
+
+
+@pytest.mark.unit
+def test_program_card_not_in_hand_reprompts() -> None:
+    # mode_evasion is not in the dealt hand → re-prompt (the terminal pushes
+    # back), then the '1' picks the first remaining card.
+    pilot, sink = _pilot("card.special.mode_evasion\n1\n")
+    plan = pilot.program(_obs(hand=_HAND5), seat="a", free_indices=(0,))
+    assert [r.card_id for r in plan.registers] == ["card.attack.fire_primary"]
+    assert "not in the remaining hand" in sink.getvalue()
+
+
+@pytest.mark.unit
+def test_program_programs_exactly_the_free_indices() -> None:
+    # Heat-lock leaves only the LAST registers free (floor of one): the plan
+    # must program those indices, not a fixed 0..n-1 range.
+    pilot, _ = _pilot("1\n1\n")
+    plan = pilot.program(_obs(hand=_HAND5), seat="a", free_indices=(3, 4))
+    assert [r.register_index for r in plan.registers] == [3, 4]
+    # Distinct cards drawn from the hand (one real card per free register).
+    assert len({r.card_id for r in plan.registers}) == 2
+
+
+@pytest.mark.unit
+def test_program_eof_fills_highest_priority_honestly() -> None:
+    # Input exhausted before any register is programmed → deterministic
+    # highest-priority fill, confidence 0 (nobody chose this), honest rationale.
+    pilot, _ = _pilot("")
+    plan = pilot.program(_obs(hand=_HAND5), seat="a", free_indices=(0, 1))
+    assert len(plan.registers) == 2
+    assert [r.register_index for r in plan.registers] == [0, 1]
+    assert len({r.card_id for r in plan.registers}) == 2
+    assert all(r.card_id in _HAND5 for r in plan.registers)
+    assert plan.confidence == 0.0
+    assert "EOF" in (plan.rationale or "")
+
+
+@pytest.mark.unit
+def test_program_eof_mid_plan_keeps_human_prefix() -> None:
+    # One register programmed by the human, then EOF: the human's choice is
+    # kept and the rest fills deterministically. The whole plan is confidence 0
+    # (the round was not fully human-chosen).
+    pilot, _ = _pilot("1\n")
+    plan = pilot.program(_obs(hand=_HAND5), seat="a", free_indices=(0, 1))
+    assert plan.registers[0].card_id == "card.attack.fire_primary"
+    assert len(plan.registers) == 2
+    assert plan.confidence == 0.0
+    assert "EOF" in (plan.rationale or "")
+
+
+@pytest.mark.unit
+def test_program_after_prior_eof_falls_back_immediately() -> None:
+    # A decide() that hit EOF flips the pilot to fallback; a subsequent program
+    # must not block re-reading a dead stream — it fills immediately.
+    pilot, sink = _pilot("")
+    pilot.decide(_obs(hand=_HAND5))  # trips EOF
+    before = sink.getvalue()
+    plan = pilot.program(_obs(hand=_HAND5), seat="a", free_indices=(0, 1))
+    assert len(plan.registers) == 2
+    assert plan.confidence == 0.0
+    # No plan-phase prompts were rendered after the stream died.
+    assert sink.getvalue() == before
 
 
 # ---------------------------------------------------------------------------

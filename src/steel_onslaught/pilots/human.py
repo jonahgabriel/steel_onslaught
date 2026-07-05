@@ -33,7 +33,9 @@ import sys
 from typing import TextIO
 
 from steel_onslaught.cards.play import card_is_playable, resolve_card_to_action
+from steel_onslaught.cards.program import build_plan
 from steel_onslaught.contracts.card import ModelSOCard
+from steel_onslaught.events.card_payloads import ModelSOPlanCommittedPayload
 from steel_onslaught.pilots.schemas import (
     ModelSOConsideredAction,
     ModelSOPilotDecision,
@@ -47,6 +49,14 @@ from steel_onslaught.pilots.schemas import (
 # instead). Mirrors the LLM action vocabulary: the exotic actions
 # (module/emergency/disengage) stay off the menu on both surfaces.
 _MOVE_DIRECTIONS = {"toward": "toward_enemy", "away": "defensive"}
+
+
+def _remove_first(cards: list[ModelSOCard], card_id: str) -> None:
+    """Remove the first card whose id is ``card_id`` from ``cards`` in place."""
+    for i, card in enumerate(cards):
+        if card.id == card_id:
+            del cards[i]
+            return
 
 
 def _decision(
@@ -181,6 +191,117 @@ class HumanPilot:
         if observation.hand:
             return self._decide_card(observation)
         return self._decide_legacy(observation)
+
+    # ------------------------------------------------------------------
+    # Register match (Phase 2): program a whole round at the plan phase
+    # ------------------------------------------------------------------
+
+    def program(
+        self,
+        observation: ModelSOPilotObservation,
+        *,
+        seat: str,
+        free_indices: tuple[int, ...],
+    ) -> ModelSOPlanCommittedPayload:
+        """Program the seat's FREE registers by prompting for one card each.
+
+        The Phase-2 human seam (``ProgrammingPilot``): instead of the per-tick
+        ``decide`` loop, the plan phase asks the human to assign one card to
+        every free register, in register order, up front — the same whole-round
+        commit an LLM ``program`` produces and the browser ``HumanPilot`` will
+        drive over UI ingress. Resolution is blind, so playability-this-tick is
+        NOT the gate here (a register that cannot pay at resolution simply voids
+        — the runner's concern, not the programmer's); the only constraint is
+        that each free register gets a real card in hand (REMAIN is never
+        programmed into a free register).
+
+        On EOF (piped/scripted play exhausted) the remaining registers fill
+        deterministically with the highest-priority cards left in hand and the
+        plan is honestly labelled ``HUMAN_FALLBACK`` — mirroring ``decide``'s
+        never-crash-the-round discipline, so a scripted session still commits a
+        well-formed plan and the match runs to termination.
+        """
+        if self._eof:
+            return self._program_fallback(seat, free_indices, list(observation.hand))
+
+        self._show_observation(observation)
+        self._say(
+            f"PLAN PHASE — program {len(free_indices)} free register(s) "
+            f"{list(free_indices)} (blind resolution; one card each, REMAIN is not a card):"
+        )
+        working: list[ModelSOCard] = list(observation.hand)
+        chosen: list[str] = []
+        for position, register_index in enumerate(free_indices):
+            self._show_register_options(register_index, working)
+            card = self._prompt_register_card(register_index, working)
+            if card is None:
+                # EOF mid-plan: deterministically fill the rest and commit.
+                remaining = free_indices[position:]
+                tail = self._program_fallback(seat, remaining, working)
+                return build_plan(
+                    seat=seat,
+                    free_indices=free_indices,
+                    ordered_card_ids=tuple(chosen) + tuple(r.card_id for r in tail.registers),
+                    rationale="human input stream closed (EOF); highest-priority fill",
+                    confidence=0.0,
+                )
+            chosen.append(card.id)
+            _remove_first(working, card.id)
+        return build_plan(
+            seat=seat,
+            free_indices=free_indices,
+            ordered_card_ids=tuple(chosen),
+            rationale=f"human programmed {len(free_indices)} register(s)",
+            confidence=1.0,
+        )
+
+    def _show_register_options(self, register_index: int, working: list[ModelSOCard]) -> None:
+        self._say(f"register {register_index} — cards remaining in hand:")
+        for index, card in enumerate(working, start=1):
+            self._say(
+                f'  {index}. {card.id}  "{card.display_name}"  '
+                f"category={card.category.value} priority={card.priority}"
+            )
+
+    def _prompt_register_card(
+        self, register_index: int, working: list[ModelSOCard]
+    ) -> ModelSOCard | None:
+        """One in-hand card for ``register_index``, or ``None`` at EOF."""
+        while True:
+            line = self._read_line(f"register {register_index}> card # / card_id")
+            if line is None:
+                return None
+            card = self._card_for(line, tuple(working))
+            if card is None:
+                self._say(f"! {line!r} is not in the remaining hand — pick a listed card # or id")
+                continue
+            return card
+
+    def _program_fallback(
+        self,
+        seat: str,
+        free_indices: tuple[int, ...],
+        working: list[ModelSOCard],
+    ) -> ModelSOPlanCommittedPayload:
+        """Deterministic plan: highest-priority remaining card per free register.
+
+        Priority descending, id ascending — the same total order
+        ``cards.program`` uses, so a fallback plan is reproducible from the
+        plan-phase hand alone. Confidence 0: nobody chose this (EOF fill).
+        """
+        pool = list(working)
+        chosen: list[str] = []
+        for _index in free_indices:
+            card = max(pool, key=lambda c: (c.priority, c.id))
+            chosen.append(card.id)
+            _remove_first(pool, card.id)
+        return build_plan(
+            seat=seat,
+            free_indices=free_indices,
+            ordered_card_ids=tuple(chosen),
+            rationale="human seat: highest-priority fill (EOF)",
+            confidence=0.0,
+        )
 
     # ------------------------------------------------------------------
     # Card match: hand-constrained, same gate as the LLM pilot

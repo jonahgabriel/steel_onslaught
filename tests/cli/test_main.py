@@ -77,6 +77,47 @@ def test_run_emits_match_id_on_stderr_not_stdout() -> None:
     assert match_id not in result.stdout
 
 
+@pytest.mark.integration
+def test_run_registers_records_register_events(tmp_path: Path) -> None:
+    # W-F2: `so run --registers` surfaces Phase-2 register mode from the CLI —
+    # the plan-phase / priority-execute loop the browser lane records and serves.
+    from steel_onslaught.events.envelope import SOEventType
+    from steel_onslaught.ledger.sqlite_ledger import SQLiteLedger
+
+    ledger = tmp_path / "reg.sqlite"
+    result = CliRunner().invoke(
+        main,
+        _run_args(seed=42, max_ticks=12, extra=["--registers", "--ledger-path", str(ledger)]),
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    match_id = _extract_match_id(result.stderr)
+    events = list(SQLiteLedger(ledger).read_all(match_id))
+    types = {event.event_type for event in events}
+    assert SOEventType.PLAN_COMMITTED in types
+    assert SOEventType.REGISTER_RESOLVED in types
+
+
+@pytest.mark.integration
+def test_run_registers_same_seed_byte_identical_stdout() -> None:
+    runner = CliRunner()
+    args = _run_args(seed=7, max_ticks=12, extra=["--registers"])
+    one = runner.invoke(main, args, catch_exceptions=False)
+    two = runner.invoke(main, args, catch_exceptions=False)
+    assert one.exit_code == 0 and two.exit_code == 0
+    assert one.stdout != ""
+    assert one.stdout == two.stdout
+
+
+@pytest.mark.integration
+def test_run_cards_and_registers_are_mutually_exclusive() -> None:
+    result = CliRunner().invoke(
+        main, _run_args(extra=["--cards", "--registers"]), catch_exceptions=False
+    )
+    assert result.exit_code != 0
+    assert "mutually exclusive" in result.output
+
+
 # ---------------------------------------------------------------------------
 # so replay
 # ---------------------------------------------------------------------------
