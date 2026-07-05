@@ -1,10 +1,13 @@
 /**
- * WebSocket event subscriber — Task 31.
+ * WebSocket event subscriber — Task 31 (+ W-F2 command ingress).
  *
- * Connects to the Python WebSocket bridge (`so serve`, port 8765) and
- * delivers each frame to subscribers as a parsed, typed `SOEventEnvelope`.
- * The stream is a pure projection source: it never sends anything to the
- * server.  Invalid frames throw (fail fast) — the bridge re-emits envelopes
+ * Connects to the Python WebSocket bridge (`so serve` / `so play-web`, port
+ * 8765) and delivers each frame to subscribers as a parsed, typed
+ * `SOEventEnvelope`.  For pure replay serving the stream never sends anything;
+ * the person-vs-AI lane (`so play-web`) makes the socket bidirectional — the
+ * browser thin-publishes a plan-commit COMMAND back over the SAME socket via
+ * {@link EventStream.send}, which an ingress handler validates onto the match.
+ * Invalid inbound frames throw (fail fast) — the bridge re-emits envelopes
  * byte-identically, so a parse failure means the TS types are stale.
  */
 import { parseEnvelopeFrame, type SOEventEnvelope } from "../types";
@@ -25,9 +28,11 @@ export function resolveWsUrl(): string {
 
 export type EnvelopeHandler = (envelope: SOEventEnvelope) => void;
 
-/** Minimal receive-only socket surface (satisfied by the browser WebSocket). */
+/** Minimal socket surface (satisfied by the browser WebSocket). `send` is
+ * optional: pure replay serving never calls it; the person-vs-AI ingress does. */
 export interface WebSocketLike {
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
+  send?(data: string): void;
   close(): void;
 }
 
@@ -60,6 +65,20 @@ export class EventStream {
     return () => {
       this.handlers.delete(handler);
     };
+  }
+
+  /**
+   * Thin-publish a command frame back to the bridge (person-vs-AI ingress).
+   * Serialises `command` and sends it over the same socket the events arrive on.
+   * A receive-only socket (no `send`) throws — a caller wiring the plan strip
+   * against a replay stream is a bug, surfaced immediately rather than silently
+   * dropping the human's commit.
+   */
+  send(command: unknown): void {
+    if (typeof this.socket.send !== "function") {
+      throw new Error("EventStream: socket is receive-only; cannot send a command");
+    }
+    this.socket.send(JSON.stringify(command));
   }
 
   close(): void {
