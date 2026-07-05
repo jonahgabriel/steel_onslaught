@@ -173,6 +173,7 @@ class WebSocketBridge:
         *,
         host: str = DEFAULT_WS_HOST,
         port: int = DEFAULT_WS_PORT,
+        on_client_message: Callable[[object], str | None] | None = None,
     ) -> None:
         self._bus = bus
         self._host = host
@@ -182,6 +183,11 @@ class WebSocketBridge:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._server: Server | None = None
         self._token: HandlerToken | None = None
+        # Ingress lane (Phase-2 person-vs-AI): a handler invoked per inbound text
+        # frame. It returns None to accept the command or a short error code to
+        # relay to that client. None (the default) keeps the bridge a pure
+        # bus->WS fan-out — replay serving never reads inbound frames.
+        self._on_client_message = on_client_message
 
     @property
     def host(self) -> str:
@@ -238,9 +244,32 @@ class WebSocketBridge:
         self._clients.add(connection)
         self._client_connected.set()
         try:
-            await connection.wait_closed()
+            if self._on_client_message is None:
+                # Pure fan-out (replay serving): register for broadcast, then
+                # idle until the client disconnects.
+                await connection.wait_closed()
+            else:
+                # Ingress lane: consume inbound frames (the loop ends when the
+                # client closes). Each frame is routed to the handler; a returned
+                # error code is relayed back to this client as a rejection frame.
+                async for raw in connection:
+                    text = raw if isinstance(raw, str) else raw.decode("utf-8")
+                    error = self._route_message(text)
+                    if error is not None:
+                        await connection.send(
+                            json.dumps({"kind": "steel_onslaught.plan_rejected", "error": error})
+                        )
         finally:
             self._clients.discard(connection)
+
+    def _route_message(self, text: str) -> str | None:
+        """Parse one inbound frame and dispatch the parsed object to the handler."""
+        assert self._on_client_message is not None
+        try:
+            command = json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            return "malformed_command"
+        return self._on_client_message(command)
 
     def _on_event(self, event: ModelSOEventEnvelope) -> None:
         if self._loop is None:

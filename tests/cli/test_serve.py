@@ -150,6 +150,66 @@ async def test_bridge_preserves_bus_event_order() -> None:
         await bridge.stop()
 
 
+# ---------------------------------------------------------------------------
+# Ingress lane: the bridge routes inbound frames and relays a rejection code
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_bridge_ingress_routes_inbound_frames_and_relays_rejection() -> None:
+    # Person-vs-AI plumbing: an on_client_message handler receives each inbound
+    # frame (parsed) and may return an error code, which the bridge relays to the
+    # client as a plan_rejected frame. A None return sends nothing.
+    received: list[object] = []
+
+    def handler(command: object) -> str | None:
+        received.append(command)
+        if isinstance(command, dict) and command.get("seat") == "z":
+            return "wrong_seat"
+        return None
+
+    bus = InProcessEventBus()
+    bridge = WebSocketBridge(bus, port=0, on_client_message=handler)
+    await bridge.start()
+    try:
+        async with websockets.connect(f"ws://{bridge.host}:{bridge.port}") as client:
+            await bridge.wait_for_client()
+            # An accepted command draws no reply.
+            await client.send('{"kind":"steel_onslaught.plan_command","seat":"a"}')
+            # A rejected command draws a plan_rejected frame.
+            await client.send('{"kind":"steel_onslaught.plan_command","seat":"z"}')
+            reply = await asyncio.wait_for(client.recv(), timeout=_RECV_TIMEOUT)
+            import json as _json
+
+            frame = _json.loads(reply)
+            assert frame == {"kind": "steel_onslaught.plan_rejected", "error": "wrong_seat"}
+        assert [c.get("seat") for c in received if isinstance(c, dict)] == ["a", "z"]
+    finally:
+        await bridge.stop()
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_bridge_ingress_rejects_malformed_json_frame() -> None:
+    def handler(command: object) -> str | None:
+        return None  # never reached for malformed JSON
+
+    bus = InProcessEventBus()
+    bridge = WebSocketBridge(bus, port=0, on_client_message=handler)
+    await bridge.start()
+    try:
+        async with websockets.connect(f"ws://{bridge.host}:{bridge.port}") as client:
+            await bridge.wait_for_client()
+            await client.send("this is not json")
+            reply = await asyncio.wait_for(client.recv(), timeout=_RECV_TIMEOUT)
+            import json as _json
+
+            assert _json.loads(reply)["error"] == "malformed_command"
+    finally:
+        await bridge.stop()
+
+
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_stop_unsubscribes_from_bus() -> None:

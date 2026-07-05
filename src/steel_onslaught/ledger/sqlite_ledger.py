@@ -160,10 +160,17 @@ class SQLiteLedger:
     triggers enforce the same invariant at the SQL layer.
     """
 
-    def __init__(self, path: Path, *, autocommit: bool = True) -> None:
+    def __init__(
+        self, path: Path, *, autocommit: bool = True, allow_cross_thread: bool = False
+    ) -> None:
         self._path = path
         self._autocommit = autocommit
-        self._conn = sqlite3.connect(path)
+        # ``allow_cross_thread`` opts out of sqlite3's same-thread guard for the
+        # live-match lane (`so play-web`): the ledger connection is created on the
+        # asyncio thread but every append runs on the match worker thread, with no
+        # concurrent access (writes are single-threaded; post-match reads use a
+        # fresh connection). Default stays fail-fast (same-thread only).
+        self._conn = sqlite3.connect(path, check_same_thread=not allow_cross_thread)
         self._conn.execute("PRAGMA journal_mode=WAL")
         run_migrations(self._conn)
 

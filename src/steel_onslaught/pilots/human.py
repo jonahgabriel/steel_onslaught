@@ -33,7 +33,7 @@ import sys
 from typing import TextIO
 
 from steel_onslaught.cards.play import card_is_playable, resolve_card_to_action
-from steel_onslaught.cards.program import build_plan
+from steel_onslaught.cards.program import build_plan, highest_priority_fill
 from steel_onslaught.contracts.card import ModelSOCard
 from steel_onslaught.events.card_payloads import ModelSOPlanCommittedPayload
 from steel_onslaught.pilots.schemas import (
@@ -289,16 +289,10 @@ class HumanPilot:
         ``cards.program`` uses, so a fallback plan is reproducible from the
         plan-phase hand alone. Confidence 0: nobody chose this (EOF fill).
         """
-        pool = list(working)
-        chosen: list[str] = []
-        for _index in free_indices:
-            card = max(pool, key=lambda c: (c.priority, c.id))
-            chosen.append(card.id)
-            _remove_first(pool, card.id)
         return build_plan(
             seat=seat,
             free_indices=free_indices,
-            ordered_card_ids=tuple(chosen),
+            ordered_card_ids=highest_priority_fill(tuple(working), free_indices),
             rationale="human seat: highest-priority fill (EOF)",
             confidence=0.0,
         )

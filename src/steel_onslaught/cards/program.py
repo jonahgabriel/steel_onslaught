@@ -115,6 +115,30 @@ def build_plan(
     )
 
 
+def highest_priority_fill(
+    hand: tuple[ModelSOCard, ...], free_indices: tuple[int, ...]
+) -> tuple[str, ...]:
+    """One card id per free register, highest priority first (priority desc, id asc).
+
+    The deterministic total order every non-choosing fill uses — ``default_program``'s
+    REMAIN fallback, and the human seats' EOF / timeout fill — so a filled plan is
+    reproducible from the plan-phase hand alone. Raises ``RegisterProgramError`` if
+    the hand holds fewer cards than there are free registers.
+    """
+    if len(free_indices) > len(hand):
+        raise RegisterProgramError(
+            f"hand holds {len(hand)} cards but has {len(free_indices)} free registers "
+            f"{list(free_indices)} — a Phase-2 deck must deal hand_size >= register_count"
+        )
+    pool = list(hand)
+    chosen: list[str] = []
+    for _index in free_indices:
+        card = _highest_priority(pool)
+        chosen.append(card.id)
+        _remove_first(pool, card.id)
+    return tuple(chosen)
+
+
 def default_program(
     pilot: PilotProtocol,
     observation: ModelSOPilotObservation,
@@ -193,5 +217,6 @@ __all__ = [
     "RegisterProgramError",
     "build_plan",
     "default_program",
+    "highest_priority_fill",
     "program_for_seat",
 ]

@@ -145,9 +145,13 @@ class LeaderboardHandler:
     filtering on ``SOEventType.MATCH_SCORED``.
     """
 
-    def __init__(self, db_path: Path) -> None:
+    def __init__(self, db_path: Path, *, allow_cross_thread: bool = False) -> None:
         self._db_path = db_path
-        self._conn = sqlite3.connect(db_path)
+        # ``allow_cross_thread`` mirrors SQLiteLedger: the live-match lane opens
+        # the handler on the asyncio thread but folds MATCH_SCORED on the match
+        # worker thread (single-writer, no concurrent access). Default is
+        # fail-fast same-thread.
+        self._conn = sqlite3.connect(db_path, check_same_thread=not allow_cross_thread)
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.executescript(_CREATE_SQL)
         self._conn.commit()
