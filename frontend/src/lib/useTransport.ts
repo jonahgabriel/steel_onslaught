@@ -30,6 +30,13 @@ export interface UseTransport {
   subscribe: (handler: EnvelopeHandler) => () => void;
   snapshot: TransportSnapshot;
   controls: TransportControls;
+  /**
+   * Thin-publish a command back over the stream socket (person-vs-AI ingress).
+   * Silently no-ops until the stream socket is live — the writable register
+   * strip only renders for a configured live seat, so a spectator/replay stream
+   * is never asked to send.
+   */
+  send: (command: unknown) => void;
 }
 
 export interface UseTransportOptions {
@@ -44,6 +51,8 @@ export function useTransport(options: UseTransportOptions = {}): UseTransport {
 
   // Downstream fold handlers (PressureDeck + ArenaView via prop drilling).
   const handlersRef = useRef<Set<EnvelopeHandler>>(new Set());
+  // The live stream, held so the person-vs-AI seat can thin-publish back over it.
+  const streamRef = useRef<EventStream | null>(null);
 
   const subscribe = useCallback((handler: EnvelopeHandler) => {
     handlersRef.current.add(handler);
@@ -71,6 +80,7 @@ export function useTransport(options: UseTransportOptions = {}): UseTransport {
   // WebSocket → ingest, plus the rAF pump driving frame(timestamp).
   useEffect(() => {
     const stream = options.makeStream ? options.makeStream() : new EventStream();
+    streamRef.current = stream;
     const unsubscribe = stream.subscribe((env) => transport.ingest(env));
 
     let raf = 0;
@@ -84,9 +94,14 @@ export function useTransport(options: UseTransportOptions = {}): UseTransport {
     return () => {
       unsubscribe();
       stream.close();
+      streamRef.current = null;
       if (raf !== 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
     };
   }, [transport, options.makeStream]);
+
+  const send = useCallback((command: unknown) => {
+    streamRef.current?.send(command);
+  }, []);
 
   const snapshot = useSyncExternalStore(
     useCallback((onChange) => transport.subscribeState(() => onChange()), [transport]),
@@ -108,5 +123,5 @@ export function useTransport(options: UseTransportOptions = {}): UseTransport {
     [transport],
   );
 
-  return { subscribe, snapshot, controls };
+  return { subscribe, snapshot, controls, send };
 }
