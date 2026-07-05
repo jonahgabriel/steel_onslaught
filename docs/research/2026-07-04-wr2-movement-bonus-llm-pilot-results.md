@@ -8,7 +8,7 @@ prereg.md` (committed 9e3a941, before the first ledger event of
 ## Endpoint / model used
 
 `qwen35` — model `Qwen3.6-35B-A3B`, served via vLLM at
-`http://100.109.203.94:8000/v1/chat/completions` (the `.201` 5090 box, over
+`http://<tailnet-201-5090>:8000/v1/chat/completions` (the `.201` 5090 box, over
 Tailscale), supplied via the gitignored, uncommitted
 `src/steel_onslaught/llm/providers.local.yaml`. Both seats (berserker via the
 new `qwen35_berserker.yaml` overlay, sniper via the existing `qwen35.yaml`

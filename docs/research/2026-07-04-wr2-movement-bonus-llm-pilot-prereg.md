@@ -24,19 +24,19 @@ cannot.
 ## Endpoint / model (recon, verified this session)
 
 - **Provider:** `qwen35` (`src/steel_onslaught/llm/providers.yaml`), model
-  `Qwen3.6-35B-A3B`, served via vLLM at `http://100.109.203.94:8000` — the
+  `Qwen3.6-35B-A3B`, served via vLLM at `http://<tailnet-201-5090>:8000` — the
   `.201` 5090 box, reached over Tailscale from this Mac.
-- Reachability re-verified this session: `curl -m 8 http://100.109.203.94:8000/v1/models`
+- Reachability re-verified this session: `curl -m 8 http://<tailnet-201-5090>:8000/v1/models`
   -> HTTP 200.
 - GLM (`https://api.z.ai/api/coding/paas/v4/chat/completions`): HTTP 429,
   weekly/monthly quota exhausted (resets 2026-07-09) — not usable now.
 - OpenRouter: `OPENROUTER_API_KEY` absent from this Mac's env/dotfiles — fails
   closed by design, not probed.
-- `.200` Mac Studio (100.99.174.19): ICMP reachable, no HTTP model server
+- `.200` Mac Studio (<tailnet-200-macstudio>): ICMP reachable, no HTTP model server
   answered on the checked ports — not usable now.
 - Endpoint address supplied at runtime by a NEW, gitignored
   `src/steel_onslaught/llm/providers.local.yaml` (`endpoints: {qwen35: "http://
-  100.109.203.94:8000/v1/chat/completions"}`) — never committed, per the
+  <tailnet-201-5090>:8000/v1/chat/completions"}`) — never committed, per the
   existing `providers.yaml` header convention.
 
 ## Arm design
