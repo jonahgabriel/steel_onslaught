@@ -125,9 +125,11 @@ class _OpenPlanPhase:
         self._thread.join(timeout=3.0)
 
 
-def _command(*card_ids: str, kind: str | None = PLAN_COMMAND_KIND, seat: str = "a") -> dict:
+def _command(
+    *card_ids: str, kind: str | None = PLAN_COMMAND_KIND, seat: str = "a"
+) -> dict[str, object]:
     registers = [{"register_index": i, "card_id": cid} for i, cid in enumerate(card_ids)]
-    command: dict = {"seat": seat, "registers": registers}
+    command: dict[str, object] = {"seat": seat, "registers": registers}
     if kind is not None:
         command["kind"] = kind
     return command
