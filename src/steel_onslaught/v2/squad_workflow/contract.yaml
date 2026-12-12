@@ -16,14 +16,14 @@ event_bus:
   publish_topics:
     - onex.evt.steel-onslaught.squad-batch.v1
 handler_routing:
-  default_handler: steel_onslaught.v2.squad_workflow.handlers:AdmitOrder
+  default_handler: steel_onslaught.v2.squad_workflow.handler:AdmitOrder
   version: {major: 1, minor: 0, patch: 0}
   routing_strategy: payload_type_match
   handlers:
     - subscribe_topic: onex.cmd.steel-onslaught.squad-order.v1
       event_model: {module: steel_onslaught.v2.squad_workflow.models, name: Submission}
-      handler: {module: steel_onslaught.v2.squad_workflow.handlers, name: AdmitOrder}
+      handler: {module: steel_onslaught.v2.squad_workflow.handler, name: AdmitOrder}
       output_events: [Decision]
     - subscribe_topic: onex.evt.steel-onslaught.squad-admission.v1
       event_model: {module: steel_onslaught.v2.squad_workflow.models, name: Decision}
-      handler: {module: steel_onslaught.v2.squad_workflow.handlers, name: ResolveReadyRound}
+      handler: {module: steel_onslaught.v2.squad_workflow.handler, name: ResolveReadyRound}

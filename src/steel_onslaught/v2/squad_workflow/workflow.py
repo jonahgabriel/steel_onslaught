@@ -14,7 +14,7 @@ from omnibase_core.protocols.runtime.protocol_local_runtime_bus import ProtocolL
 from omnibase_core.runtime.runtime_local import RuntimeLocal
 
 from steel_onslaught.v2 import squad_rules as rules
-from steel_onslaught.v2.squad_workflow.handlers import ResolveReadyRound, RoundCompute
+from steel_onslaught.v2.squad_workflow.handler import ResolveReadyRound, RoundCompute
 from steel_onslaught.v2.squad_workflow.models import (
     AdmissionResult,
     Batch,
