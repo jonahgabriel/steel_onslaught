@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  GAME_SHA: 8c5371f4b301c74bf6da2d98d438a6886d1b8563
+  GAME_SHA: 3bdf1270bcc08d4fb4521e9f40d196e9909a8b6c
 
 jobs:
   # Python lint + type-check + backend test suite.
@@ -157,7 +157,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/steel-install/bin/so" squad-experiment --pilot scripted --output "$RUNNER_TEMP/squad-results.json"
-          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_squad_wheel_proof.py" "$RUNNER_TEMP/squad-results.json"
+          "$RUNNER_TEMP/steel-install/bin/so" squad-experiment --grid-size 40 --pilot scripted --output "$RUNNER_TEMP/squad-40.json"
+          "$RUNNER_TEMP/steel-install/bin/so" squad-experiment --grid-size 64 --selection-only --pilot scripted --output "$RUNNER_TEMP/squad-64.json"
+          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_squad_wheel_proof.py" "$RUNNER_TEMP/squad-results.json" "$RUNNER_TEMP/squad-40.json" "$RUNNER_TEMP/squad-64.json" "$RUNNER_TEMP/steel-install/bin/so"
       - name: Set up the browser test client separately from the installed game
         working-directory: game
         run: |

@@ -133,9 +133,52 @@ def play(origin: str, page: Page) -> dict[str, Any]:
     raise RuntimeError(f"Game did not finish within 45s: {game['id']}, round {game['round']}")
 
 
+def check_squad_grid(origin: str, page: Page) -> None:
+    page.goto(origin + "/squad-grid")
+    for size in (40, 31):
+        page.locator("#size").fill(str(size))
+        with page.expect_response(
+            re.compile(re.escape(f"{origin}/api/squad-grid?size={size}") + "$")
+        ) as retrieved:
+            page.locator("#run").click()
+        assert retrieved.value.ok
+        trial = retrieved.value.json()
+        assert trial["board"]["size"] == size
+        assert trial["initial"].get("size", 20) == size
+        expect(page.locator("#geometry")).to_contain_text(f"{size} \u00d7 {size}")
+        expect(page.locator("#round-label")).to_contain_text("Deployment")
+        page.locator("#next").click()
+        recorded = trial["rounds"][0]
+        expect(page.locator("#round-label")).to_contain_text(f"Round {recorded['number']}")
+        for tank, status in recorded["state"]["tanks"].items():
+            x, y = status["position"]
+            expect(page.locator(f"#roster [data-id='{tank}']")).to_contain_text(
+                re.compile(rf"\(\s*{x},\s*{y}\s*\)")
+            )
+        page.locator("#timeline").focus()
+        page.locator("#timeline").press("End")
+        expect(page.locator("#round-label")).to_contain_text(
+            f"Round {trial['rounds'][-1]['number']}"
+        )
+        expect(page.locator("#outcome")).to_contain_text(
+            re.compile(re.escape(trial["winner"]), re.IGNORECASE)
+        )
+        print(
+            f"Installed {size}x{size} grid: all four round-one tank positions matched. "
+            f"{len(trial['rounds'])} public rounds."
+        )
+
+
 def main() -> None:
     wheel, executable = (Path(argument).resolve(strict=True) for argument in sys.argv[1:])
-    assets = {"/": "index.html", "/style.css": "style.css", "/app.js": "app.js"}
+    assets = {
+        "/": "index.html",
+        "/style.css": "style.css",
+        "/app.js": "app.js",
+        "/squad-grid": "squad-grid.html",
+        "/squad-grid.js": "squad-grid.js",
+        "/squad-grid.css": "squad-grid.css",
+    }
     with ZipFile(wheel) as archive:
         content = {
             endpoint: archive.read(f"steel_onslaught/v2/web/{name}")
@@ -152,6 +195,7 @@ def main() -> None:
                 browser = browser_driver.chromium.launch()
                 try:
                     game = play(origin, browser.new_page())
+                    check_squad_grid(origin, browser.new_page())
                 finally:
                     browser.close()
         with launched(executable, data) as origin:

@@ -1,0 +1,333 @@
+{
+  "initial": {
+    "mirrored": true,
+    "number": 1,
+    "reason": null,
+    "scores": {
+      "blue": 0,
+      "red": 0
+    },
+    "tanks": {
+      "blue-1": {
+        "hull": 6,
+        "loadout": "brawler",
+        "position": [
+          4,
+          7
+        ],
+        "pressure": 6
+      },
+      "blue-2": {
+        "hull": 6,
+        "loadout": "sniper",
+        "position": [
+          4,
+          12
+        ],
+        "pressure": 6
+      },
+      "red-1": {
+        "hull": 6,
+        "loadout": "brawler",
+        "position": [
+          15,
+          12
+        ],
+        "pressure": 6
+      },
+      "red-2": {
+        "hull": 6,
+        "loadout": "sniper",
+        "position": [
+          15,
+          7
+        ],
+        "pressure": 6
+      }
+    },
+    "winner": null
+  },
+  "match_id": "archive.original",
+  "records": [
+    {
+      "caused_by": [
+        "archive-original-red-1"
+      ],
+      "event_id": "6d0de24b8a2d7e10c3b2b5933988705e92fc28871069569637c446a49a02543c",
+      "kind": "order_locked",
+      "payload": {
+        "command_id": "archive-original-red-1",
+        "match_id": "archive.original",
+        "observation_id": "7d877cdc9b56e85a8ad9cc5f606c6fa1c8f3fb808f1345eb207392e2653dbfa1",
+        "order": {
+          "action": "Hold",
+          "path": [
+            [
+              14,
+              12
+            ]
+          ],
+          "target": null
+        },
+        "round": 1,
+        "tank_id": "red-1"
+      }
+    },
+    {
+      "caused_by": [
+        "archive-original-red-2"
+      ],
+      "event_id": "eaf452694f4e2a8e8650d9c06dfc94198c299fcb3aa931c71e70bb1941708ae4",
+      "kind": "order_locked",
+      "payload": {
+        "command_id": "archive-original-red-2",
+        "match_id": "archive.original",
+        "observation_id": "7d877cdc9b56e85a8ad9cc5f606c6fa1c8f3fb808f1345eb207392e2653dbfa1",
+        "order": {
+          "action": "Hold",
+          "path": [
+            [
+              14,
+              7
+            ]
+          ],
+          "target": null
+        },
+        "round": 1,
+        "tank_id": "red-2"
+      }
+    },
+    {
+      "caused_by": [
+        "archive-original-blue-1"
+      ],
+      "event_id": "cfcfca816e83c7a454b5464c32d5e21c730b8442ecfee20636215b2c7083adca",
+      "kind": "order_locked",
+      "payload": {
+        "command_id": "archive-original-blue-1",
+        "match_id": "archive.original",
+        "observation_id": "7d877cdc9b56e85a8ad9cc5f606c6fa1c8f3fb808f1345eb207392e2653dbfa1",
+        "order": {
+          "action": "Hold",
+          "path": [
+            [
+              5,
+              7
+            ]
+          ],
+          "target": null
+        },
+        "round": 1,
+        "tank_id": "blue-1"
+      }
+    },
+    {
+      "caused_by": [
+        "archive-original-blue-2"
+      ],
+      "event_id": "e9f10a80bdeb7822a25605aa43621c30517ff5411174ecfde16611bb76eb44ec",
+      "kind": "order_locked",
+      "payload": {
+        "command_id": "archive-original-blue-2",
+        "match_id": "archive.original",
+        "observation_id": "7d877cdc9b56e85a8ad9cc5f606c6fa1c8f3fb808f1345eb207392e2653dbfa1",
+        "order": {
+          "action": "Hold",
+          "path": [
+            [
+              5,
+              12
+            ]
+          ],
+          "target": null
+        },
+        "round": 1,
+        "tank_id": "blue-2"
+      }
+    },
+    {
+      "caused_by": [
+        "6d0de24b8a2d7e10c3b2b5933988705e92fc28871069569637c446a49a02543c",
+        "eaf452694f4e2a8e8650d9c06dfc94198c299fcb3aa931c71e70bb1941708ae4",
+        "cfcfca816e83c7a454b5464c32d5e21c730b8442ecfee20636215b2c7083adca",
+        "e9f10a80bdeb7822a25605aa43621c30517ff5411174ecfde16611bb76eb44ec"
+      ],
+      "event_id": "e181471364b699f6104711232e941edcd417fcabc7430af33110bd5347b722fc",
+      "kind": "round_resolved",
+      "payload": {
+        "events": [
+          {
+            "amount": null,
+            "cell": [
+              14,
+              12
+            ],
+            "kind": "move",
+            "reason": "completed",
+            "step": 1,
+            "tank_id": "red-1",
+            "target": null,
+            "team": null
+          },
+          {
+            "amount": null,
+            "cell": [
+              14,
+              7
+            ],
+            "kind": "move",
+            "reason": "completed",
+            "step": 1,
+            "tank_id": "red-2",
+            "target": null,
+            "team": null
+          },
+          {
+            "amount": null,
+            "cell": [
+              5,
+              7
+            ],
+            "kind": "move",
+            "reason": "completed",
+            "step": 1,
+            "tank_id": "blue-1",
+            "target": null,
+            "team": null
+          },
+          {
+            "amount": null,
+            "cell": [
+              5,
+              12
+            ],
+            "kind": "move",
+            "reason": "completed",
+            "step": 1,
+            "tank_id": "blue-2",
+            "target": null,
+            "team": null
+          }
+        ],
+        "number": 1,
+        "orders": {
+          "blue-1": {
+            "action": "Hold",
+            "path": [
+              [
+                5,
+                7
+              ]
+            ],
+            "target": null
+          },
+          "blue-2": {
+            "action": "Hold",
+            "path": [
+              [
+                5,
+                12
+              ]
+            ],
+            "target": null
+          },
+          "red-1": {
+            "action": "Hold",
+            "path": [
+              [
+                14,
+                12
+              ]
+            ],
+            "target": null
+          },
+          "red-2": {
+            "action": "Hold",
+            "path": [
+              [
+                14,
+                7
+              ]
+            ],
+            "target": null
+          }
+        },
+        "paths": {
+          "blue-1": [
+            [
+              5,
+              7
+            ]
+          ],
+          "blue-2": [
+            [
+              5,
+              12
+            ]
+          ],
+          "red-1": [
+            [
+              14,
+              12
+            ]
+          ],
+          "red-2": [
+            [
+              14,
+              7
+            ]
+          ]
+        },
+        "state": {
+          "mirrored": true,
+          "number": 2,
+          "reason": null,
+          "scores": {
+            "blue": 0,
+            "red": 0
+          },
+          "tanks": {
+            "blue-1": {
+              "hull": 6,
+              "loadout": "brawler",
+              "position": [
+                5,
+                7
+              ],
+              "pressure": 6
+            },
+            "blue-2": {
+              "hull": 6,
+              "loadout": "sniper",
+              "position": [
+                5,
+                12
+              ],
+              "pressure": 6
+            },
+            "red-1": {
+              "hull": 6,
+              "loadout": "brawler",
+              "position": [
+                14,
+                12
+              ],
+              "pressure": 6
+            },
+            "red-2": {
+              "hull": 6,
+              "loadout": "sniper",
+              "position": [
+                14,
+                7
+              ],
+              "pressure": 6
+            }
+          },
+          "winner": null
+        }
+      }
+    }
+  ],
+  "version": 1
+}
