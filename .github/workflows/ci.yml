@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  GAME_SHA: d6633ad9c9ef0b7cefd2ed888338addede621384
+  GAME_SHA: 691591aef126ee1b035ee5c523e95cb28c6adb7e
 
 jobs:
   # Python lint + type-check + backend test suite.
@@ -164,6 +164,14 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_guild_wheel_proof.py" "$RUNNER_TEMP/steel-install/bin/so" "$RUNNER_TEMP/guild-results.json"
+      - name: Run installed transfer-lab examples, compare worker counts and recover interrupted results
+        run: |
+          cd "$RUNNER_TEMP"
+          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_transfer_wheel_proof.py" "$RUNNER_TEMP/steel-install/bin/so" "$GITHUB_WORKSPACE/game/examples/squad-lab"
+      - name: Exercise installed local pilot model identity and retries on loopback
+        run: |
+          cd "$RUNNER_TEMP"
+          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_lab_local_wheel.py" "$RUNNER_TEMP/steel-install/bin/so"
       - name: Set up the browser test client separately from the installed game
         working-directory: game
         run: |
