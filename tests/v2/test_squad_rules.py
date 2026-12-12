@@ -155,7 +155,7 @@ def test_input_validation_membership_geometry_cost_and_no_cards() -> None:
     st = s.initial_state({"red-1": "sniper", "blue-2": "brawler"})
     assert st.tanks["red-1"].loadout == "sniper" and st.tanks["blue-2"].loadout == "brawler"
     for value in (
-        {"path": [[20, 0]], "action": "Hold"},
+        {"path": [[64, 0]], "action": "Hold"},
         {"path": [[False, 0]], "action": "Hold"},
         {"path": [], "action": "Attack"},
         {"path": [], "action": "Smoke"},
@@ -174,3 +174,88 @@ def test_input_validation_membership_geometry_cost_and_no_cards() -> None:
         s.initial_state({"other": "sniper"})
     with pytest.raises(ValidationError):
         st.evolve(update={"tanks": {}})
+
+
+def test_interleaved_grids_preserve_layout_and_wire_identity() -> None:
+    small = s.initial_state(size=20)
+    large = s.initial_state(size=40)
+    assert "size" not in small.model_dump(mode="json")
+    assert large.model_dump(mode="json")["size"] == 40
+    assert s.State.model_validate_json(small.model_dump_json()).size == 20
+    large_board = s.board(size=40)
+    assert large_board["starts"] == {
+        "red-1": (9, 15),
+        "red-2": (9, 25),
+        "blue-1": (30, 24),
+        "blue-2": (30, 14),
+    }
+    assert large_board["west"] == [(7, 19), (7, 20), (8, 19), (8, 20)]
+    assert large_board["east"] == [(31, 19), (31, 20), (32, 19), (32, 20)]
+    assert large_board["walls"] == sorted(
+        (2 * x + dx, 2 * y + dy) for x, y in s.WALLS for dx in (0, 1) for dy in (0, 1)
+    )
+    assert s.board() == s.board(size=s.SIZE)
+    # The same segment meets different cover on the two layouts.
+    for grid, expected in [(small, (7, 12)), (large, (10, 12)), (small, (7, 12))]:
+        assert s.first_blocker((5, 12), (13, 12), size=grid.size) == expected
+        result = s.resolve_round(grid, plan(grid))
+        assert result.state.size == grid.size
+        assert s.Round.model_validate_json(result.model_dump_json()) == result
+    assert s.weapon_for("sniper").maximum == 8 and s.ROUND_LIMIT == 12
+
+
+@pytest.mark.parametrize("size", [True, False, 20.0, 40.0, "40", 19, 65])
+def test_size_rejects_coercions_even_after_warm_cache(size: int) -> None:
+    for valid in (20, 40):
+        s.board(size=valid)
+        s.first_blocker((0, 0), (1, 0), size=valid)
+    with pytest.raises(ValueError, match="Grid size"):
+        s.initial_state(size=size)
+    with pytest.raises(ValueError, match="Grid size"):
+        s.board(size=size)
+    with pytest.raises(ValueError, match="Grid size"):
+        s.first_blocker((0, 0), (1, 0), size=size)
+    with pytest.raises(ValidationError):
+        s.initial_state().evolve(update={"size": size})
+
+
+def test_grid_edges_and_historical_round_coordinates() -> None:
+    step = s.Order(path=((20, 0),), action="Hold")
+    for size in (64, 20, 40):
+        state = s.initial_state(size=size)
+        tanks = dict(state.tanks)
+        tanks["red-1"] = tanks["red-1"].evolve(update={"position": (19, 0)})
+        edge = state.evolve(update={"tanks": tanks})
+        if size > 20:
+            assert (20, 0) in s.reachable(edge, "red-1")
+            assert s.resolve_round(edge, {**plan(state), "red-1": step}).state.tanks[
+                "red-1"
+            ].position == (20, 0)
+        else:
+            assert (20, 0) not in s.reachable(edge, "red-1")
+            with pytest.raises(ValueError):
+                s.validate_order(edge, "red-1", step)
+            tanks["red-1"] = tanks["red-1"].evolve(update={"position": (20, 0)})
+            with pytest.raises(ValidationError):
+                state.evolve(update={"tanks": tanks})
+            historic = s.resolve_round(edge, plan(edge)).model_dump(mode="json")
+            historic["paths"]["red-1"] = [[20, 0]]
+            with pytest.raises(ValidationError):
+                s.Round.model_validate(historic)
+    with pytest.raises(ValidationError):
+        s.Order.model_validate({"action": "Hold", "path": [[64, 0]]})
+
+
+@pytest.mark.parametrize("size", [21, 31, 39, 40, 41, 63, 64])
+def test_rotational_geometry_at_odd_and_even_sizes(size: int) -> None:
+    state = s.initial_state(size=size)
+    mirror = s.initial_state(size=size, mirrored=True)
+    for tank_id in s.TANK_IDS:
+        assert s.rotate(state.tanks[tank_id].position, size=size) == mirror.tanks[tank_id].position
+        assert {
+            s.rotate(cell, size=size) for cell in s.enemy_relay(state, tank_id)
+        } == s.enemy_relay(mirror, tank_id)
+        assert {
+            s.rotate(end, size=size): tuple(s.rotate(c, size=size) for c in path)
+            for end, path in s.reachable(state, tank_id).items()
+        } == s.reachable(mirror, tank_id)

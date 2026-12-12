@@ -17,7 +17,9 @@ type Mode = Literal["scripted", "luna"]
 type Orders = dict[str, rules.Order]
 type Plan = Callable[[rules.State, list[Json]], Orders]
 CONDITIONS: Final = ("baseline", "loadout", "planning", "both")
-VERSION: Final = "squad-experiment.v1"
+LEGACY_VERSION: Final = "squad-experiment.v1"
+VERSION: Final = "squad-experiment.v2"
+HISTORY_GRID_SIZE: Final = 20
 
 
 def _digest(value: object) -> str:
@@ -62,7 +64,8 @@ def _scripted(seat: rules.Team) -> Plan:
                         k
                         for k in enemies
                         if gun.reaches(_distance(end, state.tanks[k].position))
-                        and rules.first_blocker(end, state.tanks[k].position) is None
+                        and rules.first_blocker(end, state.tanks[k].position, size=state.size)
+                        is None
                     ]
                     if targets:
                         target = min(targets, key=lambda k: state.tanks[k].hull)
@@ -109,6 +112,7 @@ def _select(
         "First to 3, elimination, or after round 12 points then hull decide the winner. "
         "At loadout time choose each weapon; at planning time choose a destination and action. "
         "Example battles, when supplied, are prior public observations by this side. "
+        "Their coordinates use historyGridSize. The current map uses board.size. "
         "Use the current map and your own judgment. Return only the requested selections.\n"
         + json.dumps(observation, separators=(",", ":"))
     )
@@ -148,7 +152,9 @@ def _public_turn(before: rules.State, resolved: Json, seat: rules.Team) -> Json:
     return {"round": resolved["number"], "tanks": tanks, "scores": after["scores"]}
 
 
-def _luna_plan(seat: rules.Team, history: list[Json], codex_home: Path | None) -> Plan:
+def _luna_plan(
+    seat: rules.Team, history: list[Json], codex_home: Path | None, selection_grid_size: int
+) -> Plan:
     def choose(state: rules.State, completed: list[Json]) -> Orders:
         choices: dict[str, dict[str, rules.Order]] = {}
         routes: dict[str, list[Json]] = {}
@@ -174,7 +180,10 @@ def _luna_plan(seat: rules.Team, history: list[Json], codex_home: Path | None) -
                             enemy
                             for enemy in enemies
                             if gun.reaches(_distance(end, state.tanks[enemy].position))
-                            and rules.first_blocker(end, state.tanks[enemy].position) is None
+                            and rules.first_blocker(
+                                end, state.tanks[enemy].position, size=state.size
+                            )
+                            is None
                         ],
                     }
                 )
@@ -184,7 +193,9 @@ def _luna_plan(seat: rules.Team, history: list[Json], codex_home: Path | None) -
             "seat": seat,
             "round": state.number,
             "state": state.model_dump(mode="json"),
-            "board": rules.board(state.mirrored),
+            "board": rules.board(state.mirrored, size=state.size),
+            "historyGridSize": HISTORY_GRID_SIZE if history else None,
+            "selectionGridSize": selection_grid_size,
             "weapons": _weapon_info(),
             "routes": routes,
             "history": history,
@@ -236,11 +247,22 @@ def _battle(match_id: str, initial: rules.State, plans: Mapping[rules.Team, Plan
         "id": match_id,
         "initial": initial.model_dump(mode="json"),
         "mirrored": initial.mirrored,
+        "gridSize": initial.size,
         "loadouts": {k: t.loadout for k, t in initial.tanks.items()},
         "rounds": view["rounds"],
         "winner": final.winner,
         "reason": final.reason,
     }
+
+
+def scripted_grid_battle(size: int) -> Json:
+    """Run one mixed-weapon match for the local board viewer."""
+    battle = _battle(
+        f"scripted-grid-{size}",
+        rules.initial_state(size=size),
+        {"red": _scripted("red"), "blue": _scripted("blue")},
+    )
+    return {**battle, "board": rules.board(size=size)}
 
 
 def _practice() -> dict[rules.Team, list[Json]]:
@@ -251,7 +273,7 @@ def _practice() -> dict[rules.Team, list[Json]]:
         loadouts: dict[str, rules.Loadout] = {
             k: "brawler" if rules.team_of(k) == brawler_side else "sniper" for k in rules.TANK_IDS
         }
-        initial = rules.initial_state(loadouts, mirrored=True)
+        initial = rules.initial_state(loadouts, mirrored=True, size=HISTORY_GRID_SIZE)
         battle = _battle(match_id, initial, {"red": _scripted("red"), "blue": _scripted("blue")})
         for seat, history in histories.items():
             turns = []
@@ -266,7 +288,7 @@ def _practice() -> dict[rules.Team, list[Json]]:
                     "outcome": _outcome(battle["winner"], seat),
                     "reason": battle["reason"],
                     "mirrored": True,
-                    "enemyRelay": rules.board(True)["enemyRelays"],
+                    "enemyRelay": rules.board(True, size=HISTORY_GRID_SIZE)["enemyRelays"],
                     "roster": battle["loadouts"],
                     "rounds": turns,
                 }
@@ -292,18 +314,18 @@ def _loadout_profile(raw: object, seat: rules.Team) -> dict[str, rules.Loadout]:
 
 
 def _choose_weapons(
-    pilot: Mode, seat: rules.Team, history: list[Json], codex_home: Path | None
+    pilot: Mode, seat: rules.Team, history: list[Json], codex_home: Path | None, grid_size: int
 ) -> dict[str, rules.Loadout]:
+    initial = rules.initial_state(size=grid_size)
     if pilot == "scripted":
-        return _loadout_profile(
-            {k: rules.initial_state().tanks[k].loadout for k in _ids(seat)}, seat
-        )
+        return _loadout_profile({k: initial.tanks[k].loadout for k in _ids(seat)}, seat)
     observation = {
         "phase": "loadout",
         "seat": seat,
-        "board": rules.board(),
+        "board": rules.board(size=grid_size),
+        "historyGridSize": HISTORY_GRID_SIZE if history else None,
         "weapons": _weapon_info(),
-        "opponentLoadouts": {k: rules.initial_state().tanks[k].loadout for k in _ids(_other(seat))},
+        "opponentLoadouts": {k: initial.tanks[k].loadout for k in _ids(_other(seat))},
         "history": history,
     }
     return _loadout_profile(
@@ -347,6 +369,44 @@ def _comparisons(trials: list[Json]) -> list[Json]:
     return pairs
 
 
+def _selection_context_digest(report: Json) -> str:
+    # Bind geometry to existing selections while retaining the original roster-only checksum.
+    return _digest(
+        {
+            key: report[key]
+            for key in (
+                "version",
+                "rulesVersion",
+                "pilot",
+                "model",
+                "historyDigest",
+                "selectionDigest",
+                "gridSize",
+                "selectionGridSize",
+                "historyGridSize",
+            )
+        }
+    )
+
+
+def _frozen_grid_sizes(frozen: Json) -> tuple[int, int]:
+    metadata = {"gridSize", "selectionGridSize", "historyGridSize", "selectionContextDigest"}
+    if frozen["version"] == LEGACY_VERSION:
+        # The first published format only ran 20-cell boards and stored no grid metadata.
+        if (metadata | {"reusedFromGridSize"}).intersection(frozen):
+            raise ValueError("A legacy frozen report cannot declare grid metadata.")
+        return HISTORY_GRID_SIZE, HISTORY_GRID_SIZE
+    if not metadata.issubset(frozen) or frozen[
+        "selectionContextDigest"
+    ] != _selection_context_digest(frozen):
+        raise ValueError("Frozen loadout report has missing or inconsistent grid metadata.")
+    for key in ("gridSize", "selectionGridSize", "historyGridSize"):
+        rules.validate_grid_size(frozen[key])
+    if frozen["historyGridSize"] != HISTORY_GRID_SIZE:
+        raise ValueError("Frozen report uses a different practice grid.")
+    return frozen["gridSize"], frozen["selectionGridSize"]
+
+
 def run_experiment(
     *,
     pilot: Mode = "scripted",
@@ -354,9 +414,14 @@ def run_experiment(
     conditions: Sequence[str] = CONDITIONS,
     selection_only: bool = False,
     reuse_loadouts: Json | None = None,
+    grid_size: int = rules.SIZE,
+    allow_cross_grid_loadouts: bool = False,
     codex_home: Path | None = None,
     checkpoint: Callable[[Json], None] | None = None,
 ) -> Json:
+    rules.validate_grid_size(grid_size)
+    if allow_cross_grid_loadouts and reuse_loadouts is None:
+        raise ValueError("Cross-grid loadout reuse requires a frozen loadout report.")
     if (
         pilot not in ("scripted", "luna")
         or not seats
@@ -374,6 +439,9 @@ def run_experiment(
     report: Json = {
         "version": VERSION,
         "rulesVersion": rules.RULES_VERSION,
+        "gridSize": grid_size,
+        "historyGridSize": HISTORY_GRID_SIZE,
+        "selectionGridSize": grid_size,
         "pilot": pilot,
         "model": LUNA_MODEL if pilot == "luna" else None,
         "status": "in-progress",
@@ -385,7 +453,7 @@ def run_experiment(
         "trials": [],
         "comparisons": [],
         "method": (
-            "Two scripted practice matches on the rotated board swap brawler and sniper pairs. "
+            "Two scripted practice matches on the rotated 20x20 board swap weapon pairs. "
             "Each side sees only its own examples. Held-out trials keep the board fixed, swap "
             "the focal seat and use one deterministic opponent. Weapon choices are frozen before "
             "planning. Scripted mode ignores history. Single Luna trials are exploratory."
@@ -395,14 +463,25 @@ def run_experiment(
     if reuse_loadouts is not None:
         if (
             not isinstance(reuse_loadouts, dict)
+            or reuse_loadouts.get("version") not in (LEGACY_VERSION, VERSION)
             or any(
                 reuse_loadouts.get(k) != report[k]
-                for k in ("version", "rulesVersion", "pilot", "model", "historyDigest")
+                for k in ("rulesVersion", "pilot", "model", "historyDigest")
             )
+            or _digest(reuse_loadouts.get("history")) != digest
             or not isinstance(reuse_loadouts.get("selections"), dict)
             or reuse_loadouts.get("selectionDigest") != _digest(reuse_loadouts.get("selections"))
         ):
             raise ValueError("Frozen loadout report does not match this study, pilot, and history.")
+        previous_size, selection_size = _frozen_grid_sizes(reuse_loadouts)
+        if not allow_cross_grid_loadouts and (
+            previous_size != grid_size or selection_size != grid_size
+        ):
+            raise ValueError(
+                "Frozen loadouts use a different grid; enable explicit cross-grid reuse."
+            )
+        report["selectionGridSize"] = selection_size
+        report["reusedFromGridSize"] = previous_size
         reused = reuse_loadouts["selections"]
     for seat in seats:
         choices: dict[str, dict[str, rules.Loadout]] = {}
@@ -423,9 +502,10 @@ def run_experiment(
                 choices[name] = _loadout_profile(profiles[name], seat)
             else:
                 choices[name] = _choose_weapons(
-                    pilot, seat, history[seat] if name == "informed" else [], codex_home
+                    pilot, seat, history[seat] if name == "informed" else [], codex_home, grid_size
                 )
             report["selectionDigest"] = _digest(report["selections"])
+            report["selectionContextDigest"] = _selection_context_digest(report)
             if checkpoint:
                 checkpoint(report)
     for seat in () if selection_only else seats:
@@ -437,10 +517,14 @@ def run_experiment(
             equipment = choices["informed" if condition in ("loadout", "both") else "blind"]
             examples = history[seat] if condition in ("planning", "both") else []
             opponent = _other(seat)
-            focal = _luna_plan(seat, examples, codex_home) if pilot == "luna" else _scripted(seat)
+            focal = (
+                _luna_plan(seat, examples, codex_home, report["selectionGridSize"])
+                if pilot == "luna"
+                else _scripted(seat)
+            )
             battle = _battle(
                 f"trial-{seat}-{condition}",
-                rules.initial_state(equipment),
+                rules.initial_state(equipment, size=grid_size),
                 {opponent: _scripted(opponent), seat: focal},
             )
             report["trials"].append(

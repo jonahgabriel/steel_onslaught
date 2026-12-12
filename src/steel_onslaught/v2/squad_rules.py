@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter, deque
 from collections.abc import Mapping
 from functools import lru_cache
-from typing import Annotated, Final, Literal, Self
+from typing import Annotated, Final, Literal, NamedTuple, Self
 
 from pydantic import BeforeValidator, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
@@ -13,6 +13,8 @@ from steel_onslaught.immutable import FrozenMapping, ModelFrozenValidated
 from steel_onslaught.v2 import rules as duel
 
 SIZE: Final = 20
+MIN_SIZE: Final = SIZE
+MAX_SIZE: Final = 64
 ROUND_LIMIT: Final = 12
 SCORE_TARGET: Final = 3
 MAX_STEPS: Final = duel.MAX_STEPS
@@ -26,15 +28,28 @@ TEAMS: Final = ("red", "blue")
 type Team = Literal["red", "blue"]
 type Winner = Literal["red", "blue", "draw"]
 type Loadout = Literal["brawler", "sniper"]
-type Coordinate = Annotated[int, Field(strict=True, ge=0, lt=SIZE)]
+type GridSize = Annotated[int, Field(strict=True, ge=MIN_SIZE, le=MAX_SIZE)]
+type Coordinate = Annotated[int, Field(strict=True, ge=0, lt=MAX_SIZE)]
 type Cell = Annotated[tuple[Coordinate, Coordinate], BeforeValidator(duel._array)]
 type Route = Annotated[tuple[Cell, ...], BeforeValidator(duel._array), Field(max_length=MAX_STEPS)]
 type Score = Annotated[int, Field(strict=True, ge=0, le=SCORE_TARGET)]
 type RoundNumber = Annotated[int, Field(strict=True, ge=1, le=ROUND_LIMIT)]
 
 
-def rotate(cell: Cell) -> Cell:
-    return SIZE - 1 - cell[0], SIZE - 1 - cell[1]
+def validate_grid_size(size: int) -> None:
+    if type(size) is not int or not MIN_SIZE <= size <= MAX_SIZE:
+        raise ValueError(f"Grid size must be an integer between {MIN_SIZE} and {MAX_SIZE}.")
+
+
+def _on_board(cell: Cell, size: int) -> bool:
+    return 0 <= cell[0] < size and 0 <= cell[1] < size
+
+
+def rotate(cell: Cell, *, size: int = SIZE) -> Cell:
+    validate_grid_size(size)
+    if not _on_board(cell, size):
+        raise ValueError(f"Cell {cell} is outside the {size}-cell grid.")
+    return size - 1 - cell[0], size - 1 - cell[1]
 
 
 _WEST_WALLS: Final[frozenset[Cell]] = frozenset(
@@ -53,10 +68,40 @@ _WEST_WALLS: Final[frozenset[Cell]] = frozenset(
         (9, 5),
     }
 )
-WALLS: Final[frozenset[Cell]] = _WEST_WALLS | frozenset(map(rotate, _WEST_WALLS))
-WEST: Final[frozenset[Cell]] = frozenset({(3, 9), (3, 10), (4, 9), (4, 10)})
-EAST: Final[frozenset[Cell]] = frozenset(map(rotate, WEST))
-_STARTS: Final[tuple[Cell, ...]] = ((4, 7), (4, 12), (15, 12), (15, 7))
+
+
+class _Layout(NamedTuple):
+    walls: frozenset[Cell]
+    west: frozenset[Cell]
+    east: frozenset[Cell]
+    starts: tuple[Cell, ...]
+
+
+@lru_cache(maxsize=MAX_SIZE - MIN_SIZE + 1, typed=True)
+def _layout(size: int) -> _Layout:
+    """Rasterize the original west half and reflect it, including on odd-sized grids."""
+    validate_grid_size(size)
+    west_walls = frozenset(
+        (x, y)
+        for i, j in _WEST_WALLS
+        for x in range(i * size // SIZE, (i + 1) * size // SIZE)
+        for y in range(j * size // SIZE, (j + 1) * size // SIZE)
+    )
+    walls = west_walls | frozenset(rotate(c, size=size) for c in west_walls)
+    # Keep each relay four playable cells centered around its scaled grid intersection.
+    anchor_x, anchor_y = 4 * size // SIZE, 10 * size // SIZE
+    west = frozenset((anchor_x - dx, anchor_y - dy) for dx in (0, 1) for dy in (0, 1))
+    east = frozenset(rotate(c, size=size) for c in west)
+    red = tuple(
+        ((2 * x + 1) * size // (2 * SIZE), (2 * y + 1) * size // (2 * SIZE))
+        for x, y in ((4, 7), (4, 12))
+    )
+    return _Layout(walls, west, east, (*red, *(rotate(c, size=size) for c in red)))
+
+
+WALLS: Final = _layout(SIZE).walls
+WEST: Final = _layout(SIZE).west
+EAST: Final = _layout(SIZE).east
 
 
 def team_of(tank_id: str) -> Team:
@@ -70,9 +115,16 @@ def weapon_for(loadout: Loadout) -> duel.Weapon:
     return duel.weapon("brawler-v-sniper", "red" if loadout == "brawler" else "blue")
 
 
-@lru_cache(maxsize=8192)
-def first_blocker(origin: Cell, target: Cell) -> Cell | None:
-    return duel._first_blocker(origin, target, WALLS)
+@lru_cache(maxsize=8192, typed=True)
+def first_blocker(origin: Cell, target: Cell, *, size: int = SIZE) -> Cell | None:
+    layout = _layout(size)
+    if not _on_board(origin, size) or not _on_board(target, size):
+        raise ValueError(f"Line of sight leaves the {size}-cell grid.")
+    # A center-to-center ray cannot contact a cell outside its coordinate bounds.
+    left, right = sorted((origin[0], target[0]))
+    top, bottom = sorted((origin[1], target[1]))
+    nearby = frozenset((x, y) for x, y in layout.walls if left <= x <= right and top <= y <= bottom)
+    return duel._first_blocker(origin, target, nearby)
 
 
 class _Frozen(ModelFrozenValidated):
@@ -105,6 +157,7 @@ class Order(_Frozen):
 
 
 class State(_Frozen):
+    size: GridSize = Field(default=SIZE, exclude_if=lambda n: n == SIZE)
     number: RoundNumber = 1
     mirrored: StrictBool = False
     tanks: FrozenMapping[Tank]
@@ -117,10 +170,11 @@ class State(_Frozen):
         if set(self.tanks) != set(TANK_IDS) or set(self.scores) != set(TEAMS):
             raise ValueError("Squad state needs four tank IDs and both team scores.")
         positions = [self.tanks[k].position for k in self.living]
+        walls = _layout(self.size).walls
         if len(set(positions)) != len(positions) or any(
-            t.position in WALLS for t in self.tanks.values()
+            not _on_board(t.position, self.size) or t.position in walls for t in self.tanks.values()
         ):
-            raise ValueError("Living tanks must occupy distinct open cells; walls are impassable.")
+            raise ValueError("Tanks must occupy open grid cells; living tanks cannot share a cell.")
         if (self.winner is None) != (self.reason is None):
             raise ValueError("A terminal result needs both winner and reason.")
         if self.winner is None and (
@@ -153,20 +207,30 @@ class Round(_Frozen):
     events: tuple[Event, ...]
     state: State
 
+    @model_validator(mode="after")
+    def _coordinates_on_board(self) -> Self:
+        for route in (*self.paths.values(), *(order.path for order in self.orders.values())):
+            if any(not _on_board(cell, self.state.size) for cell in route):
+                raise ValueError("Recorded route leaves the match grid.")
+        if any(e.cell is not None and not _on_board(e.cell, self.state.size) for e in self.events):
+            raise ValueError("Recorded event lies outside the match grid.")
+        return self
+
     @property
     def winner(self) -> Winner | None:
         return self.state.winner
 
 
-def board(mirrored: bool = False) -> dict[str, object]:
-    starts = [rotate(c) if mirrored else c for c in _STARTS]
+def board(mirrored: bool = False, *, size: int = SIZE) -> dict[str, object]:
+    layout = _layout(size)
+    starts = [rotate(c, size=size) if mirrored else c for c in layout.starts]
     return {
         "name": "Freight Exchange",
         "version": RULES_VERSION,
-        "size": SIZE,
-        "walls": sorted(WALLS),
-        "west": sorted(WEST),
-        "east": sorted(EAST),
+        "size": size,
+        "walls": sorted(layout.walls),
+        "west": sorted(layout.west),
+        "east": sorted(layout.east),
         "starts": dict(zip(TANK_IDS, starts, strict=True)),
         "enemyRelays": {
             "red": "west" if mirrored else "east",
@@ -178,22 +242,26 @@ def board(mirrored: bool = False) -> dict[str, object]:
     }
 
 
-def initial_state(loadouts: Mapping[str, Loadout] | None = None, mirrored: bool = False) -> State:
+def initial_state(
+    loadouts: Mapping[str, Loadout] | None = None, mirrored: bool = False, *, size: int = SIZE
+) -> State:
     choices = {} if loadouts is None else loadouts
     if set(choices) - set(TANK_IDS):
         raise ValueError("Loadouts must name one of the four squad tanks.")
     tanks = {}
-    for tank_id, cell in zip(TANK_IDS, _STARTS, strict=True):
+    for tank_id, cell in zip(TANK_IDS, _layout(size).starts, strict=True):
         default: Loadout = "brawler" if tank_id.endswith("-1") else "sniper"
         tanks[tank_id] = Tank(
-            position=rotate(cell) if mirrored else cell, loadout=choices.get(tank_id, default)
+            position=rotate(cell, size=size) if mirrored else cell,
+            loadout=choices.get(tank_id, default),
         )
-    return State(tanks=tanks, scores={"red": 0, "blue": 0}, mirrored=mirrored)
+    return State(tanks=tanks, scores={"red": 0, "blue": 0}, mirrored=mirrored, size=size)
 
 
 def enemy_relay(state: State, tank_id: str) -> frozenset[Cell]:
     east = (team_of(tank_id) == "red") != state.mirrored
-    return EAST if east else WEST
+    layout = _layout(state.size)
+    return layout.east if east else layout.west
 
 
 def validate_order(state: State, tank_id: str, order: Order) -> None:
@@ -210,8 +278,14 @@ def validate_order(state: State, tank_id: str, order: Order) -> None:
         raise ValueError("Attack must target a living enemy.")
     here = unit.position
     seen = {here}
+    walls = _layout(state.size).walls
     for cell in order.path:
-        if cell in seen or cell in WALLS or duel._distance(cell, here) != 1:
+        if (
+            not _on_board(cell, state.size)
+            or cell in seen
+            or cell in walls
+            or duel._distance(cell, here) != 1
+        ):
             raise ValueError(f"Illegal step for {tank_id} from {here} to {cell}.")
         seen.add(cell)
         here = cell
@@ -222,6 +296,7 @@ def reachable(state: State, tank_id: str) -> dict[Cell, tuple[Cell, ...]]:
     if tank_id not in state.living:
         raise ValueError("Only living tanks can move.")
     unit = state.tanks[tank_id]
+    walls = _layout(state.size).walls
     sign = 1 if (team_of(tank_id) == "red") != state.mirrored else -1
     offsets = ((sign, 0), (0, -sign), (-sign, 0), (0, sign))
     routes: dict[Cell, tuple[Cell, ...]] = {unit.position: ()}
@@ -233,7 +308,7 @@ def reachable(state: State, tank_id: str) -> dict[Cell, tuple[Cell, ...]]:
             continue
         for dx, dy in offsets:
             x, y = cell[0] + dx, cell[1] + dy
-            if 0 <= x < SIZE and 0 <= y < SIZE and (x, y) not in WALLS and (x, y) not in routes:
+            if _on_board((x, y), state.size) and (x, y) not in walls and (x, y) not in routes:
                 routes[(x, y)] = (*path, (x, y))
                 frontier.append((x, y))
     return routes
@@ -329,7 +404,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
             continue
         gun = weapon_for(state.tanks[k].loadout)
         distance = duel._distance(positions[k], positions[target])
-        blocker = first_blocker(positions[k], positions[target])
+        blocker = first_blocker(positions[k], positions[target], size=state.size)
         if not gun.reaches(distance):
             reason = "out_of_range"
         elif blocker is not None:
@@ -386,6 +461,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
             pressure=min(MAX_PRESSURE, unit.pressure - spent + regen),
         )
     following = State(
+        size=state.size,
         tanks=tanks,
         scores=scores,
         mirrored=state.mirrored,

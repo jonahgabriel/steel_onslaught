@@ -12,13 +12,14 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
@@ -32,6 +33,7 @@ from steel_onslaught.v2.pilots import (
     luna_order,
     scripted_order,
 )
+from steel_onslaught.v2.squad_rules import MAX_SIZE, MIN_SIZE
 from steel_onslaught.v2.store import MatchStore
 
 Pilot = Callable[[int, rules.State, str], rules.Order | PilotedOrder]
@@ -40,6 +42,9 @@ _ASSETS = {
     "/": ("index.html", "text/html"),
     "/app.js": ("app.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
+    "/squad-grid": ("squad-grid.html", "text/html"),
+    "/squad-grid.js": ("squad-grid.js", "text/javascript"),
+    "/squad-grid.css": ("squad-grid.css", "text/css"),
 }
 _SEATS: tuple[Literal["red", "blue"], ...] = ("red", "blue")
 
@@ -79,6 +84,34 @@ class _RequestError(Exception):
     def __init__(self, status: HTTPStatus, message: str) -> None:
         super().__init__(message)
         self.status = status
+
+
+def _grid_size(query: str) -> int:
+    message = f"Supply one integer size between {MIN_SIZE} and {MAX_SIZE}."
+    try:
+        params = parse_qsl(query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+    except ValueError as exc:
+        raise _RequestError(HTTPStatus.BAD_REQUEST, message) from exc
+    if len(params) != 1 or params[0][0] != "size":
+        raise _RequestError(HTTPStatus.BAD_REQUEST, message)
+    value = params[0][1]
+    if not (
+        len(value) == 2
+        and value.isascii()
+        and value.isdecimal()
+        and MIN_SIZE <= int(value) <= MAX_SIZE
+    ):
+        raise _RequestError(HTTPStatus.BAD_REQUEST, message)
+    return int(value)
+
+
+@lru_cache(maxsize=8)
+def _grid_replay(size: int) -> bytes:
+    from steel_onslaught.v2.squad_experiment import scripted_grid_battle
+
+    battle = scripted_grid_battle(size)
+    public = {key: battle[key] for key in ("board", "initial", "rounds", "winner", "reason")}
+    return json.dumps(public, separators=(",", ":")).encode()
 
 
 class Game:
@@ -310,12 +343,16 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, post: bool) -> None:
         self._check_host()
-        path = urlsplit(self.path).path
+        resource = urlsplit(self.path)
+        path = resource.path
         game = self.server.game
         if not post and path in _ASSETS:
             name, mime = _ASSETS[path]
             data = files("steel_onslaught.v2").joinpath("web", name).read_bytes()
             self._reply(HTTPStatus.OK, data, mime)
+            return
+        if not post and path == "/api/squad-grid":
+            self._reply(HTTPStatus.OK, _grid_replay(_grid_size(resource.query)), "application/json")
             return
         if not post and path == "/api/health":
             self._reply(HTTPStatus.OK, self.server.save_identity, "text/plain")

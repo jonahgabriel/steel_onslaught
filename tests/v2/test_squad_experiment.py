@@ -16,6 +16,9 @@ from steel_onslaught.v2 import squad_rules as rules
 
 pytestmark = pytest.mark.integration
 
+# Digest of the completed 20x20 practice battles before the evaluation-grid option.
+_PRACTICE_DIGEST = "48e9aa7d55bbf1ce302a55707219e5929f118e704830c6984b242a6faf89bd7f"
+
 
 @pytest.fixture(scope="module")
 def scripted_report() -> dict[str, Any]:
@@ -30,7 +33,10 @@ def scripted_report() -> dict[str, Any]:
 def test_history_and_trials_are_disjoint_and_trial_outcomes_replay(
     scripted_report: dict[str, Any],
 ) -> None:
-    assert scripted_report["version"] == "squad-experiment.v1"
+    assert scripted_report["version"] == "squad-experiment.v2"
+    assert scripted_report["historyDigest"] == _PRACTICE_DIGEST
+    assert scripted_report["gridSize"] == scripted_report["selectionGridSize"] == 20
+    assert scripted_report["historyGridSize"] == 20
     training_ids: set[str] = set()
     for seat in ("red", "blue"):
         examples = scripted_report["history"][seat]
@@ -105,26 +111,44 @@ def test_each_phase_gets_only_its_frozen_history_and_missing_reuse_fails(
         return {name: field["enum"][0] for name, field in schema["properties"].items()}
 
     monkeypatch.setattr(experiment, "_ask_model", model)
-    selection = experiment.run_experiment(pilot="luna", seats=("red",), selection_only=True)
+    grid_size = 31
+    selection = experiment.run_experiment(
+        pilot="luna", seats=("red",), selection_only=True, grid_size=grid_size
+    )
+    assert selection["gridSize"] == selection["selectionGridSize"] == grid_size
+    assert selection["historyGridSize"] == 20
+    assert selection["historyDigest"] == _PRACTICE_DIGEST
     history = selection["history"]["red"]
     assert selection["trials"] == []
     assert len(observed) == 2
-    assert all(row["phase"] == "loadout" for row in observed)
+    assert all(row["phase"] == "loadout" and row["board"]["size"] == grid_size for row in observed)
+    assert all(row.get("historyGridSize") == (20 if row["history"] else None) for row in observed)
     assert [row["history"] for row in observed].count(history) == 1
     assert [row["history"] for row in observed].count([]) == 1
 
     for condition in ("baseline", "loadout", "planning", "both"):
         observed.clear()
         report = experiment.run_experiment(
-            pilot="luna", seats=("red",), conditions=(condition,), reuse_loadouts=selection
+            pilot="luna",
+            seats=("red",),
+            conditions=(condition,),
+            reuse_loadouts=selection,
+            grid_size=grid_size,
         )
         assert report["historyDigest"] == selection["historyDigest"]
         assert report["history"]["red"] == history
         [trial] = report["trials"]
+        assert report["gridSize"] == report["selectionGridSize"] == grid_size
+        assert trial["initial"]["size"] == grid_size
         assert len(observed) == len(trial["rounds"])
         assert all(call["phase"] == "planning" for call in observed)
         allowed_history = history if condition in ("planning", "both") else []
         assert all(call["history"] == allowed_history for call in observed)
+        assert all(
+            call.get("historyGridSize") == (20 if allowed_history else None) for call in observed
+        )
+        assert all(call["board"]["size"] == call["state"]["size"] == grid_size for call in observed)
+        assert all(call["selectionGridSize"] == grid_size for call in observed)
         # Every request sees exactly the public start snapshot and its own completed turns.
         state = trial["initial"]
         for number, (call, resolved) in enumerate(zip(observed, trial["rounds"], strict=True), 1):
@@ -137,6 +161,24 @@ def test_each_phase_gets_only_its_frozen_history_and_missing_reuse_fails(
             )
             assert trial["id"] not in {example["id"] for example in call["history"]}
             state = resolved["state"]
+
+    observed.clear()
+    larger = experiment.run_experiment(
+        pilot="luna",
+        seats=("red",),
+        conditions=("planning",),
+        grid_size=32,
+        reuse_loadouts=selection,
+        allow_cross_grid_loadouts=True,
+    )
+    assert larger["gridSize"] == 32 and larger["selectionGridSize"] == grid_size
+    assert observed and all(
+        call["phase"] == "planning"
+        and call["board"]["size"] == call["state"]["size"] == 32
+        and call["selectionGridSize"] == grid_size
+        and call["historyGridSize"] == 20
+        for call in observed
+    )
 
     forged = deepcopy(selection)
     forged["historyDigest"] = "not-the-frozen-history"
@@ -151,7 +193,11 @@ def test_each_phase_gets_only_its_frozen_history_and_missing_reuse_fails(
         observed.clear()
         with pytest.raises(ValueError):
             experiment.run_experiment(
-                pilot="luna", seats=("red",), conditions=("baseline",), reuse_loadouts=bad
+                pilot="luna",
+                seats=("red",),
+                conditions=("baseline",),
+                reuse_loadouts=bad,
+                grid_size=grid_size,
             )
         assert observed == []
 
@@ -200,6 +246,8 @@ def test_unexpected_failure_retains_requested_study_configuration(
             "planning",
             "--pilot",
             "scripted",
+            "--grid-size",
+            "37",
             "--output",
             str(output),
         ],
@@ -208,4 +256,111 @@ def test_unexpected_failure_retains_requested_study_configuration(
     report = json.loads(output.read_text())
     assert report["status"] == "failed"
     assert report["pilot"] == "scripted"
+    assert report["gridSize"] == 37 and report["historyGridSize"] == 20
     assert report["requestedSeats"] == ["blue"] and report["requestedConditions"] == ["planning"]
+
+
+def test_frozen_rosters_require_explicit_cross_grid_reuse_and_retain_original_selection(
+    scripted_report: dict[str, Any], tmp_path: Path
+) -> None:
+    legacy = deepcopy(scripted_report)
+    for key in ("gridSize", "historyGridSize", "selectionGridSize", "selectionContextDigest"):
+        legacy.pop(key)
+    # Missing metadata is valid only for the released 20x20 format.
+    with pytest.raises(ValueError):
+        experiment.run_experiment(seats=("red",), selection_only=True, reuse_loadouts=legacy)
+    mislabeled = {**scripted_report, "version": "squad-experiment.v1"}
+    with pytest.raises(ValueError):
+        experiment.run_experiment(seats=("red",), selection_only=True, reuse_loadouts=mislabeled)
+    legacy["version"] = "squad-experiment.v1"
+    legacy["rulesVersion"] = "freight-exchange.squad.v1"
+    source = tmp_path / "legacy.json"
+    source.write_text(json.dumps(legacy))
+    native = experiment.run_experiment(
+        seats=("red",),
+        selection_only=True,
+        conditions=("baseline",),
+        reuse_loadouts=legacy,
+    )
+    assert native["gridSize"] == native["selectionGridSize"] == 20
+    assert native["selections"]["red"]["blind"] == legacy["selections"]["red"]["blind"]
+
+    runner = CliRunner()
+    cmd = [
+        "squad-experiment",
+        "--selection-only",
+        "--seat",
+        "red",
+        "--condition",
+        "baseline",
+        "--grid-size",
+        "64",
+        "--reuse-loadouts",
+        str(source),
+    ]
+    refused = tmp_path / "refused.json"
+    assert runner.invoke(main, [*cmd, "--output", str(refused)]).exit_code != 0
+    assert json.loads(refused.read_text())["status"] == "failed"
+    accepted = tmp_path / "accepted.json"
+    assert (
+        runner.invoke(
+            main, [*cmd, "--allow-cross-grid-loadouts", "--output", str(accepted)]
+        ).exit_code
+        == 0
+    )
+    reused = json.loads(accepted.read_text())
+    assert (
+        reused["gridSize"] == 64 and reused["selectionGridSize"] == reused["historyGridSize"] == 20
+    )
+    assert reused["selections"] == native["selections"]
+    changed_origin = deepcopy(reused)
+    changed_origin["selectionGridSize"] = 64
+    with pytest.raises(ValueError):
+        experiment.run_experiment(
+            seats=("red",),
+            selection_only=True,
+            conditions=("baseline",),
+            grid_size=64,
+            reuse_loadouts=changed_origin,
+            allow_cross_grid_loadouts=True,
+        )
+    with pytest.raises(ValueError):
+        experiment.run_experiment(
+            seats=("red",),
+            selection_only=True,
+            conditions=("baseline",),
+            grid_size=64,
+            reuse_loadouts=reused,
+        )
+    carried = experiment.run_experiment(
+        seats=("red",),
+        conditions=("baseline",),
+        grid_size=27,
+        reuse_loadouts=reused,
+        allow_cross_grid_loadouts=True,
+    )
+    assert carried["gridSize"] == 27 and carried["selectionGridSize"] == 20
+    assert carried["historyDigest"] == _PRACTICE_DIGEST and carried["historyGridSize"] == 20
+    assert carried["trials"][0]["initial"]["size"] == 27
+    assert carried["selections"] == native["selections"]
+
+
+@pytest.mark.parametrize("size", [19, 65])
+def test_grid_size_outside_supported_range_fails_at_command_and_api(
+    size: int, tmp_path: Path
+) -> None:
+    output = tmp_path / "rejected.json"
+    result = CliRunner().invoke(
+        main,
+        [
+            "squad-experiment",
+            "--grid-size",
+            str(size),
+            "--selection-only",
+            "--output",
+            str(output),
+        ],
+    )
+    assert result.exit_code == 2 and not output.exists()
+    with pytest.raises(ValueError):
+        experiment.run_experiment(seats=("blue",), selection_only=True, grid_size=size)

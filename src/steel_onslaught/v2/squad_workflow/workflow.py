@@ -82,6 +82,7 @@ class _Projection:
                     or fact.caused_by != (cmd.command_id,)
                 ):
                     raise ValueError("Squad journal contains a misplaced or duplicate lock")
+                rules.validate_order(state, cmd.tank_id, cmd.order)
                 projected.pending[cmd.tank_id] = fact
                 projected.prior[cmd.command_id] = Prior(
                     lock=fact,
@@ -96,6 +97,8 @@ class _Projection:
                     raise ValueError("Squad outcome is missing a living tank's lock")
                 locked = [projected.pending[k] for k in state.living]
                 outcome = fact.payload
+                if (outcome.state.size, outcome.state.mirrored) != (state.size, state.mirrored):
+                    raise ValueError("Squad outcome changed the arena size or orientation")
                 if (
                     fact.caused_by != tuple(entry.event_id for entry in locked)
                     or outcome.number != state.number

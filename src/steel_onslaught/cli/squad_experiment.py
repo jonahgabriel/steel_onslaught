@@ -25,6 +25,18 @@ import click
     show_default=True,
 )
 @click.option(
+    "--grid-size",
+    type=click.IntRange(20, 64),
+    default=20,
+    show_default=True,
+    help="Held-out grid side length. Practice history stays on the original 20x20 board.",
+)
+@click.option(
+    "--allow-cross-grid-loadouts",
+    is_flag=True,
+    help="Use a frozen loadout chosen on a different grid. Requires --reuse-loadouts.",
+)
+@click.option(
     "--selection-only",
     is_flag=True,
     help="Record paired weapon selections without playing held-out matches.",
@@ -50,13 +62,15 @@ def squad_experiment_command(
     pilot: Literal["scripted", "luna"],
     seat: Literal["both", "red", "blue"],
     condition: str,
+    grid_size: int,
+    allow_cross_grid_loadouts: bool,
     selection_only: bool,
     reuse_loadouts: Path | None,
     codex_home: Path | None,
     output: Path,
 ) -> None:
     """Compare past-match access during weapon selection and squad planning."""
-    from steel_onslaught.v2.squad_experiment import CONDITIONS, run_experiment
+    from steel_onslaught.v2.squad_experiment import CONDITIONS, HISTORY_GRID_SIZE, run_experiment
 
     def save(report: dict[str, Any]) -> None:
         with tempfile.NamedTemporaryFile(
@@ -81,6 +95,8 @@ def squad_experiment_command(
     current: dict[str, Any] = {
         "status": "starting",
         "pilot": pilot,
+        "gridSize": grid_size,
+        "historyGridSize": HISTORY_GRID_SIZE,
         "requestedSeats": list(requested_seats),
         "requestedConditions": list(requested_conditions),
     }
@@ -102,6 +118,8 @@ def squad_experiment_command(
     try:
         result = run_experiment(
             pilot=pilot,
+            grid_size=grid_size,
+            allow_cross_grid_loadouts=allow_cross_grid_loadouts,
             seats=requested_seats,
             conditions=requested_conditions,
             selection_only=selection_only,

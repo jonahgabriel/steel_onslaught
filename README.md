@@ -36,7 +36,7 @@ To share a single round from a finished match on the same local archive, append 
 
 ## Run the four-tank experiment
 
-**Freight Exchange** is a headless 2v2 experiment on a 20 × 20 board. Each tank equips a Brawler or Sniper weapon. Each side has a home relay. A team scores one point for ending a round on the **enemy** relay with no surviving defender inside it. Parking both tanks at home scores zero. Orders resolve simultaneously after every surviving tank has submitted.
+**Freight Exchange** is a 2v2 experiment with square boards from 20 to 64 cells per side. The default is 20 × 20. Open **2v2 grid trial** from the game lobby to set the size and watch a scripted match round by round. Each tank equips a Brawler or Sniper weapon. Each side has a home relay. A team scores one point for ending a round on the **enemy** relay with no surviving defender inside it. Parking both tanks at home scores zero. Orders resolve simultaneously after every surviving tank has submitted.
 
 The event-chain tests send scripted orders through the local workflow. They exercise the turn without contacting a model.
 
@@ -50,7 +50,9 @@ Run the history experiment with scripted pilots and save its report with the fol
 uv run --frozen so squad-experiment --pilot scripted --output squad-study.json
 ```
 
-The experiment varies when the side making the decisions sees two completed practice battles, one win and one loss. The four conditions are no history, history during loadout selection, history during order selection, and history during both. Each condition plays from both sides against the same scripted opponent. Use `--pilot luna` to run the signed-in model. Use `--help` for options.
+Add `--grid-size 40` to double the width and height of the evaluation board. Cover and starting positions scale with the board. Each relay still occupies four cells, and movement, firing ranges, and the 12-round limit stay fixed. At 40 × 40, an uninterrupted advance reaches the enemy relay in round 8. At sizes 58–64, neither team can reach it before the limit.
+
+The experiment varies when the side making the decisions sees two completed practice battles, one win and one loss. Both practice battles use the original 20 × 20 map. Frozen weapon selections normally require the same board size. For a size-only comparison, pass `--reuse-loadouts FILE --allow-cross-grid-loadouts` to reuse those exact selections on another grid. The four conditions are no history, history during loadout selection, history during order selection, and history during both. Each condition plays from both sides against the same scripted opponent. Use `--pilot luna` to run the signed-in model. Use `--help` for options.
 
 ## Play the original game
 
