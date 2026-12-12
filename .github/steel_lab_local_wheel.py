@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from typing import Any, ClassVar
 
 MODEL = "loopback-test-pilot"
 MANIFEST = f"""version: squad-lab.v1
@@ -21,7 +22,7 @@ arms: [{{id: control}}]
 
 
 class MenuProvider(BaseHTTPRequestHandler):
-    requests = 0
+    requests: ClassVar[list[dict[str, Any]]] = []
 
     def do_POST(self) -> None:
         assert self.path == "/v1/chat/completions" and "Authorization" not in self.headers
@@ -32,11 +33,11 @@ class MenuProvider(BaseHTTPRequestHandler):
         assert observation["phase"] == "planning" and observation["seat"] == "red"
         orders = {key: options["enum"][0] for key, options in schema["properties"].items()}
         assert orders and all(key.startswith("red-") for key in orders)
-        type(self).requests += 1
+        self.requests.append(body)
         message = {"role": "assistant", "content": json.dumps(orders)}
         payload = json.dumps(
             {
-                "model": "incorrect-model" if self.requests == 1 else MODEL,
+                "model": "incorrect-model" if len(self.requests) == 1 else MODEL,
                 "choices": [{"message": message, "finish_reason": "stop"}],
                 "usage": {"prompt_tokens": 1, "completion_tokens": 1},
             }
@@ -55,7 +56,8 @@ def main() -> None:
     so = Path(sys.argv[1]).resolve(strict=True)
     with TemporaryDirectory() as temp, HTTPServer(("127.0.0.1", 0), MenuProvider) as server:
         directory = Path(temp)
-        (directory / "case.yaml").write_text(MANIFEST, encoding="utf-8")
+        manifest_file = directory / "case.yaml"
+        manifest_file.write_text(MANIFEST, encoding="utf-8")
         endpoint = f"LOCAL_TEST_URL=http://127.0.0.1:{server.server_port}/v1/chat/completions"
         command = [
             str(so),
@@ -74,24 +76,61 @@ def main() -> None:
             failed = subprocess.run(command, **kwargs)
             [row] = json.loads((directory / "out/report.json").read_bytes())["cases"]
             failure = json.loads((directory / "out" / row["file"]).read_bytes())
-            assert failed.returncode == 1 and MenuProvider.requests == 1
+            requests = MenuProvider.requests
+            assert failed.returncode == 1 and len(requests) == 1
             assert row["status"] == "failed" and failure["error"] == "PilotError"
 
             subprocess.run(command, check=True, **kwargs)
             [retried] = json.loads((directory / "out/report.json").read_bytes())["cases"]
             assert retried["case_id"] == row["case_id"] and retried["status"] == "complete"
-            case = json.loads((directory / "out" / retried["file"]).read_bytes())["result"]
+            original_file = directory / "out" / retried["file"]
+            original = original_file.read_bytes()
+            case = json.loads(original)["result"]
             red, blue = case["seats"]["red"], case["seats"]["blue"]
             assert (red["kind"], red["model"], red["role"]) == ("local", MODEL, "receiver")
             assert (blue["kind"], blue["modelPromptCalls"]) == ("scripted", 0)
             calls = red["modelPromptCalls"]
-            assert calls == len(case["rounds"]) == MenuProvider.requests - 1 and calls > 0
+            assert calls == len(case["rounds"]) == len(requests) - 1 and calls > 0
+            assert all("chat_template_kwargs" not in body for body in requests)
+            assert requests[0] == requests[1]
+            baseline = requests[1:]
 
             subprocess.run(command, check=True, **kwargs)
-            assert MenuProvider.requests == calls + 1
+            assert len(requests) == calls + 1
+
+            manifest_file.write_text(
+                MANIFEST.replace(
+                    "endpoint_env: LOCAL_TEST_URL}",
+                    "endpoint_env: LOCAL_TEST_URL, generation: {enable_thinking: false}}",
+                ),
+                encoding="utf-8",
+            )
+            subprocess.run(command, check=True, **kwargs)
+            [configured] = json.loads((directory / "out/report.json").read_bytes())["cases"]
+            assert (
+                configured["case_id"] != retried["case_id"] and configured["status"] == "complete"
+            )
+            assert configured["inputs"]["receiver"]["generation"] == {"enable_thinking": False}
+            updated = requests[calls + 1 :]
+            assert updated == [
+                body | {"chat_template_kwargs": {"enable_thinking": False}} for body in baseline
+            ]
+            configured_case = json.loads((directory / "out" / configured["file"]).read_bytes())[
+                "result"
+            ]
+            assert configured_case["seats"]["red"]["modelPromptCalls"] == len(updated)
+            assert (
+                configured_case["rounds"] == case["rounds"]
+                and original_file.read_bytes() == original
+            )
+
+            subprocess.run(command, check=True, **kwargs)
+            assert len(requests) == 1 + calls * 2
             print(
                 f"Local stub: rejected incorrect model ID; retry completed {calls} rounds "
-                f"with {calls} successful requests; replay resume made zero calls."
+                f"with {calls} successful requests. Changing only enable_thinking created a new "
+                f"case; all {calls} wire requests differed solely by chat_template_kwargs. "
+                "Both resumes made zero requests; original recording preserved."
             )
         finally:
             server.shutdown()
