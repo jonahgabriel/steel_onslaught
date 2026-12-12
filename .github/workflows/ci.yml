@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  GAME_SHA: f332570129ee5a0281fa4c71bcc362c7c7aa413e
+  GAME_SHA: 689b759605bb81a6400edc2145cc2211c72c99d1
 
 jobs:
   # Python lint + type-check + backend test suite.
@@ -168,7 +168,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_transfer_wheel_proof.py" "$RUNNER_TEMP/steel-install/bin/so" "$GITHUB_WORKSPACE/game/examples/squad-lab"
-      - name: Verify installed local pilot model identity, generation options and retry on loopback
+      - name: Verify installed pilot identity, generation options, strategy delivery and resume on loopback
         run: |
           cd "$RUNNER_TEMP"
           uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_lab_local_wheel.py" "$RUNNER_TEMP/steel-install/bin/so"
