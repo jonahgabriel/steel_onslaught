@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  GAME_SHA: 4c1b0ce986662392451440dc71137ca24e843af6
+  GAME_SHA: c8d41a078ae164dea3db550476e58211bd5402b1
 
 jobs:
   # Python lint + type-check + backend test suite.
@@ -127,7 +127,7 @@ jobs:
         run: uv run python scripts/check_evidence_schema.py
 
   installed-game:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out the wheel smoke test
         uses: actions/checkout@v4
@@ -153,7 +153,12 @@ jobs:
           uv export --quiet --locked --no-dev --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/runtime.txt"
           uv venv --python 3.12 "$RUNNER_TEMP/steel-install"
           uv pip install --python "$RUNNER_TEMP/steel-install/bin/python" -r "$RUNNER_TEMP/runtime.txt" "$RUNNER_TEMP"/wheel/*.whl
-      - name: Run the installed CLI, finish a match and recover its replay
+      - name: Set up the browser test client separately from the installed game
+        working-directory: game
+        run: |
+          uv sync --locked --extra dev
+          uv run --no-sync playwright install --with-deps chromium
+      - name: Read the active relay, finish a match and recover its replay
         run: |
           cd "$RUNNER_TEMP"
-          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_v2_wheel_smoke.py" "$RUNNER_TEMP"/wheel/*.whl "$RUNNER_TEMP/steel-install/bin/so"
+          uv run --no-project --python "$GITHUB_WORKSPACE/game/.venv/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_v2_wheel_smoke.py" "$RUNNER_TEMP"/wheel/*.whl "$RUNNER_TEMP/steel-install/bin/so"

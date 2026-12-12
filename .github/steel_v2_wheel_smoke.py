@@ -15,6 +15,8 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 from zipfile import ZipFile
 
+from playwright.sync_api import Page, expect, sync_playwright
+
 
 @contextmanager
 def launched(executable: Path, data: Path) -> Iterator[str]:
@@ -57,7 +59,30 @@ def api(
     return body
 
 
-def play(origin: str) -> dict[str, Any]:
+def check_relay_labels(page: Page, origin: str, game: dict[str, Any]) -> None:
+    page.goto(f"{origin}/#match={game['id']}")
+    number = game["round"]
+    interval = game["board"]["goalInterval"]
+    first = number - (number - 1) % interval
+    last = first + interval - 1
+    center = (game["board"]["size"] - 1) / 2
+    side = (
+        "West"
+        if sum(x for x, _ in game["phaseGoals"]) / len(game["phaseGoals"]) < center
+        else "East"
+    )
+    other = "East" if side == "West" else "West"
+    active = page.locator("#relay-active")
+    next_zone = page.locator("#relay-next")
+    expect(active).to_be_visible()
+    expect(next_zone).to_be_visible()
+    change = " now" if number == first and number > 1 else ""
+    expect(active).to_have_text(f"{side}{change} scores · R{first}\u2013{last}")
+    expect(next_zone).to_have_text(f"{other} opens R{last + 1}")
+    print(f"Installed UI at R{number}: {active.inner_text()} / {next_zone.inner_text()}.")
+
+
+def play(origin: str, page: Page) -> dict[str, Any]:
     token = api(origin, "/api/bootstrap")["token"]
     selection = {
         "mode": "human",
@@ -82,6 +107,8 @@ def play(origin: str) -> dict[str, Any]:
         assert game["status"] == "playing" and not game["pilotError"], game
         number = game["round"]
         if number not in submitted:
+            if number in (1, 3):
+                check_relay_labels(page, origin, game)
             goals = game["phaseGoals"]
             choice = min(
                 game["options"],
@@ -121,7 +148,12 @@ def main() -> None:
             for endpoint, expected in content.items():
                 with urlopen(origin + endpoint, timeout=5) as response:
                     assert response.read() == expected
-            game = play(origin)
+            with sync_playwright() as browser_driver:
+                browser = browser_driver.chromium.launch()
+                try:
+                    game = play(origin, browser.new_page())
+                finally:
+                    browser.close()
         with launched(executable, data) as origin:
             matches = api(origin, "/api/matches")["matches"]
             assert any(m["id"] == game["id"] and m["status"] == "finished" for m in matches)
