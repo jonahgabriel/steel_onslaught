@@ -287,21 +287,11 @@ def _run_luna(
     executable: Path,
     directory: Path,
     prompt: str,
-    choices: dict[str, Order],
-    intents: tuple[PilotIntent, ...],
+    output_schema: dict[str, object],
     codex_home: Path | None,
 ) -> str:
     schema = directory / "order.schema.json"
     answer = directory / "order.json"
-    output_schema = {
-        "type": "object",
-        "properties": {
-            "order": {"type": "string", "enum": list(choices)},
-            "intent": {"type": "string", "enum": [intent.value for intent in intents]},
-        },
-        "required": ["order", "intent"],
-        "additionalProperties": False,
-    }
     schema.write_text(json.dumps(output_schema), encoding="utf-8")
     command = [
         str(executable),
@@ -380,25 +370,41 @@ def _run_luna(
     return answer.read_text(encoding="utf-8", errors="replace")
 
 
-def luna_order(
-    number: int, state: State, seat: str, *, codex_home: Path | None = None
-) -> PilotedOrder:
-    """Make a fresh, independent authenticated request. All retries are explicit."""
+def request_luna_json(
+    prompt: str, output_schema: dict[str, object], codex_home: Path | None
+) -> str:
+    """Return one structured answer from the signed-in Luna CLI, with no session history."""
     executable = shutil.which("codex")
     if executable is None:
         raise PilotError("Install the Codex CLI on the game host, run codex login, then retry.")
-    choices = _legal_choices(state, seat)
-    intents = available_intents(number)
-    prompt = _luna_prompt(number, state, seat, choices)
     try:
         with tempfile.TemporaryDirectory(prefix="steel-luna-") as scratch:
-            response = _run_luna(
-                Path(executable).absolute(), Path(scratch), prompt, choices, intents, codex_home
+            return _run_luna(
+                Path(executable).absolute(), Path(scratch), prompt, output_schema, codex_home
             )
     except OSError as exc:
         raise PilotError(
             "Luna could not run the Codex CLI. Check the installation and retry."
         ) from exc
+
+
+def luna_order(
+    number: int, state: State, seat: str, *, codex_home: Path | None = None
+) -> PilotedOrder:
+    """Make a fresh, independent authenticated request. All retries are explicit."""
+    choices = _legal_choices(state, seat)
+    intents = available_intents(number)
+    prompt = _luna_prompt(number, state, seat, choices)
+    output_schema: dict[str, object] = {
+        "type": "object",
+        "properties": {
+            "order": {"type": "string", "enum": list(choices)},
+            "intent": {"type": "string", "enum": [intent.value for intent in intents]},
+        },
+        "required": ["order", "intent"],
+        "additionalProperties": False,
+    }
+    response = request_luna_json(prompt, output_schema, codex_home)
     try:
         selection = json.loads(response)
         if not isinstance(selection, dict) or selection.keys() != {"order", "intent"}:

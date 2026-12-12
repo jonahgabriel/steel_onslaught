@@ -19,6 +19,7 @@ from steel_onslaught.immutable import thaw_json_mapping
 from steel_onslaught.ledger.codec import dump_persisted_event, load_persisted_event
 from steel_onslaught.v2 import rules
 from steel_onslaught.v2.pilots import LUNA_MODEL, PilotIntent, available_intents
+from steel_onslaught.v2.round_runtime import bind_round_compute
 
 _VERSION = "2.0.0"
 _APPLICATION_ID = 0x534F5632  # SOV2
@@ -197,6 +198,7 @@ class MatchStore:
         else:
             os.close(fd)
         self._factory = event_factory
+        self._round_compute = bind_round_compute()
         self._content = {
             "version": _VERSION,
             "board": rules.board(),
@@ -480,7 +482,11 @@ class MatchStore:
             if len(match.ready) == 2:
                 red = rules.Order.model_validate(match.ready["red"].payload["order"])
                 blue = rules.Order.model_validate(match.ready["blue"].payload["order"])
-                outcome = rules.resolve_round(number, current, red, blue)
+                outcome = self._round_compute.handle(
+                    rules.RoundRequest(
+                        number=number, start=current, orders=rules.Orders(red=red, blue=blue)
+                    )
+                )
                 following = outcome.end if outcome.result else rules.next_state(outcome.end)
                 record = self._append(
                     db,

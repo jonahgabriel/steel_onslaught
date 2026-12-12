@@ -1,0 +1,107 @@
+"""Wire types and serializable canonical facts for the four-tank experiment."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
+
+from steel_onslaught.v2 import squad_rules as rules
+
+Key = Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class Wire(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class OrderCommand(Wire):
+    match_id: Key
+    round: Annotated[StrictInt, Field(ge=1)]
+    tank_id: Key
+    command_id: Key
+    observation_id: Key
+    order: rules.Order
+
+
+Reason = Literal[
+    "wrong_match",
+    "match_finished",
+    "stale_round",
+    "stale_observation",
+    "unknown_tank",
+    "tank_destroyed",
+    "invalid_order",
+    "seat_locked",
+    "command_conflict",
+]
+
+
+class AdmissionResult(Wire):
+    status: Literal["accepted", "duplicate", "rejected"]
+    reason: Reason | None = None
+    receipt_id: str | None = None
+    resolved: bool = False
+
+
+class OrderLocked(Wire):
+    kind: Literal["order_locked"] = "order_locked"
+    event_id: str
+    caused_by: tuple[str, ...]
+    payload: OrderCommand
+
+
+class RoundResolved(Wire):
+    kind: Literal["round_resolved"] = "round_resolved"
+    event_id: str
+    caused_by: tuple[str, ...]
+    payload: rules.Round
+
+
+Fact = Annotated[OrderLocked | RoundResolved, Field(discriminator="kind")]
+
+
+class Journal(Wire):
+    version: Literal[1]
+    match_id: Key
+    initial: rules.State
+    records: tuple[Fact, ...] = ()
+
+
+class Prior(Wire):
+    lock: OrderLocked
+    receipt: AdmissionResult
+
+
+class Submission(Wire):
+    match_id: Key
+    state: rules.State
+    command: OrderCommand
+    observation_id: str
+    pending: dict[str, OrderLocked]
+    prior: Prior | None = None
+
+
+class Decision(Wire):
+    receipt: AdmissionResult
+    state: rules.State
+    lock: OrderLocked | None = None
+    ready: dict[str, OrderLocked] = Field(default_factory=dict)
+
+
+class Batch(Wire):
+    receipt: AdmissionResult
+    records: tuple[Fact, ...] = ()
+
+
+def identity(
+    kind: str, match_id: str, payload: dict[str, Any], parents: tuple[str, ...] = ()
+) -> str:
+    data = json.dumps([kind, match_id, payload, parents], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def observation_id(match_id: str, state: rules.State) -> str:
+    return identity("observation", match_id, state.model_dump(mode="json"))

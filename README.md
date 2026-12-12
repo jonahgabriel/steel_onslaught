@@ -34,6 +34,24 @@ In a finished replay, **Blocked shot** jumps to a wall that stopped an attack wi
 
 To share a single round from a finished match on the same local archive, append `&round=2` to its `#match=…` address. The replay starts at that round and pauses on the result.
 
+## Run the four-tank experiment
+
+**Freight Exchange** is a headless 2v2 experiment on a 20 × 20 board. Each tank equips a Brawler or Sniper weapon. Each side has a home relay. A team scores one point for ending a round on the **enemy** relay with no surviving defender inside it. Parking both tanks at home scores zero. Orders resolve simultaneously after every surviving tank has submitted.
+
+The event-chain tests send scripted orders through the local workflow. They exercise the turn without contacting a model.
+
+```sh
+uv run --frozen --extra dev pytest -q tests/v2/squad
+```
+
+Run the history experiment with scripted pilots and save its report with the following command.
+
+```sh
+uv run --frozen so squad-experiment --pilot scripted --output squad-study.json
+```
+
+The experiment varies when the side making the decisions sees two completed practice battles, one win and one loss. The four conditions are no history, history during loadout selection, history during order selection, and history during both. Each condition plays from both sides against the same scripted opponent. Use `--pilot luna` to run the signed-in model. Use `--help` for options.
+
 ## Play the original game
 
 One command. No flags. A person can clone this repo and watch two visibly

@@ -264,7 +264,7 @@ def _exit_during_resolution(path: Path, match_id: str) -> None:
         # Stop the process with an uncommitted private lock, before Python can roll back.
         os._exit(53)
 
-    with patch.object(rules, "resolve_round", crash):
+    with patch.object(rules.RelayRoundCompute, "handle", crash):
         _open_store(path).lock(match_id, "blue", 1, "interrupted", _HOLD)
 
 
@@ -315,7 +315,7 @@ def test_terminal_replay_reads_archived_facts_only(
     def fail(*args: object) -> None:
         pytest.fail("archive consulted a mutable rule")
 
-    monkeypatch.setattr(rules, "resolve_round", fail)
+    monkeypatch.setattr(rules.RelayRoundCompute, "handle", fail)
     monkeypatch.setattr(rules, "next_state", fail)
     monkeypatch.setattr(rules, "WALLS", {rules.RED_START, rules.BLUE_START})
     monkeypatch.setattr(rules, "board", lambda: {"name": "A future map"})
