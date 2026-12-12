@@ -59,7 +59,15 @@ def api(
 
 def play(origin: str) -> dict[str, Any]:
     token = api(origin, "/api/bootstrap")["token"]
-    game = api(origin, "/api/matches", {"mode": "human"}, token)
+    selection = {
+        "mode": "human",
+        "arena": "siding",
+        "matchup": "brawler-v-sniper",
+        "cards": "smoke",
+    }
+    game = api(origin, "/api/matches", selection, token)
+    assert game["board"]["arena"] == "siding" and game["board"]["matchup"] == "brawler-v-sniper"
+    assert game["board"]["cards"] == "smoke" and game["current"]["redSmoke"] is True
     route = f"/api/matches/{game['id']}"
     deadline = monotonic() + 45
     submitted = set()
@@ -68,6 +76,8 @@ def play(origin: str) -> dict[str, Any]:
         if game["status"] == "finished":
             assert game["result"] and game["rounds"]
             assert game["rounds"][-1]["result"] == game["result"]
+            first = game["rounds"][0]
+            assert first["orders"]["red"]["action"] == "Smoke" and first["end"]["redSmoke"] is False
             return game
         assert game["status"] == "playing" and not game["pilotError"], game
         number = game["round"]
@@ -80,9 +90,16 @@ def play(origin: str) -> dict[str, Any]:
                     len(option["path"]),
                 ),
             )
-            order = {"round": number, "path": choice["path"], "action": "Hold"}
+            action = "Smoke" if number == 1 else "Hold"
+            order = {"round": number, "path": choice["path"], "action": action}
             preview = api(origin, route + "/preview", order, token)
-            assert preview["path"] == choice["path"] and preview["end"] == choice["end"]
+            expected = choice["path"]
+            opponent = game["current"]["blue"]
+            if opponent in expected:
+                expected = expected[: expected.index(opponent)]
+                assert preview["contested"] and preview["stop"]
+            assert preview["path"] == expected
+            assert preview["end"] == (expected[-1] if expected else game["current"]["red"])
             api(origin, route + "/order", {**order, "commandId": str(uuid4())}, token)
             submitted.add(number)
         sleep(0.1)
@@ -109,9 +126,13 @@ def main() -> None:
             matches = api(origin, "/api/matches")["matches"]
             assert any(m["id"] == game["id"] and m["status"] == "finished" for m in matches)
             replay = api(origin, f"/api/matches/{game['id']}")
+            assert replay["board"] == game["board"]
             assert replay["rounds"] == game["rounds"] and replay["result"] == game["result"]
         print(f"{wheel.name}: {len(content)} packaged web assets served.")
-        print(f"Finished {len(game['rounds'])} rounds: {game['result']} Replay survived restart.")
+        print(
+            f"Siding brawler-v-sniper with Smoke finished {len(game['rounds'])} rounds. "
+            f"{game['result']} Replay survived restart."
+        )
 
 
 if __name__ == "__main__":
