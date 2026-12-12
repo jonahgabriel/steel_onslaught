@@ -8,12 +8,14 @@ import shutil
 import signal
 import subprocess
 import tempfile
+from collections import deque
 from pathlib import Path
 from typing import Final
 
 from .rules import (
     ATTACK_COST,
     DAMAGE,
+    MAX_STEPS,
     RANGE,
     Action,
     Cell,
@@ -32,16 +34,7 @@ _PUBLIC_STATE_FIELDS: Final = frozenset(
     {"red", "blue", "redHull", "blueHull", "redPressure", "bluePressure", "redScore", "blueScore"}
 )
 
-# Homogeneous arrays express [x,y] in the provider's structured output dialect.
-_ORDER_SCHEMA: Final = {
-    "type": "object",
-    "properties": {
-        "path": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}},
-        "action": {"type": "string", "enum": ["Hold", "Attack"]},
-    },
-    "required": ["path", "action"],
-    "additionalProperties": False,
-}
+_DIRECTIONS: Final = (("N", 0, -1), ("E", 1, 0), ("S", 0, 1), ("W", -1, 0))
 _DISABLED_FEATURES: Final = (
     "shell_tool",
     "unified_exec",
@@ -112,9 +105,36 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
     return best
 
 
-def _luna_prompt(number: int, state: State, seat: str) -> str:
-    destinations = []
+def _legal_choices(state: State, seat: str) -> dict[str, Order]:
+    """Enumerate exact routes, including alternate paths to a cell and movement through a rival."""
+    start = state.red if seat == "red" else state.blue
     pressure = state.redPressure if seat == "red" else state.bluePressure
+    stationary = Order(path=(), action="Hold")
+    validate_order(state, seat, stationary)
+    frontier = deque([("", start, stationary)])
+    choices: dict[str, Order] = {}
+    while frontier:
+        steps, end, hold = frontier.popleft()
+        route = steps or "STAY"
+        choices[f"Hold {route}"] = hold
+        if len(hold.path) + ATTACK_COST <= pressure:
+            choices[f"Attack {route}"] = Order(path=hold.path, action="Attack")
+        if len(hold.path) >= min(MAX_STEPS, pressure):
+            continue
+        for direction, dx, dy in _DIRECTIONS:
+            neighbor = (end[0] + dx, end[1] + dy)
+            try:
+                candidate = Order(path=(*hold.path, neighbor), action="Hold")
+                validate_order(state, seat, candidate)
+            except ValueError:
+                continue
+            frontier.append((steps + direction, neighbor, candidate))
+    return choices
+
+
+def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]) -> str:
+    destinations = []
+    labels = {order: label for label, order in choices.items()}
     for route in options(number, state, seat):
         hold = Order.model_validate({"path": route["path"], "action": "Hold"})
         view = preview(number, state, seat, hold)
@@ -125,7 +145,8 @@ def _luna_prompt(number: int, state: State, seat: str) -> str:
                 "crossesEnemy": route["contested"],
                 "shotIfEnemyStays": view["canHit"],
                 "wallIfEnemyStays": view["blocker"],
-                "canPayForAttack": len(hold.path) + ATTACK_COST <= pressure,
+                "holdChoice": labels[hold],
+                "attackChoice": labels.get(Order(path=hold.path, action="Attack")),
             }
         )
     observation = {
@@ -145,9 +166,11 @@ def _luna_prompt(number: int, state: State, seat: str) -> str:
         "Only a surviving tank alone in the active goal scores one point. "
         "Use the board limits, scoring rules and pressure shown. Routes give one suggested "
         "path to each destination and a forecast if the enemy stays still. You may use any "
-        "legal simple orthogonal path. Return the visited [x,y] cells in order, excluding "
-        "the starting cell. Return [] to stay. Use only the observation and answer directly "
-        "with one order.\n" + json.dumps(observation, separators=(",", ":"))
+        "legal simple orthogonal path, including alternate paths to the same destination. "
+        "Select one complete order from the response schema. Each label gives the action and "
+        "the planned route: N lowers y, E increases x, S increases y, W lowers x. "
+        "STAY means zero steps. Only use the supplied board state and answer directly.\n"
+        + json.dumps(observation, separators=(",", ":"))
     )
 
 
@@ -163,10 +186,16 @@ def _failure(diagnostic: str) -> PilotError:
     )
 
 
-def _run_luna(executable: str, directory: Path, prompt: str) -> str:
+def _run_luna(executable: str, directory: Path, prompt: str, choices: dict[str, Order]) -> str:
     schema = directory / "order.schema.json"
     answer = directory / "order.json"
-    schema.write_text(json.dumps(_ORDER_SCHEMA), encoding="utf-8")
+    output_schema = {
+        "type": "object",
+        "properties": {"order": {"type": "string", "enum": list(choices)}},
+        "required": ["order"],
+        "additionalProperties": False,
+    }
+    schema.write_text(json.dumps(output_schema), encoding="utf-8")
     command = [
         executable,
         "--no-daemon",
@@ -259,17 +288,21 @@ def luna_order(number: int, state: State, seat: str) -> Order:
     executable = shutil.which("codex")
     if executable is None:
         raise PilotError("Install the Codex CLI on the game host, run codex login, then retry.")
-    prompt = _luna_prompt(number, state, seat)
+    choices = _legal_choices(state, seat)
+    prompt = _luna_prompt(number, state, seat, choices)
     try:
         with tempfile.TemporaryDirectory(prefix="steel-luna-") as scratch:
-            response = _run_luna(executable, Path(scratch), prompt)
+            response = _run_luna(executable, Path(scratch), prompt, choices)
     except OSError as exc:
         raise PilotError(
             "Luna could not run the Codex CLI. Check the installation and retry."
         ) from exc
     try:
-        order = Order.model_validate_json(response)
+        selection = json.loads(response)
+        if not isinstance(selection, dict) or selection.keys() != {"order"}:
+            raise ValueError
+        order = choices[selection["order"]]
         validate_order(state, seat, order)
-    except ValueError:
+    except (KeyError, TypeError, ValueError):
         raise PilotError("Luna returned an illegal order. Retry this seat.") from None
     return order

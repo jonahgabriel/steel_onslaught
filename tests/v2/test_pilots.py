@@ -3,14 +3,17 @@
 import json
 import os
 import sys
+from itertools import product
 from pathlib import Path
 
 import pytest
 
 from steel_onslaught.v2 import pilots
 from steel_onslaught.v2.rules import (
+    MAX_STEPS,
     ROUND_LIMIT,
     Action,
+    Cell,
     Order,
     Round,
     next_state,
@@ -32,7 +35,9 @@ def _install_test_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, program: 
 def test_projected_public_observation_uses_the_seats_own_routes() -> None:
     state = start_state()
     for seat, start in (("red", state.red), ("blue", state.blue)):
-        observation = json.loads(pilots._luna_prompt(1, state, seat).split("\n")[-1])
+        observation = json.loads(
+            pilots._luna_prompt(1, state, seat, pilots._legal_choices(state, seat)).split("\n")[-1]
+        )
         assert set(observation) == {
             "round",
             "seat",
@@ -49,6 +54,37 @@ def test_projected_public_observation_uses_the_seats_own_routes() -> None:
             validate_order(
                 state, seat, Order.model_validate({"path": route["path"], "action": "Hold"})
             )
+
+
+@pytest.mark.parametrize(
+    ("position", "pressure", "seat"),
+    [((5, 8), 6, "red"), ((10, 7), 5, "blue"), ((0, 0), 2, "blue"), ((0, 0), 0, "red")],
+)
+def test_schema_choices_equal_every_order_the_referee_accepts(
+    position: Cell, pressure: int, seat: str
+) -> None:
+    state = start_state().model_copy(update={seat: position, f"{seat}Pressure": pressure})
+    actual = pilots._legal_choices(state, seat)
+    # Independent brute force includes wall, edge, repeated-cell, and pressure violations.
+    directions = {"N": (0, -1), "E": (1, 0), "S": (0, 1), "W": (-1, 0)}
+    expected = {}
+    actions: tuple[Action, ...] = ("Hold", "Attack")
+    for length in range(MAX_STEPS + 1):
+        for steps in product(directions, repeat=length):
+            end = position
+            path = []
+            for step in steps:
+                dx, dy = directions[step]
+                end = (end[0] + dx, end[1] + dy)
+                path.append(end)
+            for action in actions:
+                try:
+                    order = Order(path=tuple(path), action=action)
+                    validate_order(state, seat, order)
+                except ValueError:
+                    continue
+                expected[f"{action} {''.join(steps) or 'STAY'}"] = order
+    assert actual == expected
 
 
 def test_external_request_is_independent_constrained_and_cleaned_up(
@@ -76,7 +112,9 @@ assert Path(args[args.index("--output-schema")+1]).exists()
 with open({os.fspath(seen)!r}, "a") as trace:
     trace.write(os.getcwd()+"\\n")
 obs = json.loads(sys.stdin.read().split("\\n")[-1])
-answer = {{"path": obs["routes"][1]["path"], "action": "Hold"}}
+answer = {{"order": obs["routes"][1]["holdChoice"]}}
+schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
+assert answer["order"] in schema["properties"]["order"]["enum"]
 Path(args[args.index("-o")+1]).write_text(json.dumps(answer))
 print("model: gpt-6-luna", file=sys.stderr)
 """,
@@ -95,9 +133,10 @@ print("model: gpt-6-luna", file=sys.stderr)
 @pytest.mark.parametrize(
     ("answer", "model", "message"),
     [
-        ('{"path":[[5,6]],"action":"Hold"}', "gpt-6-luna", "illegal order"),
-        ('{"path":[],"action":"Ignore","detail":"internal"}', "gpt-6-luna", "illegal order"),
+        ('{"order":"Hold NN"}', "gpt-6-luna", "illegal order"),
+        ('{"order":"Attack STAY","detail":"internal"}', "gpt-6-luna", "illegal order"),
         ("bad json", "gpt-6-luna", "illegal order"),
+        ('{"order":[]}', "gpt-6-luna", "illegal order"),
         ('{"path":[],"action":"Hold"}', "other-model", "did not confirm"),
     ],
 )
