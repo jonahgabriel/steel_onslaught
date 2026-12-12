@@ -11,6 +11,8 @@
   const actor = id => title(id.replace("-", " "));
   const cell = point => "(" + point.join(", ") + ")";
   const team = id => id.split("-")[0];
+  const teams = ["red","blue"];
+  const signedTier = tier => tier < 0 ? "−"+Math.abs(tier) : "+"+tier;
   const colors = {red:"#ff8a69", blue:"#84d4ef"};
   const reasons = {
     elimination:"Only one squad had a surviving tank.",
@@ -225,6 +227,12 @@
       const pos=stage==="Fire" ? round.state.tanks[id].position : tank.position;
       row.className="squad-tank"; row.dataset.id=id; row.dataset.team=team(id);
       row.append(make("h3",actor(id)+" · "+title(tank.loadout)),make("p",cell(pos)+" · "+(tank.hull ? tank.hull+" hull" : "Destroyed")));
+      const stats=battle.effectiveStats?.[id];
+      if(stats) {
+        const caps=make("p"); caps.className="squad-caps";
+        caps.append(make("span",stats.max_steps+" steps"),make("span",stats.attack_cost+" pressure/shot"),make("span",stats.max_hull+" max hull"));
+        row.append(caps);
+      }
       return row;
     });
     el("roster").replaceChildren(...rows);
@@ -265,18 +273,64 @@
   }
   function showBattle(data) {
     battle=data; index=0; progress=1; floorKey=""; phaseKey="";
+    if(!recorded) showDraftMovement();
     const board=data.board;
     el("brief").hidden=true; el("trial").hidden=false;
     el("geometry").textContent=board.size+" × "+board.size+" cells";
+    const guilds=el("active-guilds");
+    guilds.hidden=!data.guilds;
+    if(data.guilds) {
+      guilds.textContent=teams.map(side=>{
+        const pick=data.guilds[side];
+        const tank=pick?.guild==="courier" ? "Brawler" : "Sniper";
+        return title(side)+" · "+(pick ? title(pick.guild)+" "+signedTier(pick.tier)+" "+tank : "Neutral");
+      }).join("  /  ");
+    }
     el("timeline").max=String(data.rounds.length); el("zoom").value="1";
+    let movement;
+    if(data.effectiveStats) {
+      const limits=Object.values(data.effectiveStats).map(stats=>stats.max_steps);
+      const low=Math.min(...limits), high=Math.max(...limits);
+      movement=low===high ? "Every tank can move up to "+high+" cells per round."
+        : "Movement limits range from "+low+" to "+high+" cells per round. See Squads for each tank.";
+    } else {
+      movement="A route can cover up to "+board.maxSteps+" cells per round.";
+    }
     el("relay-goals").replaceChildren(...["red","blue"].map(s=>{
       const zone=board.enemyRelays[s], p=make("p");
       p.append(make("b",title(s)+" targets "+title(zone)),make("small",board[zone].map(cell).join(" · ")));
       return p;
-    }),make("small","Coordinates are (x, y), starting at (0, 0) in the upper-left corner. A route can cover up to "+board.maxSteps+" cells per round."));
+    }),make("small","Coordinates are (x, y), starting at (0, 0) in the upper-left corner. "+movement));
     el("status").textContent="";
     el("map-scroll").scrollTo(0,0);
     showHud(); resize();
+  }
+  function trialParams(size) {
+    const params=new URLSearchParams({size:String(size)});
+    for(const side of teams) {
+      const value=el(side+"-guild").value;
+      if(value!=="neutral") params.set(side+"Guild",value);
+    }
+    return params;
+  }
+  function showDraftMovement() {
+    const configured=battle?.effectiveStats || teams.some(side=>el(side+"-guild").value!=="neutral");
+    el("movement-note").textContent=configured ? "Neutral tanks move up to 4 cells" : "Move up to 4 cells";
+  }
+  function addGuildOptions(side) {
+    const select=el(side+"-guild");
+    select.addEventListener("change",showDraftMovement);
+    select.add(new Option("Neutral","neutral"));
+    for(const guild of ["courier","foundry"]) {
+      const group=make("optgroup");
+      group.label=guild==="courier" ? "Courier · Brawler" : "Foundry · Sniper";
+      for(const tier of [-2,-1,1,2]) {
+        const stat=guild==="courier" ? (4+tier)+" steps" : (3-tier)+" pressure/shot";
+        const label=title(guild)+" "+signedTier(tier)+" · "+stat+" · "+(6-tier)+" hull";
+        group.append(new Option(label,guild+"-"+(tier<0?"m":"p")+Math.abs(tier)));
+      }
+      select.append(group);
+    }
   }
   async function loadBattle(size, saveLocation) {
     pending?.abort();
@@ -286,17 +340,21 @@
     el("retry-replay").hidden=true;
     el("status").textContent=recorded ? "Loading the recorded Luna match…" : "Running one "+size+" × "+size+" scripted trial…";
     try {
-      const source=recorded ? "/api/squad-replay" : "/api/squad-grid?size="+size;
+      const params=recorded ? null : trialParams(size);
+      const source=recorded ? "/api/squad-replay" : "/api/squad-grid?"+params;
       const response=await fetch(source,{cache:"no-store",signal:request.signal});
       const data=await response.json();
       if(request!==pending) return;
       if(!response.ok) throw Error(data.error || "The battle is unavailable.");
       if(!data.rounds.length || (!recorded && data.board.size!==size)) throw Error("The battle record is incomplete.");
       showBattle(data);
-      const url = new URL(location.href);
-      const currentSizes = url.searchParams.getAll("size");
-      if(saveLocation && (currentSizes.length !== 1 || currentSizes[0] !== String(size))) {
-        url.searchParams.set("size", String(size)); history.pushState(null,"",url);
+      if(saveLocation && params) {
+        const url=new URL(location.href);
+        for(const key of ["size","redGuild","blueGuild"]) {
+          if(params.has(key)) url.searchParams.set(key,params.get(key));
+          else url.searchParams.delete(key);
+        }
+        if(url.href!==location.href) history.pushState(null,"",url);
       }
     } catch(error) {
       if(request===pending) {
@@ -309,15 +367,28 @@
   }
   function openLocation() {
     if(recorded) { loadBattle(null,false); return; }
-    const values = new URLSearchParams(location.search).getAll("size");
+    const query=new URLSearchParams(location.search);
+    const values = query.getAll("size");
     const size = Number(values[0]);
-    if(values.length===1 && /^\d+$/.test(values[0]) && size>=20 && size<=64) {
+    let guildError="";
+    for(const side of teams) {
+      const picks=query.getAll(side+"Guild"), select=el(side+"-guild");
+      select.value=picks[0] ?? "neutral";
+      if(picks.length>1 || !select.value) {
+        select.value="neutral"; guildError="Choose one listed guild for each team.";
+      }
+    }
+    showDraftMovement();
+    el("guild-setup").open=teams.some(s=>el(s+"-guild").value!=="neutral") || Boolean(guildError);
+    const validSize=values.length===1 && /^\d+$/.test(values[0]) && size>=20 && size<=64;
+    if(validSize && !guildError) {
       el("size").value=String(size); loadBattle(size,false); return;
     }
     pending?.abort(); pending=null; running=false; el("run").disabled=false;
-    stop(); battle=null; layout=null; el("size").value="20";
+    stop(); battle=null; layout=null; el("size").value=validSize ? String(size) : "20";
+    showDraftMovement();
     el("brief").hidden=false; el("trial").hidden=true;
-    el("status").textContent=values.length ? "Choose one whole-number grid size from 20 through 64." : "";
+    el("status").textContent=guildError || (values.length || teams.some(s=>query.has(s+"Guild")) ? "Choose one whole-number grid size from 20 through 64." : "");
   }
   el("setup").addEventListener("submit",e=>{
     e.preventDefault();
@@ -331,6 +402,7 @@
   window.addEventListener("resize",resize);
   window.addEventListener("popstate",openLocation);
   el("setup").hidden=recorded;
+  if(!recorded) teams.forEach(addGuildOptions);
   el("kicker").textContent=recorded ? "2v2 · Recorded Luna match" : "2v2 · Scripted grid trial";
   el("match-intro").textContent=recorded
     ? "Red and Blue were both piloted by gpt-6-luna in this recorded 40 × 40 match. Each squad fielded a Brawler and a Sniper. Press Play to watch."

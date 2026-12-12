@@ -11,6 +11,23 @@ from typing import Any, Literal
 import click
 
 
+def save_report(output: Path, report: dict[str, Any]) -> None:
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=output.parent, delete=False
+    ) as handle:
+        scratch = Path(handle.name)
+        try:
+            json.dump(report, handle, indent=2)
+            handle.write("\n")
+        except BaseException:
+            scratch.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(scratch, output)
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
 @click.command("squad-experiment")
 @click.option(
     "--pilot", type=click.Choice(["scripted", "luna"]), default="scripted", show_default=True
@@ -72,22 +89,6 @@ def squad_experiment_command(
     """Compare past-match access during weapon selection and squad planning."""
     from steel_onslaught.v2.squad_experiment import CONDITIONS, HISTORY_GRID_SIZE, run_experiment
 
-    def save(report: dict[str, Any]) -> None:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=output.parent, delete=False
-        ) as handle:
-            scratch = Path(handle.name)
-            try:
-                json.dump(report, handle, indent=2)
-                handle.write("\n")
-            except BaseException:
-                scratch.unlink(missing_ok=True)
-                raise
-        try:
-            os.replace(scratch, output)
-        finally:
-            scratch.unlink(missing_ok=True)
-
     requested_seats: tuple[Literal["red", "blue"], ...] = (
         ("red", "blue") if seat == "both" else (seat,)
     )
@@ -104,7 +105,7 @@ def squad_experiment_command(
     def record(report: dict[str, Any]) -> None:
         nonlocal current
         current = report
-        save(report)
+        save_report(output, report)
 
     try:
         frozen = json.loads(reuse_loadouts.read_text(encoding="utf-8")) if reuse_loadouts else None
@@ -127,9 +128,9 @@ def squad_experiment_command(
             codex_home=codex_home,
             checkpoint=record,
         )
-        save(result)
+        save_report(output, result)
     except (OSError, ValueError, RuntimeError) as exc:
-        save({**current, "status": "failed", "error": str(exc)})
+        save_report(output, {**current, "status": "failed", "error": str(exc)})
         raise click.ClickException(str(exc)) from exc
     click.echo(f"{len(result['trials'])} completed held-out trials. Report saved to {output}.")
 

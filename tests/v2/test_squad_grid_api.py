@@ -39,6 +39,17 @@ def test_grid_api_returns_an_independent_scripted_match(
 ) -> None:
     response = local_grid.get("/api/squad-grid", params={"size": size})
     response.raise_for_status()
+    # Public bytes captured from the pre-guild grid trial (693a819).
+    original = {
+        20: "6a0c8e1f837c9d4eefd6e67672b80a0cab92422a29951d1b09e3979d2cf21ba8",
+        37: "d70529f906656ed37bd01b47274fe3d8fbc9398b535e2f9f106056c3edbd6cde",
+        64: "9b4f5066a5a4d68192984c5ce1dd04f0306fa87296a00112abe6c37d5faf5925",
+    }
+    assert hashlib.sha256(response.content).hexdigest() == original[size]
+    explicit = local_grid.get(
+        "/api/squad-grid", params={"blueGuild": "neutral", "redGuild": "neutral", "size": size}
+    )
+    assert explicit.content == response.content
     data = response.json()
     assert set(data) == {"board", "initial", "rounds", "winner", "reason"}
     assert data["board"]["size"] == size
@@ -52,6 +63,76 @@ def test_grid_api_returns_an_independent_scripted_match(
         assert data == {key: headless[key] for key in data}
         assert response.content == local_grid.get("/api/squad-grid?size=37").content
     assert local_grid.get("/api/matches").json() == {"matches": []}
+
+
+@pytest.mark.parametrize(
+    ("red", "blue"),
+    [
+        ("courier-p2", "foundry-m2"),
+        ("foundry-m1", "courier-p1"),
+        ("courier-m2", "foundry-p2"),
+        ("foundry-p1", "courier-m1"),
+        (None, "courier-p2"),
+        ("foundry-p2", None),
+    ],
+)
+def test_grid_api_snapshots_each_selected_guild(
+    local_grid: httpx.Client, red: str | None, blue: str | None
+) -> None:
+    params = {"size": "40"}
+    if red is not None:
+        params["redGuild"] = red
+    if blue is not None:
+        params["blueGuild"] = blue
+    response = local_grid.get("/api/squad-grid", params=params)
+    response.raise_for_status()
+    data = response.json()
+    assert set(data) == {
+        "board",
+        "initial",
+        "rounds",
+        "winner",
+        "reason",
+        "guilds",
+        "effectiveStats",
+    }
+    state = squad_rules.State.model_validate(data["initial"])
+    for team, selected in (("red", red), ("blue", blue)):
+        overlay = squad_rules.guild_preset(selected or "neutral")
+        assert data["guilds"][team] == (overlay.model_dump(mode="json") if overlay else None)
+    assert set(data["effectiveStats"]) == set(state.tanks)
+    for tank_id, tank in state.tanks.items():
+        stats = squad_rules.stats_for(state, tank_id)
+        assert data["effectiveStats"][tank_id] == {
+            "max_hull": stats.max_hull,
+            "max_steps": stats.max_steps,
+            "attack_cost": stats.attack_cost,
+        }
+        assert tank.hull == stats.max_hull
+    assert all(row["state"]["guilds"] == data["initial"]["guilds"] for row in data["rounds"])
+    assert data["rounds"][-1]["state"]["winner"] == data["winner"]
+    assert local_grid.get("/api/matches").json() == {"matches": []}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "redGuild=courier-p3",
+        "blueGuild=foundry-m3",
+        "redGuild=courier-p0",
+        "blueGuild=",
+        "redGuild=courier",
+        "redGuild=Courier-p1",
+        "redGuild=courier%2B2",
+        "redGuild=courier-p1&redGuild=neutral",
+        "blueGuild=neutral&blueGuild=neutral",
+        "guild=foundry-p1",
+        "redGuild=courier-m1&blueGuild=neutral&other=1",
+    ],
+)
+def test_grid_api_rejects_invalid_guild_query(local_grid: httpx.Client, query: str) -> None:
+    reply = local_grid.get("/api/squad-grid?size=40&" + query)
+    assert reply.status_code == 400 and "error" in reply.json()
 
 
 @pytest.mark.parametrize(

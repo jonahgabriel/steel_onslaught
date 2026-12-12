@@ -37,3 +37,11 @@
 #squad-board {margin-inline:auto}
 
 #setup #scale-note {font:11px/1.5 var(--mono);color:var(--muted);margin-top:6px}
+#guild-setup {margin-top:8px;max-width:300px;font-size:14px}
+#guild-setup summary {cursor:pointer;font-weight:700;width:fit-content;padding:4px 0}
+#guild-setup select {width:100%;min-height:40px;background:var(--sheet)}
+#guild-setup label {margin:7px 0 3px}
+#setup #guild-help {font-size:12px;line-height:1.45}
+#active-guilds {padding:8px 12px;background:#e6e9dc;border-bottom:1px solid var(--border);font-weight:650;font-size:13px}
+.squad-caps {display:flex;flex-wrap:wrap;column-gap:.8em}
+.squad-caps span {white-space:nowrap}

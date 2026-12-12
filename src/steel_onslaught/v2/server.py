@@ -33,7 +33,7 @@ from steel_onslaught.v2.pilots import (
     luna_order,
     scripted_order,
 )
-from steel_onslaught.v2.squad_rules import MAX_SIZE, MIN_SIZE
+from steel_onslaught.v2.squad_rules import MAX_SIZE, MIN_SIZE, GuildOverlay, guild_preset
 from steel_onslaught.v2.store import MatchStore
 
 Pilot = Callable[[int, rules.State, str], rules.Order | PilotedOrder]
@@ -88,15 +88,19 @@ class _RequestError(Exception):
         self.status = status
 
 
-def _grid_size(query: str) -> int:
-    message = f"Supply one integer size between {MIN_SIZE} and {MAX_SIZE}."
+def _grid_options(query: str) -> tuple[int, GuildOverlay | None, GuildOverlay | None]:
+    message = (
+        f"Supply one integer size between {MIN_SIZE} and {MAX_SIZE}, "
+        "with optional redGuild and blueGuild."
+    )
     try:
-        params = parse_qsl(query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+        params = parse_qsl(query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
     except ValueError as exc:
         raise _RequestError(HTTPStatus.BAD_REQUEST, message) from exc
-    if len(params) != 1 or params[0][0] != "size":
+    options = dict(params)
+    if len(params) != len(options) or options.keys() - {"size", "redGuild", "blueGuild"}:
         raise _RequestError(HTTPStatus.BAD_REQUEST, message)
-    value = params[0][1]
+    value = options.get("size", "")
     if not (
         len(value) == 2
         and value.isascii()
@@ -104,15 +108,25 @@ def _grid_size(query: str) -> int:
         and MIN_SIZE <= int(value) <= MAX_SIZE
     ):
         raise _RequestError(HTTPStatus.BAD_REQUEST, message)
-    return int(value)
+    try:
+        red = guild_preset(options.get("redGuild", "neutral"))
+        blue = guild_preset(options.get("blueGuild", "neutral"))
+    except ValueError as exc:
+        raise _RequestError(
+            HTTPStatus.BAD_REQUEST, "Select a known guild preset for each team."
+        ) from exc
+    return int(value), red, blue
 
 
 @lru_cache(maxsize=8)
-def _grid_replay(size: int) -> bytes:
+def _grid_replay(size: int, red: GuildOverlay | None, blue: GuildOverlay | None) -> bytes:
     from steel_onslaught.v2.squad_experiment import scripted_grid_battle
 
-    battle = scripted_grid_battle(size)
+    battle = scripted_grid_battle(size, red_guild=red, blue_guild=blue)
     public = {key: battle[key] for key in ("board", "initial", "rounds", "winner", "reason")}
+    if red is not None or blue is not None:
+        public["guilds"] = battle["guilds"]
+        public["effectiveStats"] = battle["effectiveStats"]
     return json.dumps(public, separators=(",", ":")).encode()
 
 
@@ -354,7 +368,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(HTTPStatus.OK, data, mime)
             return
         if not post and path == "/api/squad-grid":
-            self._reply(HTTPStatus.OK, _grid_replay(_grid_size(resource.query)), "application/json")
+            self._reply(
+                HTTPStatus.OK, _grid_replay(*_grid_options(resource.query)), "application/json"
+            )
             return
         if not post and path == "/api/health":
             self._reply(HTTPStatus.OK, self.server.save_identity, "text/plain")

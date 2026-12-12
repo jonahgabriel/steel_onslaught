@@ -7,9 +7,18 @@ from collections.abc import Mapping
 from functools import lru_cache
 from typing import Annotated, Final, Literal, NamedTuple, Self
 
-from pydantic import BeforeValidator, ConfigDict, Field, StrictBool, StrictInt, model_validator
+from pydantic import (
+    AfterValidator,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    TypeAdapter,
+    model_validator,
+)
 
-from steel_onslaught.immutable import FrozenMapping, ModelFrozenValidated
+from steel_onslaught.immutable import FrozenMapping, ModelFrozenValidated, freeze_mapping
 from steel_onslaught.v2 import rules as duel
 
 SIZE: Final = 20
@@ -20,6 +29,7 @@ SCORE_TARGET: Final = 3
 MAX_STEPS: Final = duel.MAX_STEPS
 ATTACK_COST: Final = duel.ATTACK_COST
 MAX_HULL: Final = duel.MAX_HULL
+MAX_GUILD_TIER: Final = 2
 MAX_PRESSURE: Final = duel.MAX_PRESSURE
 REGEN: Final = duel.REGEN
 RULES_VERSION: Final = "freight-exchange.squad.v1"
@@ -31,7 +41,9 @@ type Loadout = Literal["brawler", "sniper"]
 type GridSize = Annotated[int, Field(strict=True, ge=MIN_SIZE, le=MAX_SIZE)]
 type Coordinate = Annotated[int, Field(strict=True, ge=0, lt=MAX_SIZE)]
 type Cell = Annotated[tuple[Coordinate, Coordinate], BeforeValidator(duel._array)]
-type Route = Annotated[tuple[Cell, ...], BeforeValidator(duel._array), Field(max_length=MAX_STEPS)]
+type Route = Annotated[
+    tuple[Cell, ...], BeforeValidator(duel._array), Field(max_length=MAX_STEPS + MAX_GUILD_TIER)
+]
 type Score = Annotated[int, Field(strict=True, ge=0, le=SCORE_TARGET)]
 type RoundNumber = Annotated[int, Field(strict=True, ge=1, le=ROUND_LIMIT)]
 
@@ -131,9 +143,65 @@ class _Frozen(ModelFrozenValidated):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
+class GuildOverlay(_Frozen):
+    """The complete YAML/wire definition of one team's experimental tradeoff."""
+
+    model_config = ConfigDict(revalidate_instances="always")
+    version: Literal["squad-guild.v1"]
+    guild: Literal["courier", "foundry"]
+    tier: Annotated[int, Field(strict=True, ge=-MAX_GUILD_TIER, le=MAX_GUILD_TIER)]
+
+
+def guild_preset(preset_id: str) -> GuildOverlay | None:
+    if preset_id == "neutral":
+        return None
+    if isinstance(preset_id, str):
+        name, _, level = preset_id.partition("-")
+        tiers = {"m2": -2, "m1": -1, "p1": 1, "p2": 2}
+        if name in ("courier", "foundry") and level in tiers:
+            return GuildOverlay.model_validate(
+                {"version": "squad-guild.v1", "guild": name, "tier": tiers[level]}
+            )
+    raise ValueError(f"Unknown guild preset {preset_id!r}.")
+
+
+def guild_preset_id(overlay: GuildOverlay | None) -> str:
+    if overlay is None or overlay.tier == 0:
+        return "neutral"
+    return f"{overlay.guild}-{'p' if overlay.tier > 0 else 'm'}{abs(overlay.tier)}"
+
+
+def _active_guilds(guilds: Mapping[str, GuildOverlay]) -> Mapping[str, GuildOverlay]:
+    if set(guilds) - set(TEAMS):
+        raise ValueError("Guild overlays must be keyed by red or blue.")
+    return freeze_mapping(
+        {team: guilds[team] for team in TEAMS if team in guilds and guilds[team].tier != 0}
+    )
+
+
+type Guilds = Annotated[FrozenMapping[GuildOverlay], AfterValidator(_active_guilds)]
+_GUILDS: TypeAdapter[Guilds] = TypeAdapter(Guilds)
+
+
+class TankStats(_Frozen):
+    max_steps: int
+    max_hull: int
+    attack_cost: int
+
+
+def stats_for_loadout(loadout: Loadout, overlay: GuildOverlay | None = None) -> TankStats:
+    courier = overlay.tier if overlay and overlay.guild == "courier" and loadout == "brawler" else 0
+    foundry = overlay.tier if overlay and overlay.guild == "foundry" and loadout == "sniper" else 0
+    return TankStats(
+        max_steps=MAX_STEPS + courier,
+        max_hull=MAX_HULL - courier - foundry,
+        attack_cost=ATTACK_COST - foundry,
+    )
+
+
 class Tank(_Frozen):
     position: Cell
-    hull: duel.Hull = MAX_HULL
+    hull: Annotated[int, Field(strict=True, ge=0, le=MAX_HULL + MAX_GUILD_TIER)] = MAX_HULL
     pressure: duel.Pressure = MAX_PRESSURE
     loadout: Loadout
 
@@ -153,10 +221,14 @@ class Order(_Frozen):
 
     @property
     def cost(self) -> int:
+        """Neutral cost. Match-specific admission uses order_cost with the acting tank."""
         return len(self.path) + (ATTACK_COST if self.action == "Attack" else 0)
 
 
 class State(_Frozen):
+    guilds: Guilds = Field(
+        default_factory=dict, validate_default=True, exclude_if=lambda value: not value
+    )
     size: GridSize = Field(default=SIZE, exclude_if=lambda n: n == SIZE)
     number: RoundNumber = 1
     mirrored: StrictBool = False
@@ -169,6 +241,10 @@ class State(_Frozen):
     def _consistent_board(self) -> Self:
         if set(self.tanks) != set(TANK_IDS) or set(self.scores) != set(TEAMS):
             raise ValueError("Squad state needs four tank IDs and both team scores.")
+        if any(
+            tank.hull > stats_for(self, tank_id).max_hull for tank_id, tank in self.tanks.items()
+        ):
+            raise ValueError("Tank hull exceeds its configured maximum.")
         positions = [self.tanks[k].position for k in self.living]
         walls = _layout(self.size).walls
         if len(set(positions)) != len(positions) or any(
@@ -187,6 +263,17 @@ class State(_Frozen):
     @property
     def living(self) -> tuple[str, ...]:
         return tuple(k for k in TANK_IDS if self.tanks[k].hull > 0)
+
+
+def stats_for(state: State, tank_id: str) -> TankStats:
+    team = team_of(tank_id)
+    return stats_for_loadout(state.tanks[tank_id].loadout, state.guilds.get(team))
+
+
+def order_cost(state: State, tank_id: str, order: Order) -> int:
+    return len(order.path) + (
+        stats_for(state, tank_id).attack_cost if order.action == "Attack" else 0
+    )
 
 
 class Event(_Frozen):
@@ -209,7 +296,9 @@ class Round(_Frozen):
 
     @model_validator(mode="after")
     def _coordinates_on_board(self) -> Self:
-        for route in (*self.paths.values(), *(order.path for order in self.orders.values())):
+        for tank_id, route in (*self.paths.items(), *((k, o.path) for k, o in self.orders.items())):
+            if len(route) > stats_for(self.state, tank_id).max_steps:
+                raise ValueError("Recorded route exceeds this tank's movement limit.")
             if any(not _on_board(cell, self.state.size) for cell in route):
                 raise ValueError("Recorded route leaves the match grid.")
         if any(e.cell is not None and not _on_board(e.cell, self.state.size) for e in self.events):
@@ -243,19 +332,28 @@ def board(mirrored: bool = False, *, size: int = SIZE) -> dict[str, object]:
 
 
 def initial_state(
-    loadouts: Mapping[str, Loadout] | None = None, mirrored: bool = False, *, size: int = SIZE
+    loadouts: Mapping[str, Loadout] | None = None,
+    mirrored: bool = False,
+    *,
+    size: int = SIZE,
+    guilds: Mapping[str, GuildOverlay] | None = None,
 ) -> State:
+    active = _GUILDS.validate_python({} if guilds is None else guilds)
     choices = {} if loadouts is None else loadouts
     if set(choices) - set(TANK_IDS):
         raise ValueError("Loadouts must name one of the four squad tanks.")
     tanks = {}
     for tank_id, cell in zip(TANK_IDS, _layout(size).starts, strict=True):
         default: Loadout = "brawler" if tank_id.endswith("-1") else "sniper"
+        loadout = choices.get(tank_id, default)
         tanks[tank_id] = Tank(
             position=rotate(cell, size=size) if mirrored else cell,
-            loadout=choices.get(tank_id, default),
+            loadout=loadout,
+            hull=stats_for_loadout(loadout, active.get(team_of(tank_id))).max_hull,
         )
-    return State(tanks=tanks, scores={"red": 0, "blue": 0}, mirrored=mirrored, size=size)
+    return State(
+        tanks=tanks, scores={"red": 0, "blue": 0}, mirrored=mirrored, size=size, guilds=active
+    )
 
 
 def enemy_relay(state: State, tank_id: str) -> frozenset[Cell]:
@@ -270,8 +368,11 @@ def validate_order(state: State, tank_id: str, order: Order) -> None:
     if tank_id not in state.living:
         raise ValueError(f"{tank_id} is not a living pilot in this battle.")
     unit = state.tanks[tank_id]
-    if order.cost > unit.pressure:
-        raise ValueError(f"{tank_id} needs {order.cost} pressure and has {unit.pressure}.")
+    if len(order.path) > stats_for(state, tank_id).max_steps:
+        raise ValueError(f"The route exceeds {tank_id}'s movement limit.")
+    cost = order_cost(state, tank_id, order)
+    if cost > unit.pressure:
+        raise ValueError(f"{tank_id} needs {cost} pressure and has {unit.pressure}.")
     if order.target is not None and (
         order.target not in state.living or team_of(tank_id) == team_of(order.target)
     ):
@@ -301,10 +402,11 @@ def reachable(state: State, tank_id: str) -> dict[Cell, tuple[Cell, ...]]:
     offsets = ((sign, 0), (0, -sign), (-sign, 0), (0, sign))
     routes: dict[Cell, tuple[Cell, ...]] = {unit.position: ()}
     frontier = deque([unit.position])
+    budget = min(stats_for(state, tank_id).max_steps, unit.pressure)
     while frontier:
         cell = frontier.popleft()
         path = routes[cell]
-        if len(path) >= min(MAX_STEPS, unit.pressure):
+        if len(path) >= budget:
             continue
         for dx, dy in offsets:
             x, y = cell[0] + dx, cell[1] + dy
@@ -451,7 +553,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
     for k in TANK_IDS:
         unit = state.tanks[k]
         spent = len(paths.get(k, ())) + (
-            ATTACK_COST if k in locked and locked[k].action == "Attack" else 0
+            stats_for(state, k).attack_cost if k in locked and locked[k].action == "Attack" else 0
         )
         regen = REGEN if hulls[k] and winner is None else 0
         tanks[k] = Tank(
@@ -461,6 +563,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
             pressure=min(MAX_PRESSURE, unit.pressure - spent + regen),
         )
     following = State(
+        guilds=state.guilds,
         size=state.size,
         tanks=tanks,
         scores=scores,

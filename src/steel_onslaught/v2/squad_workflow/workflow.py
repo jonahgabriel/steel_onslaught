@@ -99,6 +99,10 @@ class _Projection:
                 outcome = fact.payload
                 if (outcome.state.size, outcome.state.mirrored) != (state.size, state.mirrored):
                     raise ValueError("Squad outcome changed the arena size or orientation")
+                if outcome.state.guilds != state.guilds or any(
+                    outcome.state.tanks[k].loadout != state.tanks[k].loadout for k in rules.TANK_IDS
+                ):
+                    raise ValueError("Squad outcome changed the guild overlay or tank loadout")
                 if (
                     fact.caused_by != tuple(entry.event_id for entry in locked)
                     or outcome.number != state.number

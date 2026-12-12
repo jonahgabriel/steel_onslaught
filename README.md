@@ -54,6 +54,32 @@ Add `--grid-size 40` to double the width and height of the evaluation board. Cov
 
 The experiment varies when the side making the decisions sees two completed practice battles, one win and one loss. Both practice battles use the original 20 × 20 map. Frozen weapon selections normally require the same board size. For a size-only comparison, pass `--reuse-loadouts FILE --allow-cross-grid-loadouts` to reuse those exact selections on another grid. The four conditions are no history, history during loadout selection, history during order selection, and history during both. Each condition plays from both sides against the same scripted opponent. Use `--pilot luna` to run the signed-in model. Use `--help` for options.
 
+### Try a guild
+
+In the **2v2 grid trial**, choose a guild for either team. A guild changes one weapon class. Every step toward its specialty costs the affected tank one hull. Negative tiers reverse the trade. The standard squad starts at 6 hull per tank, moves up to 4 cells and spends 3 pressure to fire.
+
+| Guild and affected tank | Tier −2 | Neutral | Tier +2 |
+| --- | --- | --- | --- |
+| Courier Brawler | 2 steps, 8 hull | 4 steps, 6 hull | 6 steps, 4 hull |
+| Foundry Sniper | 5 pressure per shot, 8 hull | 3 per shot, 6 hull | 1 per shot, 4 hull |
+
+To run the same rules from YAML, change the integer `tier` in either example file. The allowed values range from −2 to +2. Omit a team's file for a standard squad. Each match records its settings with its opening state.
+
+```sh
+uv run --frozen so squad-guild-trial --grid-size 40 \
+  --red-overlay contracts_data/v2/squad_guilds/courier.yaml \
+  --blue-overlay contracts_data/v2/squad_guilds/foundry.yaml \
+  --output guild-match.json
+```
+
+Use `--pilot luna` for a fresh match with Luna choosing both squads' orders. The default uses scripted pilots.
+
+To compare all five tiers against neutral squads on 20 × 20 and 40 × 40 boards, run the deterministic sweep. It uses the normal opening plus three focused fixtures for relay travel, close combat and repeated Sniper shots. Each side gets the same opportunity. The report includes the accepted orders and final scores for each case.
+
+```sh
+uv run --frozen python scripts/squad_guild_sweep.py --output-dir guild-results
+```
+
 ## Play the original game
 
 One command. No flags. A person can clone this repo and watch two visibly

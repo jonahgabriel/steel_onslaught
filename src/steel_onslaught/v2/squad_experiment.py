@@ -8,6 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final, Literal
 
+from steel_onslaught.match.composition import build_event_factory
 from steel_onslaught.v2 import squad_rules as rules
 from steel_onslaught.v2.pilots import LUNA_MODEL, PilotError, request_luna_json
 from steel_onslaught.v2.squad_workflow import OrderCommand, SquadWorkflow
@@ -49,6 +50,7 @@ def _scripted(seat: rules.Team) -> Plan:
             best = rules.Order(path=(), action="Hold")
             unit = state.tanks[tank_id]
             gun = rules.weapon_for(unit.loadout)
+            attack_cost = rules.stats_for(state, tank_id).attack_cost
             relay = rules.enemy_relay(state, tank_id)
             high = float("-inf")
             occupied = {state.tanks[k].position for k in state.living if k != tank_id}
@@ -59,7 +61,7 @@ def _scripted(seat: rules.Team) -> Plan:
                 if end in reserved or any(cell in occupied for cell in path):
                     score -= 12
                 order = rules.Order(path=path, action="Hold")
-                if len(path) + rules.ATTACK_COST <= unit.pressure:
+                if len(path) + attack_cost <= unit.pressure:
                     targets = [
                         k
                         for k in enemies
@@ -102,11 +104,19 @@ def _select(
             tank: {"type": "string", "enum": list(labels)} for tank, labels in allowed.items()
         },
     }
+    shot_cost = (
+        "Use each tank's tankStats: max_steps is its route limit, max_hull is its starting hull, "
+        "and attack_cost is the pressure to fire in addition to movement. "
+        "The board's baseMaxSteps gives the neutral route limit."
+        if "tankStats" in observation
+        else "Attack costs 3 pressure plus movement."
+    )
     prompt = (
         "Command your team in the abstract board game Freight Exchange. "
         "Choose one legal option for each named tank. Coordinates [x,y] count from the top left. "
         "Tanks move simultaneously then fire at named enemies. A wall or a distance outside "
-        "a weapon's band stops a hit. Attack costs 3 pressure plus movement. Each completed "
+        "a weapon's band stops a hit. "
+        f"{shot_cost} Each completed "
         "step costs 1; gain 3 pressure next round, up to 6. Score one point per round by "
         "holding the enemy relay without a defending tank, regardless of allied tank count. "
         "First to 3, elimination, or after round 12 points then hull decide the winner. "
@@ -162,12 +172,13 @@ def _luna_plan(
         for tank_id in (k for k in state.living if rules.team_of(k) == seat):
             unit = state.tanks[tank_id]
             gun = rules.weapon_for(unit.loadout)
+            attack_cost = rules.stats_for(state, tank_id).attack_cost
             menu: dict[str, rules.Order] = {}
             routes[tank_id] = []
             for end, path in rules.reachable(state, tank_id).items():
                 prefix = f"{end[0]},{end[1]}"
                 menu[f"{prefix} Hold"] = rules.Order(path=path, action="Hold")
-                if len(path) + rules.ATTACK_COST <= unit.pressure:
+                if len(path) + attack_cost <= unit.pressure:
                     for enemy in enemies:
                         menu[f"{prefix} Attack {enemy}"] = rules.Order(
                             path=path, action="Attack", target=enemy
@@ -193,7 +204,8 @@ def _luna_plan(
             "seat": seat,
             "round": state.number,
             "state": state.model_dump(mode="json"),
-            "board": rules.board(state.mirrored, size=state.size),
+            **({"tankStats": _tank_stats(state)} if state.guilds else {}),
+            "board": _battle_board(state),
             "historyGridSize": HISTORY_GRID_SIZE if history else None,
             "selectionGridSize": selection_grid_size,
             "weapons": _weapon_info(),
@@ -255,14 +267,85 @@ def _battle(match_id: str, initial: rules.State, plans: Mapping[rules.Team, Plan
     }
 
 
-def scripted_grid_battle(size: int) -> Json:
+def _tank_stats(state: rules.State) -> Json:
+    return {tank: rules.stats_for(state, tank).model_dump(mode="json") for tank in rules.TANK_IDS}
+
+
+def _battle_board(state: rules.State) -> Json:
+    board = rules.board(state.mirrored, size=state.size)
+    if state.guilds:
+        board["baseMaxSteps"] = board.pop("maxSteps")
+    return board
+
+
+def _guild_state(
+    size: int, mirrored: bool, red: rules.GuildOverlay | None, blue: rules.GuildOverlay | None
+) -> rules.State:
+    guilds = {
+        side: overlay for side, overlay in (("red", red), ("blue", blue)) if overlay is not None
+    }
+    return rules.initial_state(size=size, mirrored=mirrored, guilds=guilds)
+
+
+def guild_snapshot(red: rules.GuildOverlay | None, blue: rules.GuildOverlay | None) -> Json:
+    """Record the selected documents, including an explicitly selected zero tier."""
+    return {
+        side: overlay.model_dump(mode="json") if overlay is not None else None
+        for side, overlay in (("red", red), ("blue", blue))
+    }
+
+
+def scripted_grid_battle(
+    size: int,
+    *,
+    red_guild: rules.GuildOverlay | None = None,
+    blue_guild: rules.GuildOverlay | None = None,
+) -> Json:
     """Run one mixed-weapon match for the local board viewer."""
-    battle = _battle(
-        f"scripted-grid-{size}",
-        rules.initial_state(size=size),
-        {"red": _scripted("red"), "blue": _scripted("blue")},
-    )
-    return {**battle, "board": rules.board(size=size)}
+    initial = _guild_state(size, False, red_guild, blue_guild)
+    match_id = f"scripted-grid-{size}"
+    metadata = {}
+    if initial.guilds:
+        metadata = {
+            "guilds": guild_snapshot(red_guild, blue_guild),
+            "effectiveStats": _tank_stats(initial),
+        }
+        match_id += "-" + _digest(metadata["guilds"])[:12]
+    battle = _battle(match_id, initial, {"red": _scripted("red"), "blue": _scripted("blue")})
+    return {**battle, "board": _battle_board(initial), **metadata}
+
+
+def run_guild_trial(
+    *,
+    pilot: Mode = "scripted",
+    grid_size: int = rules.SIZE,
+    mirrored: bool = False,
+    red_guild: rules.GuildOverlay | None = None,
+    blue_guild: rules.GuildOverlay | None = None,
+    codex_home: Path | None = None,
+) -> Json:
+    """Run a fresh mixed-weapon squad match from immutable, validated guild selections."""
+    if pilot not in ("scripted", "luna"):
+        raise ValueError("Guild trial pilot must be scripted or luna.")
+    initial = _guild_state(grid_size, mirrored, red_guild, blue_guild)
+    plans: dict[rules.Team, Plan] = {}
+    for seat in ("red", "blue"):
+        team: rules.Team = "red" if seat == "red" else "blue"
+        plans[team] = (
+            _luna_plan(team, [], codex_home, grid_size) if pilot == "luna" else _scripted(team)
+        )
+    battle = _battle(build_event_factory().identities.new_match_id(), initial, plans)
+    return {
+        **battle,
+        "version": "squad-guild-trial.v1",
+        "rulesVersion": rules.RULES_VERSION,
+        "status": "complete",
+        "pilot": pilot,
+        "pilots": {k: LUNA_MODEL if pilot == "luna" else "scripted" for k in rules.TEAMS},
+        "guilds": guild_snapshot(red_guild, blue_guild),
+        "effectiveStats": _tank_stats(initial),
+        "board": _battle_board(initial),
+    }
 
 
 def _practice() -> dict[rules.Team, list[Json]]:

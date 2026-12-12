@@ -27,6 +27,7 @@ from steel_onslaught.cli.play import play_command, play_live_command
 from steel_onslaught.cli.prompts import prompts_command, rules_command
 from steel_onslaught.cli.serve import serve_command
 from steel_onslaught.cli.squad_experiment import squad_experiment_command
+from steel_onslaught.cli.squad_guild_trial import squad_guild_trial_command
 from steel_onslaught.cli.v2 import v2_command
 from steel_onslaught.match.composition import load_application_overlay
 from steel_onslaught.projections.cli.renderer import CliTextRenderer
@@ -43,6 +44,7 @@ def main() -> None:
 main.add_command(serve_command)
 main.add_command(v2_command)
 main.add_command(squad_experiment_command)
+main.add_command(squad_guild_trial_command)
 main.add_command(balance_command)
 main.add_command(battery_watch_command)
 main.add_command(learn_command)
