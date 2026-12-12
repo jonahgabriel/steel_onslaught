@@ -1,0 +1,950 @@
+// A presentation of the server's board, orders, and resolved motion.
+class Arena {
+  constructor(canvas, onCell) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.onCell = onCell;
+    this.scene = {};
+    this.cursor = null;
+    this.layout = null;
+    this.floor = document.createElement("canvas");
+    this.floorKey = "";
+    this.reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    this.colors = {red:"#b4462c", blue:"#296f88"};
+    this.observer = new ResizeObserver(() => this.paint());
+    this.observer.observe(canvas);
+    if (!onCell) return;
+    canvas.tabIndex = 0;
+    canvas.setAttribute("role", "application");
+    this.describe();
+    canvas.addEventListener("click", event => {
+      if (!this.layout || !this.scene.state) return;
+      const bounds = this.canvas.getBoundingClientRect();
+      const {x, y, unit, left, top, cols, rows} = this.layout;
+      const cell = [Math.floor((event.clientX - bounds.left - x) / unit),
+                    Math.floor((event.clientY - bounds.top - y) / unit)];
+      if (cell[0] < 0 || cell[1] < 0 || cell[0] >= cols || cell[1] >= rows) return;
+      cell[0] += left; cell[1] += top;
+      this.cursor = cell;
+      this.describe();
+      this.onCell(cell);
+      this.paint();
+    });
+    canvas.addEventListener("keydown", event => {
+      if (!this.scene.state || !this.layout) return;
+      const dirs = {ArrowUp:[0,-1], ArrowRight:[1,0], ArrowDown:[0,1], ArrowLeft:[-1,0]};
+      if (!(event.key in dirs) && !["Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      const cell = this.cursor || this.xy(this.scene.state.red);
+      if (event.key in dirs) {
+        this.cursor = cell.map((v, i) => Math.max(0, Math.min(this.layout.size - 1, v + dirs[event.key][i])));
+      } else {
+        this.onCell([...cell]);
+      }
+      this.describe();
+      this.paint();
+    });
+    canvas.addEventListener("focus", () => {
+      if (!this.cursor && this.scene.state) this.cursor = this.xy(this.scene.state.red);
+      this.describe();
+      this.paint();
+    });
+    canvas.addEventListener("blur", () => this.paint());
+  }
+
+  xy(p) { return Array.isArray(p) ? p : [p.x, p.y]; }
+  label(p) { return String.fromCharCode(65 + p[0]) + (p[1] + 1); }
+  same(a, b) { return !!a && !!b && this.xy(a).every((v,i) => v === this.xy(b)[i]); }
+  describe() {
+    const state = this.scene.state;
+    const p = this.cursor || (state && this.xy(state.red));
+    const positions = state ? ` Red ${this.label(this.xy(state.red))}. Blue ${this.label(this.xy(state.blue))}.` : "";
+    const places = p && state ? [
+      ...((this.scene.board?.walls || []).some(c => this.same(c,p)) ? ["solid cover"] : []),
+      ...((this.scene.goals || []).some(c => this.same(c,p)) ? ["active relay"] : []),
+      ...((this.scene.options || []).some(o => this.same(o.end,p)) ? ["reachable"] : [])
+    ] : [];
+    const name = p ? ` Cursor ${this.label(p)}${places.length ? ", " + places.join(", ") : ""}.` : "";
+    this.canvas.setAttribute("aria-label", "Arena." + positions + name + (state ? " Arrow keys explore cells. Enter selects a cell." : ""));
+  }
+  set(scene) {
+    const old = this.scene;
+    this.scene = scene;
+    if (!scene.state) this.cursor = null;
+    else if (!old.state || (!this.same(old.state.red, scene.state.red) && document.activeElement !== this.canvas)) {
+      this.cursor = this.xy(scene.state.red);
+    }
+    if (old.state !== scene.state || old.selected !== scene.selected) this.describe();
+    this.paint();
+  }
+  line(ctx, pts, color, width = 1, dash = []) {
+    if (pts.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.setLineDash(dash);
+    ctx.beginPath();
+    pts.forEach(([x,y],i) => i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y));
+    ctx.stroke(); ctx.restore();
+  }
+  poly(ctx, pts, fill, stroke, width = 1) {
+    ctx.beginPath();
+    pts.forEach(([x,y],i) => i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y));
+    ctx.closePath();
+    if (fill) {ctx.fillStyle = fill; ctx.fill();}
+    if (stroke) {ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke();}
+  }
+  circle(ctx, x, y, r, fill, stroke, width = 1) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    if (fill) {ctx.fillStyle=fill; ctx.fill();}
+    if (stroke) {ctx.strokeStyle=stroke; ctx.lineWidth=width; ctx.stroke();}
+  }
+  at(p) {
+    const [x,y] = this.xy(p);
+    const l = this.layout;
+    return [l.x + (x - l.left + .5) * l.unit, l.y + (y - l.top + .5) * l.unit];
+  }
+  // Aligned hull plates, articulated tracks and a traversing turret share a 100-unit drawing.
+  tank(ctx, x, y, extent, side, heading, aim, opacity = 1) {
+    const red = side === "red";
+    const armor = red ? "#c65b3b" : "#54889b";
+    const trim = red ? "#e7a780" : "#aacbd1";
+    const shade = red ? "#7d392c" : "#365b67";
+    const ink = "#303633";
+    ctx.save(); ctx.translate(x, y); ctx.scale(extent / 100, extent / 100);
+    ctx.rotate(heading); ctx.globalAlpha *= opacity;
+    for (const s of [-1,1]) {
+      ctx.save(); ctx.scale(1,s);
+      this.poly(ctx,[[-42,17],[-36,12],[30,12],[42,21],[42,28],[34,34],[-34,34],[-42,28]],ink);
+      this.poly(ctx,[[-36,20],[-30,16],[31,16],[36,21],[34,29],[-34,29]],"#62645a");
+      for (let t=-29;t<=30;t+=8) this.line(ctx,[[t,18],[t-2,28]],"#323835",3);
+      this.poly(ctx,[[-37,21],[-30,16],[29,16],[35,21]],shade);
+      this.line(ctx,[[-30,17],[27,17]],trim,1.5);
+      ctx.restore();
+    }
+    this.poly(ctx,[[-40,-13],[-33,-20],[19,-20],[38,-10],[40,9],[23,19],[-34,19],[-40,12]],armor,ink,3.4);
+    this.poly(ctx,[[21,-18],[36,-9],[36,7],[24,13],[17,9]],trim);
+    this.poly(ctx,[[-35,10],[21,10],[35,5],[24,16],[-33,16]],shade);
+    this.poly(ctx,[[-35,-11],[-19,-11],[-16,-6],[-16,8],[-35,8]],ink);
+    for(let j=-7;j<8;j+=4) this.line(ctx,[[-32,j],[-20,j]],"#a4a393",1.8);
+    this.line(ctx,[[-34,-14],[-20,-14]],trim,2);
+    ctx.rotate(aim - heading);
+    this.poly(ctx,[[4,-4],[42,-4],[42,3],[4,3]],"#62665b",ink,2.1);
+    this.poly(ctx,[[37,-5.5],[48,-5.5],[48,4.5],[37,4.5]],ink);
+    this.line(ctx,[[39,-3.5],[46,-3.5]],trim,2);
+    this.poly(ctx,[[-17,-13],[2,-15],[14,-9],[18,-1],[11,10],[-7,14],[-18,8],[-21,-2]],armor,ink,2.7);
+    this.poly(ctx,[[-17,4],[-6,9],[9,6],[15,-1],[12,8],[-7,13],[-17,8]],shade);
+    this.line(ctx,[[-14,-11],[0,-13],[10,-8]],trim,2.8);
+    this.circle(ctx,-5,-2,7,shade,ink,1.3);
+    this.line(ctx,[[-9,-4],[-2,-4]],trim,1.8);
+    if(red) {
+      this.line(ctx,[[1,6],[6,3]],"#f2dabc",2.5);
+      this.line(ctx,[[4,7.5],[9,4.5]],"#f2dabc",2.5);
+    } else {
+      this.poly(ctx,[[1,4],[6,1],[8,6]],"#e4ece2");
+    }
+    ctx.restore();
+  }
+  wall(ctx,p) {
+    const [x,y] = this.at(p), unit=this.layout.unit;
+    ctx.save(); ctx.translate(x,y); ctx.scale(unit,unit);
+    this.poly(ctx,[[-.44,-.33],[-.35,-.43],[.34,-.43],[.44,-.33],[.44,.34],[.34,.45],[-.35,.45],[-.44,.36]],"#383f3b");
+    this.poly(ctx,[[-.41,-.34],[-.33,-.40],[.34,-.40],[.39,-.34],[.39,.19],[.31,.29],[-.31,.29],[-.41,.20]],"#727b6f","#4b554e",.025);
+    this.line(ctx,[[-.36,-.32],[-.29,-.35],[.32,-.35]],"#a6ad99",.035);
+    this.line(ctx,[[-.33,.31],[.31,.31],[.40,.23]],"#a0a58e",.025);
+    ctx.save(); ctx.beginPath(); ctx.rect(-.24,-.21,.48,.32); ctx.clip();
+    for(let k=-.5; k<.52; k+=.11) this.line(ctx,[[k,.23],[k+.38,-.29]],"#525e55",.031);
+    ctx.restore();
+    this.circle(ctx,-.32,-.25,.035,"#c3c5ab"); this.circle(ctx,.30,.17,.035,"#c3c5ab");
+    ctx.restore();
+  }
+  flag(ctx,p,upcoming) {
+    const [x,y]=this.at(p), u=this.layout.unit;
+    ctx.save(); ctx.translate(x,y); ctx.scale(u,u);
+    ctx.fillStyle=upcoming?"#d3c99e":"#e9c565"; ctx.globalAlpha=upcoming?.41:.82;
+    ctx.fillRect(-.48,-.48,.96,.96); ctx.globalAlpha=1;
+    ctx.strokeStyle=upcoming?"#958353":"#916c27";ctx.lineWidth=.036;
+    ctx.setLineDash(upcoming?[.10,.09]:[]);ctx.strokeRect(-.43,-.43,.86,.86);
+    this.line(ctx,[[-.13,.22],[-.13,-.25]],upcoming?"#8c8260":"#67582f",.054);
+    this.poly(ctx,[[-.1,-.24],[.24,-.24],[.14,-.12],[.24,-.02],[-.1,-.02]],upcoming?"#a3976b":"#6d562a");
+    ctx.restore();
+  }
+  paper(ctx,w,h) {
+    const wash=ctx.createLinearGradient(0,0,w,h);
+    wash.addColorStop(0,"#ece9d9");wash.addColorStop(.5,"#e2e2d1");wash.addColorStop(1,"#d7dbcb");
+    ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);
+    // Printed stipple and tiny registration scratches, stable across redraws.
+    ctx.fillStyle="#404b3f10";
+    for(let i=1;i<Math.round(w*h/230);i++) {
+      const x=(i*149.83 % w),y=(i*67.39+i*i*.037)%h;
+      ctx.fillRect(x,y,i%8===0?2.4:.8,.7);
+    }
+  }
+  floorImage(w,h,dpr) {
+    const {board,goals,nextGoals,record}=this.scene;
+    const active=record?.goals ?? goals ?? board.goals ?? [];
+    const upcoming=record?.nextGoals ?? nextGoals ?? [];
+    const {x,y,unit:u,left,top,cols,rows}=this.layout;
+    const key=JSON.stringify([w,h,dpr,left,top,cols,rows,board.walls,active,upcoming]);
+    if(key===this.floorKey) return;
+    this.floorKey=key;
+    this.floor.width=this.canvas.width; this.floor.height=this.canvas.height;
+    const ctx=this.floor.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0); this.paper(ctx,w,h);
+    const spanX=cols*u, spanY=rows*u;
+    ctx.fillStyle="#68705811";ctx.fillRect(x-2,y-2,spanX+4,spanY+4);
+    for(let j=top;j<top+rows;j++) for(let i=left;i<left+cols;i++) {
+      const [cx,cy]=this.at([i,j]), tileX=cx-u/2,tileY=cy-u/2;
+      ctx.fillStyle=(i*7+j*11+i*j)%5===0?"#e1e3d3":(i+j)%2===0?"#e8e8d9":"#e5e6d7";
+      ctx.fillRect(tileX+.55,tileY+.55,u-1.1,u-1.1);
+      if((i*5+j*17)%11===0) {
+        this.line(ctx,[[tileX+u*.2,tileY+u*.72],[tileX+u*.29,tileY+u*.76],[tileX+u*.42,tileY+u*.71]],"#89918030",.8);
+      }
+      if((i+j)%3===0) {
+        ctx.fillStyle="#929b823b";ctx.fillRect(tileX+u*.21,tileY+u*.25,.8,.8);
+      }
+    }
+    for(let i=0;i<=cols;i++) if((left+i)%4===0) this.line(ctx,[[x+i*u,y],[x+i*u,y+spanY]],"#79837044",.9);
+    for(let j=0;j<=rows;j++) if((top+j)%4===0) this.line(ctx,[[x,y+j*u],[x+spanX,y+j*u]],"#79837044",.9);
+    for(const p of upcoming) if(!active.some(q=>this.same(p,q))) this.flag(ctx,p,true);
+    for(const p of active) this.flag(ctx,p,false);
+    for(const p of board.walls || []) this.wall(ctx,p);
+    const fs=Math.max(8,Math.min(11,u*.45));
+    ctx.fillStyle="#566154";ctx.font=`600 ${fs}px ui-monospace, Menlo, monospace`;
+    ctx.textBaseline="middle";ctx.textAlign="center";
+    for(let i=0;i<cols;i++) {
+      const px=x+(i+.5)*u, label=String.fromCharCode(65+left+i);
+      ctx.fillText(label,px,y-9);
+      if(w>480 && h>360) ctx.fillText(label,px,y+spanY+10);
+    }
+    for(let j=0;j<rows;j++) {
+      const py=y+(j+.5)*u, label=String(top+j+1);
+      ctx.fillText(label,x-12,py);
+      if(w>480 && h>360) ctx.fillText(label,x+spanX+12,py);
+    }
+    for(const dx of [0,spanX]) for(const dy of [0,spanY]) {
+      const hx=x+dx,hy=y+dy;
+      this.line(ctx,[[hx+(dx===0?5:-5),hy],[hx,hy],[hx,hy+(dy===0?5:-5)]],"#616953",1.8);
+    }
+  }
+  titleImage(ctx,w,h) {
+    this.paper(ctx,w,h);
+    const u=Math.min(w,h)/7.2;
+    ctx.save();
+    for(let x=w*.5 % u;x<w;x+=u) this.line(ctx,[[x,0],[x,h]],"#74826d28",.8);
+    for(let y=h*.48 % u;y<h;y+=u) this.line(ctx,[[0,y],[w,y]],"#74826d28",.8);
+    const ax=w*.34,ay=h*.58,bx=w*.70,by=h*.32;
+    for(const [px,py] of [[ax,ay],[bx,by]]) {
+      const r=u*1.55;
+      ctx.setLineDash([3,7]); this.circle(ctx,px,py,r,undefined,"#71806e77",1);ctx.setLineDash([]);
+      this.line(ctx,[[px-r-6,py],[px-r+5,py]],"#6e7a68",1.2);
+      this.line(ctx,[[px+r-5,py],[px+r+6,py]],"#6e7a68",1.2);
+      this.line(ctx,[[px,py-r-5],[px,py-r+5]],"#6e7a68",1.2);
+      this.line(ctx,[[px,py+r-5],[px,py+r+5]],"#6e7a68",1.2);
+    }
+    this.line(ctx,[[w*.03,h*.85],[ax-u*.9,ay+u*.55]],"#a5674980",2,[2,6]);
+    this.line(ctx,[[w*.98,h*.12],[bx+u*.86,by-u*.55]],"#587a807d",2,[2,6]);
+    // A large unscored field illustration introduces the two seats.
+    this.tank(ctx,bx,by,u*2.1,"blue",Math.PI*.84,Math.PI*.83,.92);
+    this.tank(ctx,ax,ay,u*2.45,"red",-.35,-.27,1);
+    ctx.restore();
+  }
+  viewport(scene,size) {
+    // Keep all legal destination choices visible. During playback the frame is pinned
+    // to the whole round, so the camera never jumps ahead of a moving tank.
+    if(scene.fullBoard) return {left:0,top:0,cols:size,rows:size};
+    const r=scene.record;
+    const cells=[...(scene.board.walls || []), ...(r?.goals || scene.goals || []),
+      ...(r?.nextGoals || scene.nextGoals || [])];
+    if(r) {
+      for(const seat of ["red","blue"]) cells.push(r.start[seat],r.end[seat],...(r.orders[seat].path || []));
+    } else {
+      cells.push(scene.state.red,scene.state.blue,...(scene.options||[]).map(option=>option.end));
+    }
+    if(this.cursor && document.activeElement===this.canvas) cells.push(this.cursor);
+    const points=cells.map(p=>this.xy(p));
+    const extent=axis=>{
+      const positions=points.map(p=>p[axis]);
+      const low=Math.max(0,Math.min(...positions)-1), high=Math.min(size-1,Math.max(...positions)+1);
+      const span=Math.min(size,Math.max(10,high-low+1));
+      return [Math.min(size-span,Math.max(0,Math.floor((low+high+1-span)/2))),span];
+    };
+    const [left,cols]=extent(0),[top,rows]=extent(1);
+    return {left,top,cols,rows};
+  }
+  paint() {
+    const ctx=this.ctx;
+    const w=this.canvas.clientWidth,h=this.canvas.clientHeight;
+    if(!ctx || !w || !h) return;
+    const dpr=Math.min(window.devicePixelRatio || 1,2.5);
+    if(this.canvas.width!==Math.round(w*dpr)||this.canvas.height!==Math.round(h*dpr)) {
+      this.canvas.width=Math.round(w*dpr);this.canvas.height=Math.round(h*dpr);
+    }
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    const s=this.scene, n=Number(s.board?.size);
+    if(!s.state || !n) {
+      this.layout=null;
+      const key=`intro-${w}-${h}-${dpr}`;
+      if(key!==this.floorKey) {
+        this.floorKey=key; this.floor.width=this.canvas.width;this.floor.height=this.canvas.height;
+        const layer=this.floor.getContext("2d");layer.setTransform(dpr,0,0,dpr,0,0);this.titleImage(layer,w,h);
+      }
+      ctx.drawImage(this.floor,0,0,w,h);return;
+    }
+    const inset=w<440?20:25;
+    const frame=this.viewport(s,n);
+    const unit=Math.min((w-inset*2)/frame.cols,(h-inset*2)/frame.rows);
+    if(unit<=0) return;
+    this.layout={...frame,size:n,unit,x:(w-unit*frame.cols)/2,y:(h-unit*frame.rows)/2};
+    this.floorImage(w,h,dpr);ctx.drawImage(this.floor,0,0,w,h);
+    if(s.record) this.replay(ctx,s.record,Math.max(0,Math.min(1,s.progress ?? 1)));
+    else this.planning(ctx);
+    if(document.activeElement===this.canvas && this.cursor) {
+      const [cx,cy]=this.at(this.cursor),r=unit*.48;
+      ctx.save();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.strokeRect(cx-r,cy-r,2*r,2*r);
+      ctx.strokeStyle="#222d2b";ctx.lineWidth=1.4;ctx.setLineDash([4,2]);ctx.strokeRect(cx-r,cy-r,2*r,2*r);ctx.restore();
+    }
+  }
+  route(ctx,points,color,actual=false) {
+    if(points.length<2)return;
+    const u=this.layout.unit;
+    const pts=points.map(p=>this.at(p));
+    this.line(ctx,pts,actual?"#e7e8dcbb":"#ffffefbf",Math.max(2.8,u*.12));
+    this.line(ctx,pts,color,Math.max(1.6,u*(actual?.083:.058)),actual?[]:[Math.max(3,u*.16),Math.max(2,u*.11)]);
+    if(actual) return;
+    for(const [x,y] of pts.slice(1,-1)) this.circle(ctx,x,y,Math.max(1.8,u*.07),color,"#f6f1e2",1);
+  }
+  bearing(a,b,fallback=0) {
+    const [ax,ay]=this.xy(a),[bx,by]=this.xy(b);
+    return ax===bx && ay===by ? fallback : Math.atan2(by-ay,bx-ax);
+  }
+  planning(ctx) {
+    const {state,selected,path,options,preview,sightVisible}=this.scene,u=this.layout.unit;
+    for(const option of options||[]) {
+      const [x,y]=this.at(option.end);
+      ctx.fillStyle="#a14e2a10";ctx.fillRect(x-u*.46,y-u*.46,u*.92,u*.92);
+      this.circle(ctx,x,y,Math.max(1.2,u*.045),"#9a705282");
+    }
+    const steps=path || [], dest=selected || steps.at(-1);
+    const start=state.red, target=state.blue;
+    this.route(ctx,[start,...steps],this.colors.red);
+    if(dest && !this.same(dest,start)) {
+      const [x,y]=this.at(dest);
+      ctx.save();ctx.translate(x,y);ctx.scale(u,u);
+      this.poly(ctx,[[0,-.36],[.36,0],[0,.36],[-.36,0]],"#e6b39a9c","#a64a2a",.054);ctx.restore();
+      this.tank(ctx,x,y,u*.8,"red",this.bearing(steps.at(-2)||start,dest),this.bearing(dest,target),.48);
+    }
+    if(preview?.stop && preview.end) {
+      const [x,y]=this.at(preview.end),v=u*.15;
+      this.line(ctx,[[x-v,y-v],[x+v,y+v]],"#8f3b26",Math.max(2,u*.09));
+      this.line(ctx,[[x-v,y+v],[x+v,y-v]],"#8f3b26",Math.max(2,u*.09));
+    }
+    if(preview && sightVisible!==false) {
+      const source=preview.end || dest || start;
+      this.trace(ctx,source,target,preview,false,1,1);
+    }
+    for(const [seat,p,q] of [["red",start,target],["blue",target,start]]) {
+      const a=this.bearing(p,q,seat==="red"?0:Math.PI);
+      this.tank(ctx,...this.at(p),u*1.02,seat,seat==="red"?0:Math.PI,a);
+    }
+  }
+  trace(ctx,from,to,sight,firing,intensity,reach) {
+    const a=this.at(from),b=this.at(to),u=this.layout.unit;
+    if(this.same(from,to)) return;
+    let fraction=1;
+    const blocker=sight?.blocker;
+    if(blocker) {
+      const mid=this.at(blocker);
+      // Clip this display segment against the specific wall reported by the referee.
+      fraction=0;
+      for(let i=0;i<2;i++) {
+        const d=b[i]-a[i];
+        if(!d)continue;
+        const entry=(mid[i]-Math.sign(d)*u*.5-a[i])/d;
+        fraction=Math.max(fraction,entry);
+      }
+      fraction=Math.max(0,Math.min(1,fraction));
+      ctx.save();ctx.strokeStyle="#ad711e";ctx.lineWidth=Math.max(1.4,u*.06);
+      ctx.strokeRect(mid[0]-u*.44,mid[1]-u*.44,u*.88,u*.88);ctx.restore();
+    }
+    const range=this.scene.board.attackRange;
+    const reachLimit=firing && Number.isFinite(range) && sight.distance>0 ? Math.min(1,range/sight.distance) : 1;
+    const reachesBlocker=fraction<=reachLimit;
+    const end=a.map((v,i)=>v+(b[i]-v)*Math.min(fraction,reachLimit));
+    const displayEnd=a.map((v,i)=>v+(end[i]-v)*reach);
+    const ink=blocker?"#a56520":sight?.canHit?"#954432":"#687967";
+    ctx.save();ctx.globalAlpha*=intensity;
+    if(firing) {
+      this.line(ctx,[a,displayEnd],"#e8842d8c",Math.max(3.8,u*.19));
+      this.line(ctx,[a,displayEnd],"#f6dd83",Math.max(1.6,u*.07));
+      this.circle(ctx,...displayEnd,u*.11,"#fbedae","#9f663c",1);
+    } else {
+      this.line(ctx,[a,displayEnd],ink,Math.max(1.4,u*.06),[2,Math.max(3,u*.13)]);
+    }
+    if(blocker && reachesBlocker && reach>=.96) {
+      const [x,y]=end,v=u*.12;
+      this.line(ctx,[[x-v,y-v],[x+v,y+v]],ink,2.5);
+      this.line(ctx,[[x-v,y+v],[x+v,y-v]],ink,2.5);
+    }
+    ctx.restore();
+  }
+  replay(ctx,r,t) {
+    const u=this.layout.unit,start=r.start,end=r.end;
+    const seats=["red","blue"];
+    const maxSteps=Math.max(1,...seats.map(seat=>r.paths[seat].length));
+    const ticks=Math.max(0,Math.min(1,(t-.08)/.53))*maxSteps;
+    const positions={},headings={};
+    for(const seat of seats) {
+      const path=[start[seat],...r.paths[seat]].map(p=>this.xy(p));
+      const k=Math.min(ticks,path.length-1),at=Math.floor(k),next=Math.min(path.length-1,at+1);
+      const eased=this.reduceMotion.matches ? 0 : (k-at)**2*(3-2*(k-at));
+      positions[seat]=path[at].map((v,i)=>v+(path[next][i]-v)*eased);
+      const fallback=seat==="red"?0:Math.PI;
+      headings[seat]=next!==at?this.bearing(path[at],path[next],fallback):at?this.bearing(path[at-1],path[at],fallback):fallback;
+      if(t<.76) this.route(ctx,[path[0],...(r.orders?.[seat]?.path || [])],this.colors[seat]+"88");
+      if(t<.93) this.route(ctx,[...path.slice(0,at+1),positions[seat]],this.colors[seat],true);
+    }
+    for(const seat of seats) {
+      const other=seat==="red"?"blue":"red";
+      const aim=this.bearing(positions[seat],positions[other],headings[seat]);
+      this.tank(ctx,...this.at(positions[seat]),u*1.02,seat,headings[seat],aim);
+    }
+    if(t>=.61 && t<.86) {
+      const fire=(t-.61)/.25;
+      for(const seat of seats) {
+        const other=seat==="red"?"blue":"red";
+        if(String(r.orders?.[seat]?.action).toLowerCase()!=="attack") continue;
+        const intensity=this.reduceMotion.matches?1:Math.min(1,(1-fire)*2.2);
+        const sight = r.sight.blockers ? {...r.sight, blocker:r.sight.blockers[seat]} : r.sight;
+        this.trace(ctx,end[seat],end[other],sight,true,intensity,Math.min(1,fire*3));
+        if(r.hits?.[seat] && fire>.31) {
+          const [x,y]=this.at(end[other]);
+          ctx.save();ctx.globalAlpha=.82*(1-fire);
+          this.circle(ctx,x,y,u*(.37+fire*.28),undefined,"#bb5930",Math.max(2,u*.09));
+          ctx.restore();
+        }
+      }
+    }
+    if(t>=.84) for(const seat of seats) {
+      const delta=end[seat+"Score"]-start[seat+"Score"];
+      if(!(delta>0)) continue;
+      const [x,y]=this.at(end[seat]),fs=Math.max(9,Math.min(15,u*.41));
+      ctx.save();ctx.font=`bold ${fs}px ui-monospace,Menlo,monospace`;
+      ctx.textBaseline="middle";ctx.textAlign="center";
+      const ly=y-u*.46,tag="+"+delta;
+      ctx.fillStyle="#e9c05e";ctx.fillRect(x-fs,ly-fs*.65,fs*2,fs*1.3);
+      ctx.fillStyle="#4b422d";ctx.fillText(tag,x,ly);ctx.restore();
+    }
+  }
+}
+
+// Controls hold the editable draft and playback position. Accepted orders, forecasts,
+// outcomes and scores always come from the local match service.
+(() => {
+  "use strict";
+  const el = id => document.getElementById(id);
+  const cell = ([x, y]) => String.fromCharCode(65 + x) + (y + 1);
+  const title = seat => seat === "red" ? "Red" : "Blue";
+  const notation = value => String(value || "").replace(/\((\d+),\s*(\d+)\)/g, (_, x, y) => cell([Number(x), Number(y)]));
+  const make = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  };
+  const setText = (id, value) => {
+    if (el(id).textContent !== value) el(id).textContent = value;
+  };
+  const visible = (id, yes) => { el(id).hidden = !yes; };
+  new Arena(el("poster"));
+  const arena = new Arena(el("board"), selectCell);
+  const viewPath = id => "/api/matches/" + encodeURIComponent(id);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let token = "", lunaAvailable = false;
+  let session = null, epoch = 0, requestSerial = 0, creating = false, polling = false;
+  let draft = null, previewSerial = 0, previewAbort, pollTimer, noticeTimer;
+  let playback, seen = 0, frame = 0, lastTime = null, lastScreen = "", statKey = "", optionKey = "";
+  let archiveSerial = 0;
+  function notify(message, duration = 6500) {
+    clearTimeout(noticeTimer);
+    setText("notice", notation(message)); visible("notice", Boolean(message));
+    if (message && duration) noticeTimer = setTimeout(() => visible("notice", false), duration);
+  }
+  async function api(path, body, signal, allowRenew = true) {
+    const init = {cache: "no-store", signal};
+    if (body !== undefined) {
+      init.method = "POST";
+      init.headers = {"Content-Type": "application/json", "X-SO-Token": token};
+      init.body = JSON.stringify(body);
+    }
+    let response;
+    try { response = await fetch(path, init); }
+    catch (error) {
+      if (error.name === "AbortError") throw error;
+      throw new Error("Connection interrupted. Reconnecting to the local game…");
+    }
+    const data = await response.json();
+    if (allowRenew && response.status === 403 && data.error?.includes("renew the local session")) {
+      const fresh = await api("/api/bootstrap");
+      token = fresh.token; lunaAvailable = fresh.lunaAvailable; updateLaunch();
+      return api(path, body, signal, false);
+    }
+    if (!response.ok) {
+      const error = new Error(String(data.error || "The game could not complete that request."));
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+  function clearSession() {
+    ++epoch; ++requestSerial; ++previewSerial;
+    clearTimeout(pollTimer); cancelAnimationFrame(frame); previewAbort?.abort();
+    session = null; draft = null; polling = false; creating = false;
+    seen = 0; lastTime = null; lastScreen = ""; statKey = ""; optionKey = "";
+    playback = {kind: "live", index: -1, progress: 1, playing: false};
+    notify("");
+  }
+  function hashFor(id) { return "#match=" + encodeURIComponent(id); }
+  function locationId() { return new URLSearchParams(location.hash.slice(1)).get("match"); }
+  function setLocation(id) {
+    const hash = id ? hashFor(id) : "";
+    if (location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
+  }
+  function lobby() {
+    clearSession(); visible("match", false); visible("lobby", true);
+    el("match").removeAttribute("data-id"); el("match").removeAttribute("data-status");
+    updateLaunch(); document.title = "Steel Onslaught V2";
+  }
+  function updateLaunch() {
+    el("play-human").disabled = !token || creating;
+    el("watch-luna").disabled = !token || !lunaAvailable || creating;
+    setText("luna-note", token && !lunaAvailable ? "Sign in to Codex on this Mac to run Luna pilots." : "");
+  }
+  function show(view, fromHistory = false) {
+    clearSession();
+    visible("lobby", false); visible("match", true);
+    session = view; seen = view.rounds.length;
+    if (fromHistory && view.rounds.length && view.status !== "playing") {
+      startPlayback(0, "replay", true);
+    } else if (view.mode === "luna" && view.rounds.length) {
+      startPlayback(view.rounds.length - 1, "live", true);
+    }
+    sync(); schedulePoll();
+    document.title = (view.mode === "luna" ? "Luna vs Luna" : "Your match") + " · Steel Onslaught";
+  }
+  async function createMatch(mode) {
+    if (creating || !token) return;
+    creating = true; const nav = epoch;
+    updateLaunch(); el("rematch").disabled = true;
+    try {
+      const view = await api("/api/matches", {mode});
+      if (nav !== epoch) return;
+      setLocation(view.id); show(view);
+      el("match-title").focus({preventScroll:true});
+    } catch (error) { if (nav === epoch) notify(error.message); }
+    finally { if (nav === epoch) creating = false; updateLaunch(); el("rematch").disabled = false; }
+  }
+  async function openMatch(id) {
+    lobby(); const nav = epoch;
+    try {
+      const view = await api(viewPath(id));
+      if (nav !== epoch) return;
+      show(view, true);
+    } catch (error) {
+      if (nav !== epoch) return;
+      if (error.status === 404) setLocation(null);
+      notify(error.message);
+    }
+  }
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    if (session?.status === "playing") pollTimer = setTimeout(refresh, document.hidden ? 3000 : 650);
+  }
+  function applyUpdate(view) {
+    session = view;
+    if (playback.kind === "live" && !playingRecord() && seen < view.rounds.length) {
+      startPlayback(seen, "live", true);
+    }
+    sync();
+    if (planning() && draft.retryPreview) previewDraft();
+    schedulePoll();
+  }
+  async function refresh() {
+    if (!session || polling) return;
+    const id = session.id, nav = epoch, serial = ++requestSerial;
+    polling = true;
+    try {
+      const view = await api(viewPath(id));
+      if (nav !== epoch || serial !== requestSerial) return;
+      applyUpdate(view);
+    } catch (error) {
+      if (nav === epoch && serial === requestSerial) notify(error.message, 2500);
+    } finally {
+      if (nav === epoch) { polling = false; schedulePoll(); }
+    }
+  }
+  function playingRecord() { return playback.index >= 0 && !!session?.rounds[playback.index]; }
+  function humanTurn() { return session?.mode === "human" && session.status === "playing" && !session.ready.red; }
+  function planning() { return humanTurn() && !playingRecord(); }
+  function newDraft() {
+    const key = session.id + ":" + session.round;
+    if (draft?.key === key) return;
+    ++previewSerial; previewAbort?.abort();
+    draft = {key, path: [], action: "Hold", draw: false, forecast: null, error: "", locking: false, accepted:false, commandId:null};
+    optionKey = "";
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("steel-draft:" + session.id));
+      if (saved?.key === key && Array.isArray(saved.path) && ["Hold","Attack"].includes(saved.action)) {
+        Object.assign(draft, {path:saved.path, action:saved.action, draw:!!saved.draw, commandId:saved.commandId || null});
+      }
+    } catch { /* Storage can be unavailable in a private browser. */ }
+    previewDraft();
+  }
+  function saveDraft() {
+    const {key, path, action, draw, commandId} = draft;
+    try { sessionStorage.setItem("steel-draft:" + session.id, JSON.stringify({key, path, action, draw, commandId})); }
+    catch { /* The live order is still available in memory. */ }
+  }
+  function edit(path, action = draft.action) {
+    if (!planning() || !draft || draft.locking || draft.accepted) return;
+    draft.path = path; draft.action = action; draft.commandId = null;
+    saveDraft(); previewDraft(); renderPlanner(); renderBoard();
+  }
+  function selectCell(chosen) {
+    if (!planning() || !draft || draft.locking || draft.accepted) return;
+    if (draft.draw) {
+      if (draft.path.length >= session.board.maxSteps) { notify("The route already has four steps. Undo a step to change it."); return; }
+      edit([...draft.path, chosen]); return;
+    }
+    const opt = session.options.find(option => String(option.end) === String(chosen));
+    if (opt) edit(opt.path);
+    else notify(cell(chosen) + " has no suggested route this round.");
+  }
+  async function previewDraft() {
+    const serial = ++previewSerial, nav = epoch, current = draft;
+    previewAbort?.abort(); previewAbort = new AbortController();
+    current.forecast = null; current.error = ""; current.retryPreview = false;
+    try {
+      const forecast = await api(viewPath(session.id) + "/preview", {
+        round: session.round, path:current.path, action:current.action
+      }, previewAbort.signal);
+      if (nav !== epoch || current !== draft || serial !== previewSerial) return;
+      current.forecast = forecast;
+    } catch (error) {
+      if (nav !== epoch || current !== draft || serial !== previewSerial || error.name === "AbortError") return;
+      current.error = notation(error.message); current.retryPreview = !error.status || error.status >= 500;
+    }
+    if (planning()) { renderPlanner(); renderBoard(); }
+  }
+  async function lock() {
+    if (!planning() || !draft?.forecast || draft.locking || draft.accepted) return;
+    const current = draft, id = session.id, nav = epoch;
+    current.locking = true;
+    current.commandId ||= crypto.randomUUID(); saveDraft(); renderPlanner();
+    try {
+      await api(viewPath(id) + "/order", {round:session.round, commandId:current.commandId, path:current.path, action:current.action});
+      if (nav !== epoch) return;
+      current.accepted = true;
+      if (current === draft && planning()) renderPlanner();
+      await refresh();
+    } catch (error) {
+      if (nav === epoch) { notify(error.message); await refresh(); }
+    } finally {
+      if (nav === epoch && current === draft) {
+        current.locking = false; if (planning()) renderPlanner();
+      }
+    }
+  }
+  function startPlayback(index, kind, playing) {
+    if (!session?.rounds[index]) return;
+    playback = {index, kind, playing, progress:0};
+    lastScreen = ""; lastTime = null;
+    cancelAnimationFrame(frame);
+    if (playing) frame = requestAnimationFrame(tick);
+  }
+  function returnLive() {
+    cancelAnimationFrame(frame);
+    playback = {kind:"live",index:-1,progress:1,playing:false};
+    seen = session.rounds.length; lastTime = null; sync();
+  }
+  function playRound(index, playing = false) {
+    if (!session.rounds.length) return;
+    startPlayback(Math.max(0, Math.min(index, session.rounds.length - 1)), "replay", playing);
+    if (!playing) playback.progress = 1;
+    sync();
+  }
+  function tick(time) {
+    if (!playingRecord() || !playback.playing) return;
+    const elapsed = lastTime === null ? 0 : Math.min(250, time - lastTime);
+    lastTime = time;
+    const duration = reduced.matches ? 2700 : 3900;
+    playback.progress = Math.min(1, playback.progress + elapsed * Number(el("speed").value) / duration);
+    if (playback.progress >= 1) {
+      seen = Math.max(seen, playback.index + 1);
+      if (playback.index + 1 < session.rounds.length) {
+        startPlayback(playback.index + 1, playback.kind, true); sync(); return;
+      }
+      if (playback.kind === "live") { returnLive(); return; }
+      playback.playing = false;
+    }
+    const key = stage();
+    if (key !== lastScreen || !playback.playing) sync();
+    else renderBoard();
+    if (playback.playing) frame = requestAnimationFrame(tick);
+  }
+  function stage() {
+    if (!playingRecord()) return "live";
+    const p = playback.progress;
+    return p < .08 ? "Orders" : p < .61 ? "Movement" : p < .84 ? "Fire" : "Outcome";
+  }
+  function head() {
+    const record = playingRecord() ? session.rounds[playback.index] : null;
+    const finished = !record || stage() === "Outcome";
+    return {record, state:record ? (finished ? record.end : record.start) : session.current,
+      number:record?.number ?? session.round, goals:record?.goals ?? session.phaseGoals,
+      nextGoals:record?.nextGoals ?? session.nextGoals};
+  }
+  function upcoming(goals, nextGoals) {
+    const cycle = session.board.goalCycle;
+    if (!cycle?.length || !goals?.length) return nextGoals;
+    const key = group => group.map(String).sort().join("|");
+    const index = cycle.findIndex(group => key(group) === key(goals));
+    return index < 0 ? nextGoals : cycle[(index + 1) % cycle.length];
+  }
+  function renderBoard() {
+    if (!session) return;
+    const {record,state,goals,nextGoals} = head();
+    const plot = planning() && draft;
+    arena.set({board:session.board, state, goals, nextGoals:upcoming(goals,nextGoals),
+      options:plot ? session.options : [], selected:plot ? (draft.path.at(-1) || state.red) : null,
+      path:plot ? draft.path : [], preview:plot ? draft.forecast : null, draw:plot && draft.draw,
+      sightVisible:el("sight-toggle").checked, record, progress:playback.progress});
+  }
+  function renderStats(state) {
+    const key = JSON.stringify([session.mode,state]);
+    if (key === statKey) return;
+    statKey = key;
+    const tanks = ["red","blue"].map(seat => {
+      const panel = make("div",undefined,"fleet " + seat);
+      const heading = make("div",undefined,"fleet-name");
+      heading.append(make("b",title(seat)),make("small",(session.mode === "luna" ? "Luna" : seat === "red" ? "You" : "Local pilot") + " · " + cell(state[seat])));
+      panel.append(heading);
+      for (const metric of ["Hull","Pressure","Score"]) {
+        const val = state[seat + metric];
+        const cap = {Hull:session.board.maxHull, Pressure:session.board.maxPressure, Score:session.board.scoreTarget}[metric];
+        const line = make("div",undefined,"stat-line" + (metric === "Score" ? " score-line" : ""));
+        const score = make("strong",String(val)); score.append(make("small"," / " + cap));
+        line.append(make("span",metric === "Score" ? "Relay points" : metric,"stat-label"),score);
+        panel.append(line);
+        if (metric !== "Score") {
+          const bar = make("div",undefined,"meter " + metric.toLowerCase()); bar.setAttribute("aria-hidden","true");
+          for (let i=0; i<cap; i++) bar.append(make("i",undefined,i<val?"on":""));
+          panel.append(bar);
+        }
+      }
+      return panel;
+    });
+    el("stats").replaceChildren(...tanks);
+  }
+  function renderPlanner() {
+    if (!draft || !planning()) return;
+    const state = session.current, dest = draft.path.at(-1) || state.red;
+    if (optionKey !== draft.key) {
+      el("destination").replaceChildren(...session.options.map(opt => {
+        const name = cell(opt.end) + " · " + (opt.path.length ? opt.path.length + (opt.path.length === 1 ? " step" : " steps") : "Stay put");
+        const option = make("option",name); option.value = String(opt.end); return option;
+      }));
+      optionKey = draft.key;
+    }
+    el("destination").value = String(dest);
+    el("draw").setAttribute("aria-pressed",String(draft.draw));
+    setText("draw", draft.draw ? "Drawing path" : "Draw path");
+    setText("route-path",[state.red,...draft.path].map(cell).join(" → ") + (draft.draw ? " · Select each step" : ""));
+    const disabled = draft.locking || draft.accepted;
+    el("undo").disabled = disabled || !draft.path.length;
+    el("destination").disabled = disabled; el("draw").disabled = disabled;
+    for (const radio of document.querySelectorAll("[name=action]")) {
+      radio.checked = radio.value === draft.action; radio.disabled = disabled;
+    }
+    const forecast = draft.forecast;
+    setText("cost",forecast ? forecast.cost + " reserved · " + (state.redPressure - forecast.cost) + " left" : "");
+    el("lock").disabled = disabled || !forecast;
+    el("lock").firstChild.textContent = draft.accepted ? "Order locked " : draft.locking ? "Locking… " : "Lock order ";
+    if (!forecast) {
+      setText("forecast-text",draft.error || "Checking the route…"); setText("forecast-deltas",""); return;
+    }
+    const sight = forecast.blocker ? "Wall at " + cell(forecast.blocker) + " blocks the shot."
+      : forecast.canHit ? "Clear shot at range " + forecast.distance + "."
+      : "Out of range (" + forecast.distance + " / " + session.board.attackRange + ").";
+    const stopped = forecast.stop ? " " + notation(forecast.stop) : "";
+    setText("forecast-text","If Blue holds at " + cell(state.blue) + ": " + sight + stopped);
+    const end = forecast.forecast;
+    const spent = forecast.spent;
+    const rows = [];
+    if (end) {
+      for (const seat of ["red","blue"]) {
+        const hull = seat + "Hull", points = seat + "Score";
+        const row = make("span",title(seat) + " · Hull " + state[hull] + " → " + end[hull] + " · Points " + state[points] + " → " + end[points]);
+        rows.push(row);
+      }
+    }
+    if (spent !== forecast.cost) rows.push(make("span",spent + " pressure spent if stopped."));
+    el("forecast-deltas").replaceChildren(...rows);
+  }
+  function updateTransport() {
+    const rounds = session.rounds.length, record = playingRecord();
+    visible("transport", rounds > 0); if (!rounds) return;
+    const n = record ? playback.index + 1 : rounds;
+    el("timeline").max = String(rounds); el("timeline").value = String(n);
+    setText("playback-round", n + " / " + rounds);
+    setText("pause",record && playback.playing ? "Pause" : record && playback.progress < 1 ? "Play" : "Play round");
+    visible("skip",record && playback.progress < 1);
+    el("prev").disabled = record && n === 1;
+    el("next").disabled = n >= rounds;
+    visible("live", playback.kind === "replay" && session.status === "playing");
+  }
+  function renderReport(record) {
+    visible("report",Boolean(record)); if (!record) return;
+    setText("report-no","R" + String(record.number).padStart(2,"0"));
+    const actions = ["red","blue"].map(seat => {
+      const order = record.orders[seat], from = cell(record.start[seat]), to = cell(record.end[seat]);
+      return title(seat) + " " + from + " → " + to + " · " + order.action;
+    }).join("  /  ");
+    const list = make("ul");
+    for (const event of record.events) list.append(make("li",notation(event)));
+    if (el("round-detail").open) setText("round-json",JSON.stringify(record,null,2));
+    el("events").replaceChildren(make("strong",actions),list);
+  }
+  function phaseCaption(record) {
+    const name = stage();
+    if (!record) {
+      if (session.status !== "playing") return ["Final",session.result || "Match closed."];
+      if (planning()) return ["Planning",draft.draw ? "Select each adjacent cell in order. Undo removes the last step." : "Select a reachable cell, then choose Hold or Attack."];
+      return ["Planning","Orders stay hidden until both seats lock."];
+    }
+    if (name === "Orders") return [name,"Red chose " + record.orders.red.action + ". Blue chose " + record.orders.blue.action + "."];
+    if (name === "Movement") {
+      const interrupted = record.events.find(e => /stop|claim|swap/i.test(e));
+      return [name,interrupted ? notation(interrupted) : "Both routes resolve together, one step at a time."];
+    }
+    if (name === "Fire") return [name,notation(record.events.find(e => /shot|hit|hold fire|line of fire|distance/i.test(e)) || "Actions resolve from the final positions.")];
+    return [name,notation(record.result || record.events.at(-1))];
+  }
+  function sync() {
+    if (!session) return;
+    if (planning()) newDraft();
+    const {record,state,number,goals} = head();
+    const mode = session.mode === "luna" ? "Luna vs Luna" : "You vs local pilot";
+    el("match").dataset.id = session.id; el("match").dataset.status = session.status;
+    setText("match-title",session.board.name || "Relay arena");
+    setText("round-limit","/ " + session.board.roundLimit); setText("score-target",String(session.board.scoreTarget));
+    setText("mode-label",mode + (playback.kind === "replay" ? " · Replay" : ""));
+    setText("round-no",String(number).padStart(2,"0"));
+    const n = session.board.goalInterval;
+    const shift = number + n - (number - 1) % n;
+    const goalLabel = goals?.length ? goals.map(cell).join(" / ") : "";
+    setText("board-mode",goalLabel + (shift <= session.board.roundLimit ? " · shifts R" + shift : " · final relay"));
+    renderStats(state);
+    visible("jump-order",planning());
+    visible("order-panel",planning()); visible("spectator",!planning());
+    visible("sight-key",planning());
+    if (planning()) renderPlanner();
+    const isFinal = session.status !== "playing" && (!record || playback.index === session.rounds.length - 1 && stage() === "Outcome");
+    if (!planning()) {
+      setText("spectator-title",isFinal ? (session.status === "aborted" ? "Match aborted" : "Match complete") : record ? (playback.kind === "replay" ? "Replay" : "Round resolution") : session.mode === "luna" ? "Luna pilots" : "Order locked");
+      setText("spectator-text",isFinal ? session.result || "Match closed." : record ? "Round " + number + " · Red " + record.orders.red.action + " / Blue " + record.orders.blue.action + "."
+        : session.pilotError ? "The match will resume when the pilot returns." : session.mode === "luna" ? "Two independent Luna pilots are choosing orders from this round’s board." : "Waiting for Blue. Your order is sealed.");
+      setText("ready-list",!record && session.status === "playing" ? ["red","blue"].map(s => title(s) + (session.ready[s] ? " locked" : " planning")).join("   ·   ") : "");
+      visible("ready-list",!record && session.status === "playing");
+      visible("end-live",session.mode === "luna" && session.status === "playing" && !session.pilotError);
+      visible("result-actions",session.status !== "playing"); el("replay").disabled = !session.rounds.length;
+    }
+    visible("pilot-error",Boolean(session.pilotError) && session.status === "playing");
+    if (session.pilotError) setText("pilot-message",session.pilotError);
+    const [phase,caption] = phaseCaption(record);
+    setText("phase-label",phase); setText("map-caption",caption);
+    const report = record && stage() !== "Outcome" ? session.rounds[playback.index - 1] : record || session.rounds.at(-1);
+    renderReport(report); updateTransport(); renderBoard(); lastScreen = stage();
+  }
+  async function pilotControl(action) {
+    if (!session) return;
+    const nav = epoch, id = session.id;
+    el("retry").disabled = true; el("abort").disabled = true;
+    try {
+      const updated = await api(viewPath(id) + "/" + action, {});
+      if (epoch === nav) { ++requestSerial; applyUpdate(updated); }
+    } catch (error) { if (nav === epoch) notify(error.message); }
+    finally { el("retry").disabled = false; el("abort").disabled = false; }
+  }
+  async function showArchive() {
+    const serial = ++archiveSerial;
+    el("history-dialog").showModal(); setText("match-list","Loading matches…");
+    try {
+      const listing = await api("/api/matches");
+      if (serial !== archiveSerial) return;
+      const buttons = listing.matches.map(match => {
+        const button = make("button",undefined,"match-line"), stack = make("span");
+        button.dataset.id = match.id;
+        stack.append(make("strong",match.mode === "luna" ? "Luna vs Luna" : "You vs local pilot"),
+          make("small", "Round " + match.round + " · " + (match.result || "Active") + " · " + match.id.slice(-6)));
+        button.append(stack,make("span",match.status === "playing" ? "Resume →" : "Replay ↺"));
+        button.onclick = () => { el("history-dialog").close(); setLocation(match.id); openMatch(match.id); };
+        return button;
+      });
+      el("match-list").replaceChildren(...(buttons.length ? buttons : [make("p","No matches yet.")]));
+    } catch (error) { if (serial === archiveSerial) setText("match-list",error.message); }
+  }
+  el("round-detail").ontoggle = () => { if(el("round-detail").open && session) sync(); };
+  el("jump-order").onclick = () => el("destination").focus();
+  el("jump-map").onclick = () => el("board").focus();
+  el("skip").onclick = () => {
+    cancelAnimationFrame(frame);
+    if (playback.kind === "live" && playback.index + 1 === session.rounds.length) returnLive();
+    else if (playback.kind === "live") { startPlayback(playback.index + 1, "live", true); sync(); }
+    else { playback.progress = 1; playback.playing = false; sync(); }
+  };
+  el("home").onclick = () => { setLocation(null); lobby(); };
+  el("play-human").onclick = () => createMatch("human");
+  el("watch-luna").onclick = () => createMatch("luna");
+  el("archive").onclick = showArchive;
+  el("rules").onclick = () => el("rules-dialog").showModal();
+  document.querySelectorAll(".close-dialog").forEach(button => button.onclick = () => button.closest("dialog").close());
+  el("history-dialog").addEventListener("close", () => { ++archiveSerial; });
+  el("destination").onchange = event => {
+    const option = session.options.find(entry => String(entry.end) === event.target.value);
+    if (option) edit(option.path);
+  };
+  el("draw").onclick = () => { draft.draw = !draft.draw; saveDraft(); sync(); if (draft.draw) el("board").focus({preventScroll:true}); };
+  el("undo").onclick = () => edit(draft.path.slice(0,-1));
+  document.querySelectorAll("[name=action]").forEach(radio => radio.onchange = () => edit(draft.path,radio.value));
+  el("sight-toggle").onchange = renderBoard;
+  el("lock").onclick = lock;
+  el("end-live").onclick = () => el("end-dialog").showModal();
+  el("keep-live").onclick = () => el("end-dialog").close();
+  el("confirm-end").onclick = () => { el("end-dialog").close(); pilotControl("abort"); };
+  el("retry").onclick = () => pilotControl("retry");
+  el("abort").onclick = () => pilotControl("abort");
+  el("replay").onclick = () => playRound(0,true);
+  el("rematch").onclick = () => createMatch(session.mode);
+  el("pause").onclick = () => {
+    if (!playingRecord() || playback.progress >= 1) { playRound(playingRecord() ? playback.index : session.rounds.length-1,true); return; }
+    playback.playing = !playback.playing; lastTime = null;
+    cancelAnimationFrame(frame);
+    if (playback.playing) frame = requestAnimationFrame(tick);
+    sync();
+  };
+  el("prev").onclick = () => playRound(playingRecord() ? playback.index - 1 : session.rounds.length - 1);
+  el("next").onclick = () => playRound(playback.index + 1);
+  el("timeline").oninput = event => playRound(Number(event.target.value) - 1);
+  el("live").onclick = returnLive;
+  window.addEventListener("popstate", () => { const id = locationId(); if (id) openMatch(id); else lobby(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && session?.status === "playing") refresh(); });
+  async function boot() {
+    lobby();
+    try {
+      const config = await api("/api/bootstrap");
+      token = config.token; lunaAvailable = config.lunaAvailable; updateLaunch();
+      const id = locationId(); if (id) await openMatch(id);
+    } catch (error) { notify(error.message); setTimeout(boot,2500); }
+  }
+  boot();
+})();

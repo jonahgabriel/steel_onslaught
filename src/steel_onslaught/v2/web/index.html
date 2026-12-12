@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1d2325">
+  <title>Steel Onslaught V2</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="mast-inner">
+      <button id="home" class="wordmark" aria-label="Steel Onslaught home"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i> STEEL ONSLAUGHT <small>V2</small></button>
+      <nav aria-label="Game"><button id="archive">Match archive</button><button id="rules">Field guide</button></nav>
+    </div>
+  </header>
+  <main>
+    <section id="lobby" aria-labelledby="lobby-title">
+      <div class="hero">
+        <div class="hero-copy">
+          <div class="kicker"><i class="bars"></i> Tactical tank duel</div>
+          <h1 id="lobby-title">STEEL<br><span>ONSLAUGHT</span></h1>
+          <p>Choose a route. Lock an order. Both tanks move at once. Use cover to reach the active relay before your opponent.</p>
+          <div class="launch-actions">
+            <button id="play-human" class="cta yellow">Play a match <span aria-hidden="true">↗</span></button>
+            <button id="watch-luna" class="cta dark">Watch Luna vs Luna <span aria-hidden="true">▷</span></button>
+          </div>
+          <p id="luna-note" class="note"></p>
+        </div>
+        <div class="hero-art" aria-hidden="true"><canvas id="poster"></canvas></div>
+      </div>
+      <div class="brief-strip"><div><span><strong>Plot movement</strong>Choose up to four steps.</span></div><div><span><strong>Commit together</strong>Spend pressure to move or fire.</span></div><div><span><strong>Control the relay</strong>Score three points or break the enemy hull.</span></div></div>
+    </section>
+    <section id="match" hidden aria-label="Current match">
+      <div class="match-head"><div><div class="kicker" id="mode-label"></div><h1 id="match-title" tabindex="-1">Switchyard Relay</h1></div><div class="round-indicator"><span>Round</span><strong id="round-no">01</strong><small id="round-limit">/ 12</small></div></div>
+      <div class="deck">
+        <section class="map-panel" aria-label="Tactical map">
+          <div class="map-bar"><strong><i class="cross" aria-hidden="true"></i> Tactical map</strong><span id="board-mode"></span></div>
+          <div class="map-space"><canvas id="board" tabindex="0" aria-label="Tactical board. Use arrow keys to move the cursor and Enter to choose a cell." aria-describedby="map-help"></canvas></div>
+          <p id="map-help" class="sr">Coordinates start at A1 in the upper left. Arrow keys move the map cursor. Enter selects a cell during planning. The order panel also offers a destination list.</p>
+          <div class="legend"><span><i class="key wall"></i>Cover</span><span><i class="key relay"></i>Active relay</span><span><i class="key upcoming"></i>Next relay</span><span id="route-key"><i class="key route"></i>Route</span><label id="sight-key"><input id="sight-toggle" type="checkbox" checked> Sight line</label></div>
+          <div class="map-caption" role="status"><b id="phase-label"></b><span id="map-caption"></span><button id="jump-order" class="text-btn">Order ↓</button></div>
+          <div id="transport" class="transport" hidden>
+            <div class="transport-head"><label for="timeline">Round playback</label><output id="playback-round"></output></div>
+            <input id="timeline" type="range" min="1" max="1" value="1" step="1" aria-label="Replay round">
+            <div class="transport-buttons"><button id="prev" aria-label="Previous round" title="Previous round">◀</button><button id="pause">Pause</button><button id="next" aria-label="Next round" title="Next round">▶</button><button id="skip">Skip round</button><label>Speed <select id="speed" aria-label="Playback speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label><button id="live" hidden>Return to live</button></div>
+          </div>
+        </section>
+        <aside>
+          <section class="panel scoreboard" aria-labelledby="status-heading"><div class="panel-title"><h2 id="status-heading">Tank status</h2><span>Points to win <b id="score-target">3</b></span></div><div id="stats"></div></section>
+          <section id="order-panel" class="panel" hidden>
+            <div class="panel-title"><h2>Plot your order</h2><span class="seat-tag red">Red seat</span></div>
+            <div class="order-body">
+              <div class="field-group"><label for="destination">Route</label><div class="route-select"><select id="destination" aria-label="Choose destination"></select><button id="draw" aria-pressed="false">Draw path</button></div><div class="path-line"><span id="route-path"></span><button id="undo" class="text-btn">Undo step</button></div></div>
+              <fieldset><legend>Action</legend><div class="actions"><label><input type="radio" name="action" value="Hold" checked><span><b>Hold</b><small>Free</small></span></label><label><input type="radio" name="action" value="Attack"><span><b>Attack</b><small>3 pressure</small></span></label></div></fieldset>
+              <div class="forecast"><div><strong>Order preview</strong><span id="cost"></span></div><p id="forecast-text" aria-live="polite"></p><p id="forecast-deltas"></p></div>
+              <button id="jump-map" class="text-btn">Back to map ↑</button><button id="lock" class="cta submit">Lock order <span aria-hidden="true">→</span></button>
+            </div>
+          </section>
+          <section id="spectator" class="panel" hidden><div class="panel-title"><h2 id="spectator-title"></h2></div><div class="panel-body"><p id="spectator-text"></p><div id="ready-list"></div><button id="end-live" class="text-btn" hidden>End Luna match</button><div id="result-actions"><button id="replay" class="cta submit">Replay match <span aria-hidden="true">↺</span></button><button id="rematch" class="cta secondary">Start rematch <span aria-hidden="true">↗</span></button></div></div></section>
+          <section id="pilot-error" class="panel fault" hidden><div class="panel-title"><h2>Pilot paused</h2></div><div class="panel-body"><p id="pilot-message"></p><div class="inline-actions"><button id="retry">Retry pilot</button><button id="abort">Abort match</button></div></div></section>
+          <section id="report" class="panel" hidden><div class="panel-title"><h2>Round report</h2><span id="report-no"></span></div><div id="events" class="panel-body"></div><details id="round-detail"><summary>Inspect round data</summary><pre id="round-json"></pre></details></section>
+        </aside>
+      </div>
+    </section>
+    <p id="notice" role="status" hidden></p>
+  </main>
+  <dialog id="history-dialog"><div class="dialog-head"><div class="kicker">Records</div><button class="close-dialog" aria-label="Close archive">×</button></div><h2>Match archive</h2><p>Resume an active match or replay a finished one.</p><div id="match-list"></div></dialog>
+  <dialog id="end-dialog"><div class="dialog-head"><h2>End this match?</h2><button class="close-dialog" aria-label="Cancel">×</button></div><p>The arena will stop accepting orders and save completed rounds in the archive. A Luna turn already in progress may take a moment to finish.</p><div class="inline-actions"><button id="keep-live" autofocus>Keep playing</button><button id="confirm-end">End match</button></div></dialog>
+  <dialog id="rules-dialog"><div class="dialog-head"><div class="kicker">Rules of play</div><button class="close-dialog" aria-label="Close field guide">×</button></div><h2>Field guide</h2>
+    <dl><dt>Movement</dt><dd>Plot up to four horizontal or vertical steps. Each completed step costs one pressure. Walls and repeated cells are off limits. Opposing tanks that try to swap cells or claim the same cell stop short.</dd>
+    <dt>Cover &amp; attacks</dt><dd>An attack costs three pressure, even if it misses. After movement, a clear shot within five grid steps deals two hull damage. A wall touching the line between tank centers blocks the shot.</dd>
+    <dt>Pressure</dt><dd>Both tanks start with six pressure and regain three each round, up to six. Budget for the entire planned route and action before locking.</dd>
+    <dt>Relays &amp; victory</dt><dd>Finish a round alone on the active relay to score one point. A contested or empty relay scores nothing. The active zone shifts every two rounds. Reach three points or destroy the other tank. At the twelve-round limit, points decide, then hull.</dd>
+    <dt>Map controls</dt><dd>Click or tap a reachable cell to use the suggested route. Choose Draw path to select individual cells. On a keyboard, focus the map, move with the arrow keys and press Enter to select. All destinations are also available in the route list.</dd></dl>
+  </dialog>
+</body>
+</html>

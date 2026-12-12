@@ -1,0 +1,275 @@
+"""Pilots read a frozen planning snapshot and return one order for their own seat."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Final
+
+from .rules import (
+    ATTACK_COST,
+    DAMAGE,
+    RANGE,
+    Action,
+    Cell,
+    Order,
+    State,
+    board,
+    goals_for,
+    options,
+    preview,
+    validate_order,
+)
+
+LUNA_MODEL: Final = "gpt-6-luna"
+_TIMEOUT_SECONDS: Final = 90
+_PUBLIC_STATE_FIELDS: Final = frozenset(
+    {"red", "blue", "redHull", "blueHull", "redPressure", "bluePressure", "redScore", "blueScore"}
+)
+
+# Homogeneous arrays express [x,y] in the provider's structured output dialect.
+_ORDER_SCHEMA: Final = {
+    "type": "object",
+    "properties": {
+        "path": {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}},
+        "action": {"type": "string", "enum": ["Hold", "Attack"]},
+    },
+    "required": ["path", "action"],
+    "additionalProperties": False,
+}
+_DISABLED_FEATURES: Final = (
+    "shell_tool",
+    "unified_exec",
+    "multi_agent",
+    "multi_agent_v2",
+    "apps",
+    "plugins",
+    "browser_use",
+    "computer_use",
+    "image_generation",
+    "view_image",
+)
+
+
+class PilotError(RuntimeError):
+    """An order could not be obtained. The caller may pause and offer a retry."""
+
+
+def luna_available() -> bool:
+    return shutil.which("codex") is not None
+
+
+def _distance(first: Cell, second: Cell) -> int:
+    return abs(first[0] - second[0]) + abs(first[1] - second[1])
+
+
+def scripted_order(number: int, state: State, seat: str) -> Order:
+    """An objective pilot that considers cover, affordable shots, and the approaching relay."""
+    routes = options(number, state, seat)
+    start = state.red if seat == "red" else state.blue
+    enemy = state.blue if seat == "red" else state.red
+    pressure = state.redPressure if seat == "red" else state.bluePressure
+    enemy_pressure = state.bluePressure if seat == "red" else state.redPressure
+    hull = state.redHull if seat == "red" else state.blueHull
+    enemy_hull = state.blueHull if seat == "red" else state.redHull
+    points = state.redScore - state.blueScore if seat == "red" else state.blueScore - state.redScore
+    goals, next_goals = goals_for(number), goals_for(number + 1)
+    best = Order(path=(), action="Hold")
+    high_score = float("-inf")
+    for route in routes:
+        if route["contested"]:
+            continue
+        hold = Order.model_validate({"path": route["path"], "action": "Hold"})
+        end = hold.path[-1] if hold.path else start
+        view = preview(number, state, seat, hold)
+        exposed = view["canHit"] is True
+        shoot = exposed and len(hold.path) + ATTACK_COST <= pressure
+        action: Action = "Attack" if shoot else "Hold"
+        score = -3.0 * min(_distance(end, goal) for goal in goals) - len(hold.path) * 0.35
+        if end in goals:
+            score += 7
+        if goals != next_goals:
+            score -= 0.8 * min(_distance(end, goal) for goal in next_goals)
+        if shoot:
+            score += 5 if enemy_hull > DAMAGE else 20
+        if exposed and enemy_pressure >= ATTACK_COST:
+            if hull <= DAMAGE and not (shoot and enemy_hull <= DAMAGE and points >= 0):
+                score -= 100
+            elif not shoot:
+                score -= 18
+            else:
+                score -= 3
+        if view["blocker"] is not None and _distance(end, enemy) <= RANGE + 1:
+            score += 1.5
+        if score > high_score:
+            high_score = score
+            best = Order(path=hold.path, action=action)
+    return best
+
+
+def _luna_prompt(number: int, state: State, seat: str) -> str:
+    destinations = []
+    pressure = state.redPressure if seat == "red" else state.bluePressure
+    for route in options(number, state, seat):
+        hold = Order.model_validate({"path": route["path"], "action": "Hold"})
+        view = preview(number, state, seat, hold)
+        destinations.append(
+            {
+                "end": route["end"],
+                "path": route["path"],
+                "crossesEnemy": route["contested"],
+                "shotIfEnemyStays": view["canHit"],
+                "wallIfEnemyStays": view["blocker"],
+                "canPayForAttack": len(hold.path) + ATTACK_COST <= pressure,
+            }
+        )
+    observation = {
+        "seat": seat,
+        "round": number,
+        "state": state.model_dump(include=set(_PUBLIC_STATE_FIELDS)),
+        "board": board(),
+        "activeGoal": sorted(goals_for(number)),
+        "nextRoundGoal": sorted(goals_for(number + 1)),
+        "routes": destinations,
+    }
+    return (
+        "Play your own tank in the abstract board game Steel Onslaught. Win the match. "
+        "The other pilot is independently choosing this round and both paths move at once. "
+        "If tanks swap or collide, movement stops. After movement Attack fires at the enemy's "
+        "actual end cell. A wall touching the line between the cells blocks the shot. "
+        "Only a surviving tank alone in the active goal scores one point. "
+        "Use the board limits, scoring rules and pressure shown. Routes give one suggested "
+        "path to each destination and a forecast if the enemy stays still. You may use any "
+        "legal simple orthogonal path. Return the visited [x,y] cells in order, excluding "
+        "the starting cell. Return [] to stay. Use only the observation and answer directly "
+        "with one order.\n" + json.dumps(observation, separators=(",", ":"))
+    )
+
+
+def _failure(diagnostic: str) -> PilotError:
+    detail = diagnostic.lower()
+    if any(word in detail for word in ("401", "unauthorized", "not logged in", "sign in", "login")):
+        return PilotError("Luna sign-in failed. Run codex login on the game host, then retry.")
+    if any(word in detail for word in ("429", "rate limit", "usage limit", "quota")):
+        return PilotError("Luna reached its usage limit. Retry when the account has capacity.")
+    return PilotError(
+        "Luna could not return an order. Check the host network, Codex CLI version and "
+        "account access to gpt-6-luna, then retry."
+    )
+
+
+def _run_luna(executable: str, directory: Path, prompt: str) -> str:
+    schema = directory / "order.schema.json"
+    answer = directory / "order.json"
+    schema.write_text(json.dumps(_ORDER_SCHEMA), encoding="utf-8")
+    command = [
+        executable,
+        "--no-daemon",
+        "exec",
+        "--ignore-user-config",
+        "-m",
+        LUNA_MODEL,
+        "--ephemeral",
+        "-s",
+        "read-only",
+        "--skip-git-repo-check",
+        "--color",
+        "never",
+        "-c",
+        'approval_policy="never"',
+        "-c",
+        "project_doc_max_bytes=0",
+        "-c",
+        'web_search="disabled"',
+        "-c",
+        "features={" + ",".join(f"{feature}=false" for feature in _DISABLED_FEATURES) + "}",
+        "--output-schema",
+        str(schema),
+        "-o",
+        str(answer),
+        "-",
+    ]
+    # The CLI reads its existing login. Other application and repository credentials
+    # are excluded from the environment of the external process.
+    environment = {
+        name: os.environ[name]
+        for name in (
+            "HOME",
+            "PATH",
+            "USER",
+            "LOGNAME",
+            "CODEX_HOME",
+            "LANG",
+            "SYSTEMROOT",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "USERPROFILE",
+        )
+        if name in os.environ
+    }
+    environment["TMPDIR"] = str(directory)
+    with subprocess.Popen(
+        command,
+        cwd=directory,
+        env=environment,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        start_new_session=os.name == "posix",
+    ) as child:
+        try:
+            _, diagnostic = child.communicate(prompt, timeout=_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            if os.name == "posix":
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                child.kill()
+            child.communicate()
+            raise PilotError("Luna timed out. Check the host connection and retry.") from None
+    if child.returncode:
+        raise _failure(diagnostic)
+    model = next(
+        (
+            line.partition(":")[2].strip()
+            for line in diagnostic.splitlines()
+            if line.startswith("model:")
+        ),
+        None,
+    )
+    if model != LUNA_MODEL:
+        raise PilotError("Codex did not confirm gpt-6-luna. Check model access and retry.")
+    if not answer.is_file() or answer.stat().st_size > 4096:
+        raise PilotError("Luna returned no usable order. Retry this seat.")
+    return answer.read_text(encoding="utf-8", errors="replace")
+
+
+def luna_order(number: int, state: State, seat: str) -> Order:
+    """Make a fresh, independent authenticated request. All retries are explicit."""
+    executable = shutil.which("codex")
+    if executable is None:
+        raise PilotError("Install the Codex CLI on the game host, run codex login, then retry.")
+    prompt = _luna_prompt(number, state, seat)
+    try:
+        with tempfile.TemporaryDirectory(prefix="steel-luna-") as scratch:
+            response = _run_luna(executable, Path(scratch), prompt)
+    except OSError as exc:
+        raise PilotError(
+            "Luna could not run the Codex CLI. Check the installation and retry."
+        ) from exc
+    try:
+        order = Order.model_validate_json(response)
+        validate_order(state, seat, order)
+    except ValueError:
+        raise PilotError("Luna returned an illegal order. Retry this seat.") from None
+    return order

@@ -4,7 +4,25 @@ Steampunk tactical mech battle — event-bus-native, replayable, contract-driven
 
 Built on OmniNode primitives: event-sourced workflows, reducer-owned state, effect-node UI projections, deterministic replay.
 
-## Play a match
+## Play Switchyard Relay (V2)
+
+On macOS, double-click **Play Steel Onslaught V2.command** in this checkout.
+With uv installed, the same launcher command works from the repository root.
+
+```sh
+uv run --frozen so v2
+```
+
+The launcher opens a local browser window. First launch installs the locked dependencies.
+Keep the launcher running while playing or watching.
+
+- **Play a match** puts you in the red tank against the offline blue pilot. Choose a destination or draw up to four steps. The preview assumes Blue holds still. Lock your order to reveal both routes, cover, damage and relay points.
+- **Watch Luna vs Luna** starts two fresh, independent pilots using the installed Codex CLI and its signed-in account with access to `gpt-6-luna`. Each pilot submits a new order every round. Provider delays show as pending orders. A failed pilot can be retried from the match.
+- **Match archive** reopens a match by ID. A finished match can be replayed round by round, including its movement, blocked shots and score changes. Saved matches live in `~/.steel-onslaught/v2/`. Use `--data-dir` to select another directory.
+
+The active relay switches sides every two rounds. End a round alone on its marked tiles to score. Three points or a surviving tank after an elimination wins.
+
+## Play the original game
 
 One command. No flags. A person can clone this repo and watch two visibly
 different AI pilots fight on the 60x60 board.

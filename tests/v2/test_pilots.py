@@ -1,0 +1,203 @@
+"""Offline pilot play and the boundary between board observations and the external Luna client."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from steel_onslaught.v2 import pilots
+from steel_onslaught.v2.rules import (
+    ROUND_LIMIT,
+    Action,
+    Order,
+    Round,
+    next_state,
+    resolve_round,
+    start_state,
+    validate_order,
+)
+
+pytestmark = pytest.mark.unit
+
+
+def _install_test_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, program: str) -> None:
+    executable = tmp_path / "codex"
+    executable.write_text(f"#!{sys.executable}\n" + program, encoding="utf-8")
+    executable.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+
+def test_projected_public_observation_uses_the_seats_own_routes() -> None:
+    state = start_state()
+    for seat, start in (("red", state.red), ("blue", state.blue)):
+        observation = json.loads(pilots._luna_prompt(1, state, seat).split("\n")[-1])
+        assert set(observation) == {
+            "round",
+            "seat",
+            "state",
+            "board",
+            "activeGoal",
+            "nextRoundGoal",
+            "routes",
+        }
+        assert observation["seat"] == seat
+        assert observation["state"] == state.model_dump(mode="json")
+        assert observation["routes"][0]["end"] == list(start)
+        for route in observation["routes"]:
+            validate_order(
+                state, seat, Order.model_validate({"path": route["path"], "action": "Hold"})
+            )
+
+
+def test_external_request_is_independent_constrained_and_cleaned_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # This executable is a fixture for the CLI protocol. Each response must pass the
+    # same referee used by live model calls, human clicks, and scripted moves.
+    seen = tmp_path / "workdirs"
+    monkeypatch.setenv("GITHUB_TOKEN", "mock-game-owner-token")
+    _install_test_cli(
+        tmp_path,
+        monkeypatch,
+        f"""
+import json, os, sys
+from pathlib import Path
+args = sys.argv
+assert args[args.index("-m")+1] == "gpt-6-luna"
+assert args[args.index("-s")+1] == "read-only"
+assert "--ignore-user-config" in args and "--ephemeral" in args
+assert "shell_tool=false" in " ".join(args) and "apps=false" in " ".join(args)
+assert "GITHUB_TOKEN" not in os.environ
+assert Path.cwd().samefile(os.environ["TMPDIR"])
+assert oct(Path.cwd().stat().st_mode & 0o777) == '0o700'
+assert Path(args[args.index("--output-schema")+1]).exists()
+with open({os.fspath(seen)!r}, "a") as trace:
+    trace.write(os.getcwd()+"\\n")
+obs = json.loads(sys.stdin.read().split("\\n")[-1])
+answer = {{"path": obs["routes"][1]["path"], "action": "Hold"}}
+Path(args[args.index("-o")+1]).write_text(json.dumps(answer))
+print("model: gpt-6-luna", file=sys.stderr)
+""",
+    )
+    assert pilots.luna_available()
+    state = start_state()
+    for seat in ("red", "blue"):
+        order = pilots.luna_order(1, state, seat)
+        assert len(order.path) == 1
+        validate_order(state, seat, order)
+    workdirs = seen.read_text().splitlines()
+    assert len(set(workdirs)) == 2
+    assert all(not Path(path).exists() for path in workdirs)
+
+
+@pytest.mark.parametrize(
+    ("answer", "model", "message"),
+    [
+        ('{"path":[[5,6]],"action":"Hold"}', "gpt-6-luna", "illegal order"),
+        ('{"path":[],"action":"Ignore","detail":"internal"}', "gpt-6-luna", "illegal order"),
+        ("bad json", "gpt-6-luna", "illegal order"),
+        ('{"path":[],"action":"Hold"}', "other-model", "did not confirm"),
+    ],
+)
+def test_invalid_response_pauses_without_substituting_a_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str, model: str, message: str
+) -> None:
+    _install_test_cli(
+        tmp_path,
+        monkeypatch,
+        f"""
+import sys
+from pathlib import Path
+sys.stdin.read()
+Path(sys.argv[sys.argv.index("-o")+1]).write_text({answer!r})
+print("model: " + {model!r}, file=sys.stderr)
+""",
+    )
+    with pytest.raises(pilots.PilotError, match=message):
+        pilots.luna_order(1, start_state(), "red")
+
+
+def test_missing_client_and_signin_failure_are_actionable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert not pilots.luna_available()
+    with pytest.raises(pilots.PilotError, match="Install the Codex CLI"):
+        pilots.luna_order(1, start_state(), "blue")
+
+    _install_test_cli(
+        tmp_path,
+        monkeypatch,
+        """
+import sys
+print("401 unauthorized, private diagnostics", file=sys.stderr)
+sys.exit(1)
+""",
+    )
+    with pytest.raises(pilots.PilotError, match="codex login") as error:
+        pilots.luna_order(1, start_state(), "blue")
+    assert "private diagnostics" not in str(error.value)
+
+
+def test_timed_out_pilot_pauses_and_discards_its_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pilots, "_TIMEOUT_SECONDS", 0.4)
+    seen = tmp_path / "workdir"
+    _install_test_cli(
+        tmp_path,
+        monkeypatch,
+        f"""
+import time
+from pathlib import Path
+Path({os.fspath(seen)!r}).write_text(str(Path.cwd()))
+time.sleep(10)
+""",
+    )
+    with pytest.raises(pilots.PilotError, match="timed out"):
+        pilots.luna_order(1, start_state(), "red")
+    assert not Path(seen.read_text()).exists()
+
+
+def _camp(action: Action) -> list[Round]:
+    state = start_state()
+    records = []
+    for number in range(1, ROUND_LIMIT + 1):
+        blue = pilots.scripted_order(number, state, "blue")
+        assert blue == pilots.scripted_order(number, state, "blue")
+        row = resolve_round(number, state, Order(path=(), action=action), blue)
+        records.append(row)
+        if row.result:
+            return records
+        state = next_state(row.end)
+    raise AssertionError("The game exceeded its round limit.")
+
+
+def test_stationary_fire_is_answered_and_passive_camping_loses() -> None:
+    shots = _camp("Attack")
+    assert not str(shots[-1].result).startswith("Red wins")
+    assert any(r.start.blueHull <= 2 and r.paths.blue and not r.sight.canHit for r in shots)
+    assert _camp("Hold")[-1].result == "Blue wins by elimination."
+
+
+def test_covered_advance_can_win_against_the_default_pilot_without_a_shot() -> None:
+    # Winning human orders from a playtest. Red crosses between scoring cells as the relay turns.
+    state = start_state()
+    routes = {
+        1: ((5, 7), (4, 7), (4, 6)),
+        4: ((4, 7), (4, 8)),
+        5: ((4, 7), (4, 6)),
+    }
+    for number in range(1, 10):
+        red = Order(path=routes.get(number, ()), action="Hold")
+        blue = pilots.scripted_order(number, state, "blue")
+        row = resolve_round(number, state, red, blue)
+        if number in (1, 5):
+            assert blue.action == "Attack"
+            assert row.sight.blocker == (5, 6)
+            assert row.end.redScore == state.redScore + 1
+        state = next_state(row.end)
+    assert row.result == "Red wins by controlling the objective."
+    assert (state.redScore, state.blueScore, state.redHull, state.blueHull) == (3, 2, 6, 6)
