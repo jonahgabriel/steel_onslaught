@@ -1,0 +1,118 @@
+"""Exercise a packaged game through its installed CLI and public loopback API."""
+
+import json
+import re
+import signal
+import subprocess
+import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+from typing import Any
+from urllib.request import Request, urlopen
+from uuid import uuid4
+from zipfile import ZipFile
+
+
+@contextmanager
+def launched(executable: Path, data: Path) -> Iterator[str]:
+    log = data.parent / "console.log"
+    with log.open("w") as output:
+        process = subprocess.Popen(
+            [str(executable), "v2", "--no-browser", "--port", "0", "--data-dir", str(data)],
+            cwd=data.parent,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        )
+    try:
+        deadline = monotonic() + 30
+        while monotonic() < deadline and process.poll() is None:
+            match = re.search(r"http://127\.0\.0\.1:\d+/", log.read_text())
+            if match:
+                yield match[0].rstrip("/")
+                return
+            sleep(0.1)
+        raise RuntimeError(f"Game failed to launch: {log.read_text()}")
+    finally:
+        if process.poll() is None:
+            process.send_signal(signal.SIGINT)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+
+
+def api(
+    origin: str, route: str, payload: dict[str, Any] | None = None, token: str = ""
+) -> dict[str, Any]:
+    data = json.dumps(payload).encode() if payload is not None else None
+    headers = {"Content-Type": "application/json", "X-SO-Token": token, "Origin": origin}
+    with urlopen(Request(origin + route, data=data, headers=headers), timeout=8) as response:
+        body = json.load(response)
+    if not isinstance(body, dict):
+        raise ValueError(f"Expected an object from {route}")
+    return body
+
+
+def play(origin: str) -> dict[str, Any]:
+    token = api(origin, "/api/bootstrap")["token"]
+    game = api(origin, "/api/matches", {"mode": "human"}, token)
+    route = f"/api/matches/{game['id']}"
+    deadline = monotonic() + 45
+    submitted = set()
+    while monotonic() < deadline:
+        game = api(origin, route)
+        if game["status"] == "finished":
+            assert game["result"] and game["rounds"]
+            assert game["rounds"][-1]["result"] == game["result"]
+            return game
+        assert game["status"] == "playing" and not game["pilotError"], game
+        number = game["round"]
+        if number not in submitted:
+            goals = game["phaseGoals"]
+            choice = min(
+                game["options"],
+                key=lambda option: (
+                    min(abs(option["end"][0] - x) + abs(option["end"][1] - y) for x, y in goals),
+                    len(option["path"]),
+                ),
+            )
+            order = {"round": number, "path": choice["path"], "action": "Hold"}
+            preview = api(origin, route + "/preview", order, token)
+            assert preview["path"] == choice["path"] and preview["end"] == choice["end"]
+            api(origin, route + "/order", {**order, "commandId": str(uuid4())}, token)
+            submitted.add(number)
+        sleep(0.1)
+    raise RuntimeError(f"Game did not finish within 45s: {game['id']}, round {game['round']}")
+
+
+def main() -> None:
+    wheel, executable = (Path(argument).resolve(strict=True) for argument in sys.argv[1:])
+    assets = {"/": "index.html", "/style.css": "style.css", "/app.js": "app.js"}
+    with ZipFile(wheel) as archive:
+        content = {
+            endpoint: archive.read(f"steel_onslaught/v2/web/{name}")
+            for endpoint, name in assets.items()
+        }
+        assert all(content.values())
+    with TemporaryDirectory() as temporary:
+        data = Path(temporary) / "saved"
+        with launched(executable, data) as origin:
+            for endpoint, expected in content.items():
+                with urlopen(origin + endpoint, timeout=5) as response:
+                    assert response.read() == expected
+            game = play(origin)
+        with launched(executable, data) as origin:
+            matches = api(origin, "/api/matches")["matches"]
+            assert any(m["id"] == game["id"] and m["status"] == "finished" for m in matches)
+            replay = api(origin, f"/api/matches/{game['id']}")
+            assert replay["rounds"] == game["rounds"] and replay["result"] == game["result"]
+        print(f"{wheel.name}: {len(content)} packaged web assets served.")
+        print(f"Finished {len(game['rounds'])} rounds: {game['result']} Replay survived restart.")
+
+
+if __name__ == "__main__":
+    main()

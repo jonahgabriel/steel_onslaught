@@ -1,8 +1,13 @@
-name: CI
+name: Steel Onslaught V2 pre-PR verification
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: [codex/steel-v2-prepr-proof]
+
+permissions:
+  contents: read
+
+env:
+  GAME_SHA: 131500a1985d26588f22f1600e64d69d93f2c7f5
 
 jobs:
   # Python lint + type-check + backend test suite.
@@ -11,13 +16,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+          ref: ${{ env.GAME_SHA }}
           # Full history: the learn e2e suite AND the evidence tamper-guard test
           # diff files against the merge base with origin/main, which a shallow
           # clone cannot resolve.
           fetch-depth: 0
       - uses: astral-sh/setup-uv@v3
         with:
-          enable-cache: true
+          enable-cache: false
       - name: Set up Python
         run: uv python install 3.12
       - name: Install
@@ -28,8 +35,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
       - name: Install frontend deps
         run: npm ci
         working-directory: frontend
@@ -63,11 +68,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.GAME_SHA }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
       - name: Install frontend deps
         run: npm ci
         working-directory: frontend
@@ -94,6 +100,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.GAME_SHA }}
       - name: Sanitization gate
         run: python3 scripts/check_sanitization.py --all
 
@@ -104,12 +113,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ env.GAME_SHA }}
       - uses: astral-sh/setup-uv@v3
         with:
-          enable-cache: true
+          enable-cache: false
       - name: Set up Python
         run: uv python install 3.12
       - name: Install (core deps only)
         run: uv sync
       - name: Evidence schema gate
         run: uv run python scripts/check_evidence_schema.py
+
+  installed-game:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the wheel smoke test
+        uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - name: Check out the published game revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GAME_SHA }}
+          path: game
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: false
+      - name: Install the locked interpreter
+        run: uv python install 3.12
+      - name: Build a wheel and install it into a new isolated environment
+        working-directory: game
+        run: |
+          test "$(git rev-parse HEAD)" = "$GAME_SHA"
+          uv build --wheel --out-dir "$RUNNER_TEMP/wheel"
+          uv export --quiet --locked --no-dev --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/runtime.txt"
+          uv venv --python 3.12 "$RUNNER_TEMP/steel-install"
+          uv pip install --python "$RUNNER_TEMP/steel-install/bin/python" -r "$RUNNER_TEMP/runtime.txt" "$RUNNER_TEMP"/wheel/*.whl
+      - name: Run the installed CLI, finish a match and recover its replay
+        run: |
+          cd "$RUNNER_TEMP"
+          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_v2_wheel_smoke.py" "$RUNNER_TEMP"/wheel/*.whl "$RUNNER_TEMP/steel-install/bin/so"
