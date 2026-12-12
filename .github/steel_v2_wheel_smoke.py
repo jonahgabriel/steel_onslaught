@@ -185,6 +185,35 @@ def check_squad_grid(origin: str, page: Page) -> None:
         )
 
 
+def check_squad_guilds(origin: str, page: Page, report: dict[str, Any]) -> None:
+    page.goto(origin + "/squad-grid")
+    page.locator("#size").fill("40")
+    page.locator("#guild-setup summary").click()
+    page.get_by_label("Red guild", exact=True).select_option("courier-p2")
+    page.get_by_label("Blue guild", exact=True).select_option("foundry-p2")
+    with page.expect_response(re.compile(re.escape(origin + "/api/squad-grid?") + ".*")) as read:
+        page.get_by_role("button", name="Run trial").click()
+    response = read.value
+    assert response.ok
+    trial = response.json()
+    assert trial["board"]["size"] == 40
+    for key in ("guilds", "effectiveStats", "initial", "rounds", "winner", "reason"):
+        assert trial[key] == report[key], f"CLI and browser API differ on {key}"
+    for label in ("Courier +2", "Foundry +2"):
+        expect(page.locator("#active-guilds")).to_contain_text(label)
+    for tank, stats in trial["effectiveStats"].items():
+        roster = page.locator(f'#roster [data-id="{tank}"]')
+        expect(roster).to_contain_text(f"{stats['max_steps']} steps")
+        expect(roster).to_contain_text(f"{stats['attack_cost']} pressure/shot")
+        expect(roster).to_contain_text(f"{stats['max_hull']} max hull")
+    page.locator("#timeline").press("End")
+    expect(page.locator("#outcome")).to_have_attribute("data-winner", trial["winner"])
+    expect(page.locator("#outcome")).to_have_attribute("data-reason", trial["reason"])
+    print(
+        "Installed guild selectors matched every public CLI round with Courier +2 and Foundry +2."
+    )
+
+
 def check_featured_replay(origin: str, page: Page, recording: dict[str, Any]) -> None:
     page.goto(origin)
     play_recording = page.get_by_role("link", name="Watch 2v2 Luna replay")
@@ -221,7 +250,9 @@ def check_featured_replay(origin: str, page: Page, recording: dict[str, Any]) ->
 
 
 def main() -> None:
-    wheel, executable = (Path(argument).resolve(strict=True) for argument in sys.argv[1:])
+    wheel, executable, guild_report = (
+        Path(argument).resolve(strict=True) for argument in sys.argv[1:]
+    )
     assets = {
         "/": "index.html",
         "/style.css": "style.css",
@@ -249,6 +280,9 @@ def main() -> None:
                 try:
                     game = play(origin, browser.new_page())
                     check_squad_grid(origin, browser.new_page())
+                    check_squad_guilds(
+                        origin, browser.new_page(), json.loads(guild_report.read_bytes())
+                    )
                     check_featured_replay(origin, browser.new_page(), recording)
                 finally:
                     browser.close()

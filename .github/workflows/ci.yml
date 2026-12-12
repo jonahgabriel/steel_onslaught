@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  GAME_SHA: 693a819709d490c470d65a907bae02745e69e191
+  GAME_SHA: d6633ad9c9ef0b7cefd2ed888338addede621384
 
 jobs:
   # Python lint + type-check + backend test suite.
@@ -160,6 +160,10 @@ jobs:
           "$RUNNER_TEMP/steel-install/bin/so" squad-experiment --grid-size 40 --pilot scripted --output "$RUNNER_TEMP/squad-40.json"
           "$RUNNER_TEMP/steel-install/bin/so" squad-experiment --grid-size 64 --selection-only --pilot scripted --output "$RUNNER_TEMP/squad-64.json"
           uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_squad_wheel_proof.py" "$RUNNER_TEMP/squad-results.json" "$RUNNER_TEMP/squad-40.json" "$RUNNER_TEMP/squad-64.json" "$RUNNER_TEMP/steel-install/bin/so"
+      - name: Exercise installed guild YAML, pressure charges and original neutral trajectory
+        run: |
+          cd "$RUNNER_TEMP"
+          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_guild_wheel_proof.py" "$RUNNER_TEMP/steel-install/bin/so" "$RUNNER_TEMP/guild-results.json"
       - name: Set up the browser test client separately from the installed game
         working-directory: game
         run: |
@@ -168,4 +172,4 @@ jobs:
       - name: Read the active relay, finish a match and recover its replay
         run: |
           cd "$RUNNER_TEMP"
-          uv run --no-project --python "$GITHUB_WORKSPACE/game/.venv/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_v2_wheel_smoke.py" "$RUNNER_TEMP"/wheel/*.whl "$RUNNER_TEMP/steel-install/bin/so"
+          uv run --no-project --python "$GITHUB_WORKSPACE/game/.venv/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_v2_wheel_smoke.py" "$RUNNER_TEMP"/wheel/*.whl "$RUNNER_TEMP/steel-install/bin/so" "$RUNNER_TEMP/guild-results.json"
