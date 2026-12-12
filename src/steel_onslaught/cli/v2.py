@@ -1,6 +1,7 @@
 """Launch the local Switchyard Relay operator console."""
 
 import webbrowser
+from functools import partial
 from pathlib import Path
 
 import click
@@ -20,13 +21,20 @@ import click
     default=lambda: Path.home() / ".steel-onslaught" / "v2",
     help="Directory for saved matches.",
 )
+@click.option(
+    "--codex-home",
+    type=click.Path(file_okay=False, path_type=Path, resolve_path=True),
+    envvar="CODEX_HOME",
+    help="Use a specific Codex profile directory for the Luna pilots.",
+)
 @click.option("--browser/--no-browser", default=True, help="Open the local game in a browser.")
-def v2_command(port: int, data_dir: Path, browser: bool) -> None:
+def v2_command(port: int, data_dir: Path, codex_home: Path | None, browser: bool) -> None:
     """Play Switchyard Relay, watch Luna pilots, or replay a saved match."""
+    from steel_onslaught.v2.pilots import luna_order
     from steel_onslaught.v2.server import GameAlreadyRunningError, make_server, running_game_port
 
     try:
-        server = make_server(data_dir, port)
+        server = make_server(data_dir, port, luna_pilot=partial(luna_order, codex_home=codex_home))
     except GameAlreadyRunningError as exc:
         active_port = running_game_port(data_dir)
         if active_port is None:

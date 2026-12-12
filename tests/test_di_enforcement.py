@@ -92,15 +92,15 @@ _APPROVED_CALLS = Counter(
             "steel_onslaught.pilots.predictive.PredictivePilot",
         ): 1,
         (
-            "build_runtime_dependencies",
+            "build_event_factory",
             "steel_onslaught.match.composition.SystemClock",
         ): 1,
         (
-            "build_runtime_dependencies",
+            "build_event_factory",
             "steel_onslaught.match.composition.SystemIdentityProvider",
         ): 1,
         (
-            "build_runtime_dependencies",
+            "build_event_factory",
             "steel_onslaught.events.factory.EventFactory",
         ): 1,
         (

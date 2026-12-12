@@ -93,6 +93,9 @@ def test_external_request_is_independent_constrained_and_cleaned_up(
     # This executable is a fixture for the CLI protocol. Each response must pass the
     # same referee used by live model calls, human clicks, and scripted moves.
     seen = tmp_path / "workdirs"
+    injected_home = tmp_path / "profile"
+    injected_home.mkdir()
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "ambient-profile"))
     monkeypatch.setenv("GITHUB_TOKEN", "mock-game-owner-token")
     _install_test_cli(
         tmp_path,
@@ -106,12 +109,18 @@ assert args[args.index("-s")+1] == "read-only"
 assert "--ignore-user-config" in args and "--ephemeral" in args
 assert "shell_tool=false" in " ".join(args) and "apps=false" in " ".join(args)
 assert "GITHUB_TOKEN" not in os.environ
+assert os.environ["HOME"] == {str(Path.home())!r}
+assert os.environ["PATH"] == os.pathsep.join(({str(tmp_path)!r}, os.defpath))
 assert Path.cwd().samefile(os.environ["TMPDIR"])
 assert oct(Path.cwd().stat().st_mode & 0o777) == '0o700'
 assert Path(args[args.index("--output-schema")+1]).exists()
 with open({os.fspath(seen)!r}, "a") as trace:
     trace.write(os.getcwd()+"\\n")
 obs = json.loads(sys.stdin.read().split("\\n")[-1])
+if obs["seat"] == "red":
+    assert "CODEX_HOME" not in os.environ
+else:
+    assert os.environ["CODEX_HOME"] == {str(injected_home)!r}
 answer = {{"order": obs["routes"][1]["holdChoice"]}}
 schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
 assert answer["order"] in schema["properties"]["order"]["enum"]
@@ -122,7 +131,9 @@ print("model: gpt-6-luna", file=sys.stderr)
     assert pilots.luna_available()
     state = start_state()
     for seat in ("red", "blue"):
-        order = pilots.luna_order(1, state, seat)
+        order = pilots.luna_order(
+            1, state, seat, codex_home=injected_home if seat == "blue" else None
+        )
         assert len(order.path) == 1
         validate_order(state, seat, order)
     workdirs = seen.read_text().splitlines()

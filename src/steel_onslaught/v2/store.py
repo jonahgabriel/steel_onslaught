@@ -17,7 +17,6 @@ from steel_onslaught.events.envelope import ModelSOEventEnvelope, ModelSOEventSu
 from steel_onslaught.events.factory import EventFactory
 from steel_onslaught.immutable import thaw_json_mapping
 from steel_onslaught.ledger.codec import dump_persisted_event, load_persisted_event
-from steel_onslaught.match.composition import SystemClock, SystemIdentityProvider
 from steel_onslaught.v2 import rules
 from steel_onslaught.v2.pilots import LUNA_MODEL
 
@@ -179,7 +178,7 @@ class _Match:
 class MatchStore:
     """One local operator, one SQLite file. No in-process match or receipt state."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, event_factory: EventFactory) -> None:
         self.path = path
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
@@ -188,7 +187,7 @@ class MatchStore:
             pass
         else:
             os.close(fd)
-        self._factory = EventFactory(clock=SystemClock(), identities=SystemIdentityProvider())
+        self._factory = event_factory
         self._content = {
             "version": _VERSION,
             "board": rules.board(),

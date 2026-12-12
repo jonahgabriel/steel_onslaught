@@ -186,7 +186,13 @@ def _failure(diagnostic: str) -> PilotError:
     )
 
 
-def _run_luna(executable: str, directory: Path, prompt: str, choices: dict[str, Order]) -> str:
+def _run_luna(
+    executable: Path,
+    directory: Path,
+    prompt: str,
+    choices: dict[str, Order],
+    codex_home: Path | None,
+) -> str:
     schema = directory / "order.schema.json"
     answer = directory / "order.json"
     output_schema = {
@@ -197,7 +203,7 @@ def _run_luna(executable: str, directory: Path, prompt: str, choices: dict[str, 
     }
     schema.write_text(json.dumps(output_schema), encoding="utf-8")
     command = [
-        executable,
+        str(executable),
         "--no-daemon",
         "exec",
         "--ignore-user-config",
@@ -223,25 +229,15 @@ def _run_luna(executable: str, directory: Path, prompt: str, choices: dict[str, 
         str(answer),
         "-",
     ]
-    # The CLI reads its existing login. Other application and repository credentials
-    # are excluded from the environment of the external process.
+    # Start from a clean execution context. The CLI owns the signed-in account;
+    # deployments with a separate profile supply its location at the launch boundary.
     environment = {
-        name: os.environ[name]
-        for name in (
-            "HOME",
-            "PATH",
-            "USER",
-            "LOGNAME",
-            "CODEX_HOME",
-            "LANG",
-            "SYSTEMROOT",
-            "LOCALAPPDATA",
-            "APPDATA",
-            "USERPROFILE",
-        )
-        if name in os.environ
+        "HOME": str(Path.home()),
+        "PATH": os.pathsep.join((str(executable.parent), os.defpath)),
+        "TMPDIR": str(directory),
     }
-    environment["TMPDIR"] = str(directory)
+    if codex_home is not None:
+        environment["CODEX_HOME"] = str(codex_home.expanduser().resolve())
     with subprocess.Popen(
         command,
         cwd=directory,
@@ -283,7 +279,7 @@ def _run_luna(executable: str, directory: Path, prompt: str, choices: dict[str, 
     return answer.read_text(encoding="utf-8", errors="replace")
 
 
-def luna_order(number: int, state: State, seat: str) -> Order:
+def luna_order(number: int, state: State, seat: str, *, codex_home: Path | None = None) -> Order:
     """Make a fresh, independent authenticated request. All retries are explicit."""
     executable = shutil.which("codex")
     if executable is None:
@@ -292,7 +288,9 @@ def luna_order(number: int, state: State, seat: str) -> Order:
     prompt = _luna_prompt(number, state, seat, choices)
     try:
         with tempfile.TemporaryDirectory(prefix="steel-luna-") as scratch:
-            response = _run_luna(executable, Path(scratch), prompt, choices)
+            response = _run_luna(
+                Path(executable).absolute(), Path(scratch), prompt, choices, codex_home
+            )
     except OSError as exc:
         raise PilotError(
             "Luna could not run the Codex CLI. Check the installation and retry."

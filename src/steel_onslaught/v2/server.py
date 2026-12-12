@@ -23,6 +23,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
+from steel_onslaught.match.composition import build_event_factory
 from steel_onslaught.v2 import rules
 from steel_onslaught.v2.pilots import PilotError, luna_available, luna_order, scripted_order
 from steel_onslaught.v2.store import MatchStore
@@ -374,7 +375,8 @@ def make_server(
             ) from exc
         raise
     try:
-        game = Game(MatchStore(data_dir / "relay.sqlite3"), luna_pilot, has_luna, round_delay)
+        store = MatchStore(data_dir / "relay.sqlite3", event_factory=build_event_factory())
+        game = Game(store, luna_pilot, has_luna, round_delay)
         server = GameServer(port, game, lease, data_dir)
     except BaseException:
         lease.close()

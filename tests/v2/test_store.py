@@ -19,6 +19,7 @@ from unittest.mock import patch
 import pytest
 
 from steel_onslaught.ledger.codec import dump_persisted_event, load_persisted_event
+from steel_onslaught.match.composition import build_event_factory
 from steel_onslaught.v2 import rules
 from steel_onslaught.v2.store import MatchStore
 
@@ -27,13 +28,17 @@ _HOLD = rules.Order(action="Hold", path=())
 _RED = rules.Order(action="Attack", path=((4, 8),))
 
 
+def _open_store(path: Path) -> MatchStore:
+    return MatchStore(path, event_factory=build_event_factory())
+
+
 def test_private_lock_restart_stable_receipt_and_reveal(tmp_path: Path) -> None:
     path = tmp_path / "games.sqlite3"
-    store = MatchStore(path)
+    store = _open_store(path)
     match = store.create("human")
     opening = store.view(match)
     receipt = store.lock(match, "red", 1, "a-private-command", _RED)
-    resumed = MatchStore(path)
+    resumed = _open_store(path)
     pending = resumed.view(match)
     assert pending == {**opening, "ready": {"red": True, "blue": False}}
     assert "a-private-command" not in json.dumps(pending)
@@ -55,7 +60,7 @@ def test_private_lock_restart_stable_receipt_and_reveal(tmp_path: Path) -> None:
     assert resumed.lock(match, "red", 1, "a-private-command", _RED) == receipt
     with pytest.raises(ValueError, match="not accepting"):
         resumed.lock(match, "blue", 1, "late", _HOLD)
-    assert MatchStore(path).view(match) == after
+    assert _open_store(path).view(match) == after
     assert after["roster"]["red"]["type"] == "human"
     with closing(sqlite3.connect(path)) as db:
         encoded = [row[0] for row in db.execute("SELECT record FROM v2_events ORDER BY tick, seq")]
@@ -78,18 +83,18 @@ def test_private_lock_restart_stable_receipt_and_reveal(tmp_path: Path) -> None:
 
 def test_dual_writers_racing_and_retries(tmp_path: Path) -> None:
     path = tmp_path / "races.sqlite3"
-    match = MatchStore(path).create("luna")
+    match = _open_store(path).create("luna")
     start = Barrier(4)
 
     def lock(seat: str) -> dict[str, Any]:
-        writer = MatchStore(path)
+        writer = _open_store(path)
         start.wait(10)
         return writer.lock(match, seat, 1, seat, _HOLD)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         red, blue, red_retry, blue_retry = pool.map(lock, ("red", "blue", "red", "blue"))
     assert red == red_retry and blue == blue_retry
-    store = MatchStore(path)
+    store = _open_store(path)
     view = store.view(match)
     assert view["roster"]["red"]["model"] == view["roster"]["blue"]["model"] == "gpt-6-luna"
     assert len(view["rounds"]) == 1
@@ -113,7 +118,7 @@ def test_dual_writers_racing_and_retries(tmp_path: Path) -> None:
 
 def test_failed_outcome_rolls_back_only_the_second_submission(tmp_path: Path) -> None:
     path = tmp_path / "interrupted.sqlite3"
-    store = MatchStore(path)
+    store = _open_store(path)
     match = store.create("human")
     for seat in ("red", "blue"):
         with pytest.raises(ValueError):
@@ -127,14 +132,14 @@ def test_failed_outcome_rolls_back_only_the_second_submission(tmp_path: Path) ->
                 SELECT RAISE(ABORT, 'injected storage failure'); END;""")
     with pytest.raises(sqlite3.IntegrityError, match="injected storage"):
         store.lock(match, "blue", 1, "ai", _HOLD)
-    resumed = MatchStore(path)
+    resumed = _open_store(path)
     assert resumed.view(match) == pending
     assert resumed.lock(match, "red", 1, "human", _RED) == receipt
     with closing(sqlite3.connect(path)) as db, db:
         assert db.execute("SELECT count(*) FROM v2_events").fetchone() == (2,)
         db.execute("DROP TRIGGER fail_before_outcome")
     blue = resumed.lock(match, "blue", 1, "ai", _HOLD)
-    recovered = MatchStore(path)
+    recovered = _open_store(path)
     assert recovered.lock(match, "blue", 1, "ai", _HOLD) == blue
     assert recovered.view(match)["round"] == 2
     with closing(sqlite3.connect(path)) as db:
@@ -147,12 +152,12 @@ def _exit_during_resolution(path: Path, match_id: str) -> None:
         os._exit(53)
 
     with patch.object(rules, "resolve_round", crash):
-        MatchStore(path).lock(match_id, "blue", 1, "interrupted", _HOLD)
+        _open_store(path).lock(match_id, "blue", 1, "interrupted", _HOLD)
 
 
 def test_abrupt_process_loss_before_outcome(tmp_path: Path) -> None:
     path = tmp_path / "crash.sqlite3"
-    store = MatchStore(path)
+    store = _open_store(path)
     match_id = store.create("luna")
     store.lock(match_id, "red", 1, "durable", _RED)
     before = store.view(match_id)
@@ -166,7 +171,7 @@ def test_abrupt_process_loss_before_outcome(tmp_path: Path) -> None:
         child.join()
         pytest.fail("Crash-injection process did not terminate")
     assert child.exitcode == 53
-    recovered = MatchStore(path)
+    recovered = _open_store(path)
     assert recovered.view(match_id) == before
     receipt = recovered.lock(match_id, "blue", 1, "interrupted", _HOLD)
     assert recovered.lock(match_id, "blue", 1, "interrupted", _HOLD) == receipt
@@ -177,7 +182,7 @@ def test_terminal_replay_reads_archived_facts_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "archive.sqlite3"
-    store = MatchStore(path)
+    store = _open_store(path)
     match = store.create("human")
     view = store.view(match)
     while view["status"] == "playing":
@@ -201,7 +206,7 @@ def test_terminal_replay_reads_archived_facts_only(
     monkeypatch.setattr(rules, "next_state", fail)
     monkeypatch.setattr(rules, "WALLS", {rules.RED_START, rules.BLUE_START})
     monkeypatch.setattr(rules, "board", lambda: {"name": "A future map"})
-    replay = MatchStore(path)
+    replay = _open_store(path)
     assert replay.view(match) == view
     replay.abort(match)
     assert replay.view(match) == view
@@ -209,11 +214,11 @@ def test_terminal_replay_reads_archived_facts_only(
 
 def test_durable_error_scoped_to_live_round_and_abort(tmp_path: Path) -> None:
     path = tmp_path / "pause.sqlite3"
-    store = MatchStore(path)
+    store = _open_store(path)
     first = store.create("luna")
     other = store.create("human")
     store.set_pilot_error(first, 1, "Sign in to retry.")
-    resumed = MatchStore(path)
+    resumed = _open_store(path)
     assert resumed.view(first)["pilotError"] == "Sign in to retry."
     assert resumed.view(other)["pilotError"] is None
     resumed.clear_pilot_error(first)
@@ -235,11 +240,11 @@ def test_durable_error_scoped_to_live_round_and_abort(tmp_path: Path) -> None:
 
 def test_versions_and_content_are_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "v2.sqlite3"
-    store = MatchStore(path)
+    store = _open_store(path)
     match = store.create("luna")
     original = store.view(match)
     monkeypatch.setattr(rules, "board", lambda: {"name": "Later revision"})
-    changed = MatchStore(path)
+    changed = _open_store(path)
     assert changed.view(match) == original
     with pytest.raises(ValueError, match="original rules"):
         changed.lock(match, "red", 1, "new", _HOLD)
@@ -264,12 +269,12 @@ def test_versions_and_content_are_checked(tmp_path: Path, monkeypatch: pytest.Mo
         db.execute("CREATE TABLE events(id INTEGER)")
     before = legacy.read_bytes()
     with pytest.raises(ValueError, match="supported"):
-        MatchStore(legacy)
+        _open_store(legacy)
     assert legacy.read_bytes() == before
 
 
 def test_admission_rejects_unknown_match_and_malformed_identity(tmp_path: Path) -> None:
-    store = MatchStore(tmp_path / "malformed.sqlite3")
+    store = _open_store(tmp_path / "malformed.sqlite3")
     with pytest.raises(ValueError, match="mode"):
         store.create("spectator")
     match = store.create("luna")

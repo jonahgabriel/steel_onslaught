@@ -1606,6 +1606,11 @@ def build_selected_llm_dependencies(
     )
 
 
+def build_event_factory() -> EventFactory:
+    """Compose the canonical identity and clock ports used by local match writers."""
+    return EventFactory(clock=SystemClock(), identities=SystemIdentityProvider())
+
+
 def build_runtime_dependencies(
     overlay: ModelSOApplicationOverlay,
     *,
@@ -1667,9 +1672,9 @@ def build_runtime_dependencies(
         sleeper=sleeper,
     )
     try:
-        clock: Clock = SystemClock()
-        identities: IdentityProvider = SystemIdentityProvider()
-        event_factory = EventFactory(clock=clock, identities=identities)
+        event_factory = build_event_factory()
+        clock = event_factory.clock
+        identities = event_factory.identities
         bus: EventBus = InProcessEventBus()
         ledger = SQLiteLedger(
             ModelSOSQLiteLedgerConfig(
@@ -2791,6 +2796,7 @@ __all__ = [
     "build_duel_executor",
     "build_duel_executor_with_dependencies",
     "build_evaluation_storage_allocator",
+    "build_event_factory",
     "build_learning_dependencies",
     "build_llm_dependencies",
     "build_pilot_duel_executor_with_dependencies",
