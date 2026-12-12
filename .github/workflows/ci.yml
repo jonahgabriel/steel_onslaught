@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  GAME_SHA: c8d41a078ae164dea3db550476e58211bd5402b1
+  GAME_SHA: d4e85055be2f894ff8e42d0a8b5bb45ea8af96e5
 
 jobs:
   # Python lint + type-check + backend test suite.
@@ -153,6 +153,11 @@ jobs:
           uv export --quiet --locked --no-dev --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/runtime.txt"
           uv venv --python 3.12 "$RUNNER_TEMP/steel-install"
           uv pip install --python "$RUNNER_TEMP/steel-install/bin/python" -r "$RUNNER_TEMP/runtime.txt" "$RUNNER_TEMP"/wheel/*.whl
+      - name: Run the headless 2v2 experiment and replay its journal using the installed wheel
+        run: |
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/steel-install/bin/so" squad-experiment --pilot scripted --output "$RUNNER_TEMP/squad-results.json"
+          uv run --no-project --python "$RUNNER_TEMP/steel-install/bin/python" python -I "$GITHUB_WORKSPACE/harness/.github/steel_squad_wheel_proof.py" "$RUNNER_TEMP/squad-results.json"
       - name: Set up the browser test client separately from the installed game
         working-directory: game
         run: |
