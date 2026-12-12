@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 env:
-  GAME_SHA: 3bdf1270bcc08d4fb4521e9f40d196e9909a8b6c
+  GAME_SHA: ae63faeaa72918c757f69b105acc4819237327c1
 
 jobs:
   # Python lint + type-check + backend test suite.

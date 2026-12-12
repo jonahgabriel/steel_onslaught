@@ -134,7 +134,14 @@ def play(origin: str, page: Page) -> dict[str, Any]:
 
 
 def check_squad_grid(origin: str, page: Page) -> None:
-    page.goto(origin + "/squad-grid")
+    page.goto(origin + "/squad-grid?size=20&size=40")
+    expect(page.get_by_role("status")).to_contain_text("20 through 64")
+    page.locator("#run").click()
+    expect(page.locator("#geometry")).to_contain_text("20 \u00d7 20")
+    expect(page).to_have_url(origin + "/squad-grid?size=20")
+    page.reload()
+    expect(page.locator("#geometry")).to_contain_text("20 \u00d7 20")
+    print("Repaired a duplicated size query with the visible 20-cell option and reloaded its URL.")
     for size in (40, 31):
         page.locator("#size").fill(str(size))
         with page.expect_response(
