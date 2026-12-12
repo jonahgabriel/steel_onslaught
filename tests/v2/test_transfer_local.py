@@ -2,13 +2,17 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from threading import Barrier
 
 import httpx
 import pytest
 
+from steel_onslaught.contracts.application import ModelSOChatTemplateKwargs
 from steel_onslaught.llm.client_http import HttpxJsonTransport
+from steel_onslaught.v2 import transfer_match
 from steel_onslaught.v2.pilots import PilotError
+from steel_onslaught.v2.transfer_contract import Provider
 from steel_onslaught.v2.transfer_local import local_requester
 
 pytestmark = pytest.mark.unit
@@ -29,6 +33,56 @@ def completion(model: str, content: str, reason: str = "stop") -> dict[str, obje
         ],
         "usage": {"prompt_tokens": 12, "completion_tokens": 3},
     }
+
+
+@pytest.mark.parametrize("enabled", [None, False, True], ids=["omitted", "disabled", "enabled"])
+def test_local_provider_generation_reaches_only_the_chat_template_kwargs(
+    enabled: bool | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = "http://game.test/v1/chat/completions"
+    provider = Provider(kind="local", model="qwen", endpoint_env="GAME_LLM_URL")
+    if enabled is not None:
+        provider = Provider(
+            kind="local",
+            model="qwen",
+            endpoint_env="GAME_LLM_URL",
+            generation=ModelSOChatTemplateKwargs(enable_thinking=enabled),
+        )
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == url and "Authorization" not in request.headers
+        expected: dict[str, object] = {
+            "model": "qwen",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        'Return only a JSON object conforming to this schema.\n{"type":"object"}'
+                    ),
+                },
+                {"role": "user", "content": "Public board."},
+            ],
+            "temperature": 0.0,
+            "max_tokens": 4096,
+            "response_format": {"type": "json_object"},
+        }
+        if enabled is not None:
+            expected["chat_template_kwargs"] = {"enable_thinking": enabled}
+        body = json.loads(request.content)
+        assert body == expected
+        if enabled is not None:
+            assert body["chat_template_kwargs"]["enable_thinking"] is enabled
+        return httpx.Response(200, json=completion("qwen", '{"order":"hold"}'))
+
+    with httpx.Client(transport=httpx.MockTransport(respond), trust_env=False) as client:
+        monkeypatch.setattr(
+            transfer_match,
+            "local_requester",
+            partial(local_requester, transport=HttpxJsonTransport(client)),
+        )
+        requester = transfer_match.make_requester(provider, endpoint_values={"GAME_LLM_URL": url})
+        assert requester is not None
+        assert requester("Public board.", {"type": "object"}) == '{"order":"hold"}'
 
 
 def test_two_concurrent_local_seats_keep_their_endpoint_model_and_schema() -> None:

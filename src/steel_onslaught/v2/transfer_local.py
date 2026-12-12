@@ -9,6 +9,7 @@ from contextlib import closing
 from pydantic import ValidationError
 
 from steel_onslaught.contracts.application import (
+    ModelSOChatTemplateKwargs,
     ModelSOLlmRetryBinding,
     ModelSOOpenAICompatibleProviderBinding,
 )
@@ -22,7 +23,11 @@ from steel_onslaught.v2.pilots import PilotError
 
 
 def local_requester(
-    model: str, *, endpoint: str, transport: ProtocolHttpTransport | None = None
+    model: str,
+    *,
+    endpoint: str,
+    generation: ModelSOChatTemplateKwargs | None = None,
+    transport: ProtocolHttpTransport | None = None,
 ) -> Callable[[str, dict[str, object]], str]:
     """Bind one model to its complete chat-completions URL and verify each response."""
     try:
@@ -53,6 +58,7 @@ def local_requester(
             temperature=0.0,
             json_mode=True,
             evidence_context=None,
+            chat_template_kwargs=generation,
         )
         port, closer = build_llm_http_transport(transport)
         with closing(closer):

@@ -89,7 +89,7 @@ def make_requester(
     endpoint = (endpoint_values or {}).get(variable) if variable else None
     if not endpoint:
         raise ValueError(f"Set {variable} to the local chat-completions endpoint.")
-    return local_requester(provider.model, endpoint=endpoint)
+    return local_requester(provider.model, endpoint=endpoint, generation=provider.generation)
 
 
 def _questions(

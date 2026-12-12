@@ -68,3 +68,12 @@ receiver:
 For a local server listening on port 8000, export `SQUAD_MODEL_URL=http://127.0.0.1:8000/v1/chat/completions` in the shell running the experiment. The opponent can keep its original configuration.
 
 The local adapter sends an unauthenticated chat-completions request. A completed response must identify the configured `model`, set `choices[0].finish_reason` to `stop` and return a JSON object encoded as text in `choices[0].message.content`. The model chooses from the legal orders supplied with each request. For the signed-in Codex adapter, the recognized IDs are Luna (`gpt-6-luna`), Terra (`gpt-6.1-terra`) and Astra (`gpt-6.2-astra`).
+
+The [local head-to-head examples](local) play Qwen against Luna and Terra from both seats. Set `STEEL_LOCAL_ENDPOINT` to the full chat-completions URL of the server hosting the named Qwen model. Run one game at a time when the games share one local inference slot.
+
+```sh
+uv run --frozen so squad-lab run examples/squad-lab/local \
+  --output-dir runs/local-head-to-head --jobs 1 --model-jobs 1
+```
+
+These manifests set `generation.enable_thinking: false` for Qwen. A compatible server receives this setting as `chat_template_kwargs.enable_thinking`. Omitting it uses the server's template default. Both settings use the same 4,096-token output limit. A reply that exhausts that limit without a final order is recorded as a failed case.

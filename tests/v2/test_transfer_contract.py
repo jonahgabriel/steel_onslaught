@@ -123,6 +123,70 @@ def test_provider_boundaries(data: dict[str, object]) -> None:
     assert provider.endpoint_env == "GAME_LLM_URL"
 
 
+def test_optional_local_thinking_preserves_existing_manifest_identity(tmp_path: Path) -> None:
+    data = config()
+    provider = {"kind": "local", "model": "qwen/demo:4b", "endpoint_env": "GAME_LLM_URL"}
+    data["receiver"] = provider
+    manifest = write(tmp_path / "local.yaml", data)
+    default = lab.load_manifest(manifest)
+    # The fully resolved canonical JSON at 691591a, before local generation settings.
+    baseline = "6cdee691da7a16e3eb84658c19fae6803339d3b92d875ed8fe061cb78780c0d6"
+    assert lab.manifest_hash(default) == baseline
+    assert "generation" not in default.model_dump(mode="json")["receiver"]
+    assert "generation" not in default.model_dump(mode="json")["opponent"]
+    identities = {baseline}
+    for enabled in (False, True):
+        data["receiver"] = {**provider, "generation": {"enable_thinking": enabled}}
+        configured = lab.load_manifest(write(manifest, data))
+        assert configured.receiver.generation is not None
+        assert configured.receiver.generation.enable_thinking is enabled
+        wire = configured.model_dump(mode="json")
+        assert wire["receiver"]["generation"] == {"enable_thinking": enabled}
+        restored = lab.Experiment.model_validate(wire)
+        assert lab.manifest_hash(restored) == lab.manifest_hash(configured)
+        identities.add(lab.manifest_hash(configured))
+    assert len(identities) == 3
+
+
+@pytest.mark.parametrize(
+    "generation",
+    [
+        {"enable_thinking": "false"},
+        {"enable_thinking": "true"},
+        {"enable_thinking": 0},
+        {"enable_thinking": 1},
+        {"enable_thinking": None},
+        {"enable_thinking": False, "temperature": 1},
+        {"freeform": "private-sentinel"},
+        {},
+    ],
+)
+def test_local_generation_requires_one_strict_yaml_boolean(
+    tmp_path: Path, generation: dict[str, object]
+) -> None:
+    data = config()
+    data["receiver"] = {
+        "kind": "local",
+        "model": "qwen",
+        "endpoint_env": "GAME_LLM_URL",
+        "generation": generation,
+    }
+    with pytest.raises(ValueError, match="generation") as caught:
+        lab.load_manifest(write(tmp_path / "invalid.yaml", data))
+    assert "private-sentinel" not in str(caught.value)
+
+
+@pytest.mark.parametrize("generation", [None, {"enable_thinking": False}])
+@pytest.mark.parametrize("seat", ["opponent", "receiver"])
+def test_nonlocal_seats_reject_declared_generation_even_if_null(
+    tmp_path: Path, seat: str, generation: dict[str, bool] | None
+) -> None:
+    data = config()  # receiver is Codex, opponent is scripted
+    data[seat]["generation"] = generation
+    with pytest.raises(ValueError, match=r"(?i)generation"):
+        lab.load_manifest(write(tmp_path / "invalid.yaml", data))
+
+
 @pytest.mark.parametrize(
     "changes",
     [

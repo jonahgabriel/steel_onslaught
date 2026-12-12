@@ -20,6 +20,7 @@ from pydantic import (
     model_validator,
 )
 
+from steel_onslaught.contracts.application import ModelSOChatTemplateKwargs
 from steel_onslaught.immutable import FrozenMapping
 from steel_onslaught.v2 import squad_rules as rules
 
@@ -59,9 +60,16 @@ class Provider(_Contract):
     kind: Literal["scripted", "codex", "local"]
     model: ModelID | None = None
     endpoint_env: EnvName | None = None
+    generation: ModelSOChatTemplateKwargs | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="after")
     def _configured_kind(self) -> Self:
+        if "generation" in self.model_fields_set and (
+            self.kind != "local" or self.generation is None
+        ):
+            raise ValueError("Generation options require a local provider and a nonempty mapping.")
         if (self.kind != "scripted") != (self.model is not None):
             raise ValueError("A model ID is required for codex and local providers only.")
         if (self.kind == "local") != (self.endpoint_env is not None):
