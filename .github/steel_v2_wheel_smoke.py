@@ -1,6 +1,8 @@
 """Exercise a packaged game through its installed CLI and public loopback API."""
 
+import hashlib
 import json
+import os
 import re
 import signal
 import subprocess
@@ -21,10 +23,16 @@ from playwright.sync_api import Page, expect, sync_playwright
 @contextmanager
 def launched(executable: Path, data: Path) -> Iterator[str]:
     log = data.parent / "console.log"
+    probe_dir = data.parent / "pilot-probe"
+    probe_dir.mkdir(exist_ok=True)
+    probe = probe_dir / "codex"
+    probe.write_text('#!/bin/sh\n: > "$0.called"\nexit 78\n', encoding="utf-8")
+    probe.chmod(0o700)
     with log.open("w") as output:
         process = subprocess.Popen(
             [str(executable), "v2", "--no-browser", "--port", "0", "--data-dir", str(data)],
             cwd=data.parent,
+            env={**os.environ, "PATH": str(probe_dir) + os.pathsep + os.defpath},
             stdout=output,
             stderr=subprocess.STDOUT,
         )
@@ -34,6 +42,7 @@ def launched(executable: Path, data: Path) -> Iterator[str]:
             match = re.search(r"http://127\.0\.0\.1:\d+/", log.read_text())
             if match:
                 yield match[0].rstrip("/")
+                assert not probe.with_suffix(".called").exists(), "Replay ran a pilot subprocess"
                 return
             sleep(0.1)
         raise RuntimeError(f"Game failed to launch: {log.read_text()}")
@@ -176,6 +185,41 @@ def check_squad_grid(origin: str, page: Page) -> None:
         )
 
 
+def check_featured_replay(origin: str, page: Page, recording: dict[str, Any]) -> None:
+    page.goto(origin)
+    play_recording = page.get_by_role("link", name="Watch 2v2 Luna replay")
+    expect(play_recording).to_have_attribute("href", "/squad-replay")
+    with page.expect_response(
+        re.compile(re.escape(origin + "/api/squad-replay") + "$")
+    ) as received:
+        play_recording.click()
+    assert received.value.ok
+    trial = received.value.json()
+    assert trial == recording
+    digest = hashlib.sha256(
+        json.dumps(trial, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    assert digest == "a2f7f7475672d199ced6f3cddbb704621b61d627b74f1ec8531a727cd056734e"
+    assert trial["board"]["size"] == 40 and len(trial["rounds"]) == 11
+    final = trial["rounds"][-1]
+    assert final["number"] == 11 and final["state"]["scores"] == {"red": 0, "blue": 0}
+    assert trial["winner"] == "blue" and trial["reason"] == "elimination"
+    assert all(final["state"]["tanks"][tank]["hull"] == 0 for tank in ("red-1", "red-2"))
+    expect(page.locator("#match-intro")).to_contain_text(
+        "Red and Blue were both piloted by gpt-6-luna"
+    )
+    expect(page.locator("#geometry")).to_contain_text("40 \u00d7 40")
+    page.get_by_label("Speed").select_option("4")
+    page.get_by_role("button", name="Play", exact=True).click()
+    expect(page.locator("#outcome")).to_have_attribute("data-winner", "blue", timeout=45_000)
+    expect(page.locator("#outcome")).to_have_attribute("data-reason", "elimination")
+    expect(page.locator("#round-label")).to_have_text("Round 11")
+    expect(page.locator("#score")).to_have_text("Red 0 · Blue 0")
+    page.get_by_role("link", name="2v2 grid trial").click()
+    expect(page.get_by_role("button", name="Run trial")).to_be_visible()
+    print(f"Featured 2v2 Luna recording: 40x40, R11 Blue elimination, 0-0. {digest}")
+
+
 def main() -> None:
     wheel, executable = (Path(argument).resolve(strict=True) for argument in sys.argv[1:])
     assets = {
@@ -185,6 +229,7 @@ def main() -> None:
         "/squad-grid": "squad-grid.html",
         "/squad-grid.js": "squad-grid.js",
         "/squad-grid.css": "squad-grid.css",
+        "/api/squad-replay": "freight-exchange-luna-control.json",
     }
     with ZipFile(wheel) as archive:
         content = {
@@ -192,6 +237,7 @@ def main() -> None:
             for endpoint, name in assets.items()
         }
         assert all(content.values())
+        recording = json.loads(content["/api/squad-replay"])
     with TemporaryDirectory() as temporary:
         data = Path(temporary) / "saved"
         with launched(executable, data) as origin:
@@ -203,6 +249,7 @@ def main() -> None:
                 try:
                     game = play(origin, browser.new_page())
                     check_squad_grid(origin, browser.new_page())
+                    check_featured_replay(origin, browser.new_page(), recording)
                 finally:
                     browser.close()
         with launched(executable, data) as origin:
@@ -211,7 +258,7 @@ def main() -> None:
             replay = api(origin, f"/api/matches/{game['id']}")
             assert replay["board"] == game["board"]
             assert replay["rounds"] == game["rounds"] and replay["result"] == game["result"]
-        print(f"{wheel.name}: {len(content)} packaged web assets served.")
+        print(f"{wheel.name}: {len(content)} packaged web assets served. No pilot process started.")
         print(
             f"Siding brawler-v-sniper with Smoke finished {len(game['rounds'])} rounds. "
             f"{game['result']} Replay survived restart."
