@@ -77,3 +77,16 @@ uv run --frozen so squad-lab run examples/squad-lab/local \
 ```
 
 These manifests set `generation.enable_thinking: false` for Qwen. A compatible server receives this setting as `chat_template_kwargs.enable_thinking`. Omitting it uses the server's template default. Both settings use the same 4,096-token output limit. A reply that exhausts that limit without a final order is recorded as a failed case.
+
+## Test a tactical prompt
+
+This example plays eight live Luna matches against the same scripted opponent on the 40 × 40 Freight Exchange board. Each side fields one brawler and one sniper with Courier +1. Luna plays twice in each seat with its usual instructions and twice in each seat with an added instruction to advance the brawler under cover. Both arms receive zero game history.
+
+```sh
+uv run --frozen so squad-lab run examples/squad-lab/tactics/advance-under-cover.yaml \
+  --output-dir runs/luna-cover --jobs 8 --model-jobs 8
+```
+
+Edit `strategy_prompt` in the treatment arm to test different wording. The receiving pilot sees it on each planning turn.
+
+In `runs/luna-cover/analysis.json`, each arm in `strata[].arms[]` reports wins, draws, losses and a `brawler_cover` summary. Its `measured_games` counts games with exactly one receiving brawler and one opposing sniper. An `advance` moves the brawler closer to the nearest cell of the enemy relay, measured by Manhattan distance. Both tanks must have been alive at the start of that round. Divide `wall_blocked` by `advances` to see how often a wall broke the sightline between their actual positions after movement. Divide `in_range_wall_blocked` by `in_range` for advances that ended within the sniper’s weapon band. A zero denominator means there were no qualifying advances.

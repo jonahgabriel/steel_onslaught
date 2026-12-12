@@ -48,6 +48,44 @@ def test_realized_damage_and_home_counts_are_receiver_relative() -> None:
     assert blue["both_allies_alive_home_rounds"] == 0
 
 
+@pytest.mark.parametrize(
+    ("sniper_start", "sniper_path", "blocked", "in_range"),
+    [
+        ((7, 11), ((8, 11),), 1, 1),  # Sniper moves behind the corner of a wall.
+        ((7, 11), (), 0, 1),
+        ((14, 10), (), 1, 0),
+    ],
+)
+def test_cover_uses_actual_positions_and_tracks_range_separately(
+    sniper_start: rules.Cell, sniper_path: rules.Route, blocked: int, in_range: int
+) -> None:
+    raw = rules.initial_state().model_dump(mode="json")
+    raw["number"] = rules.ROUND_LIMIT
+    raw["tanks"]["red-1"]["position"] = (5, 7)
+    raw["tanks"]["blue-2"]["position"] = sniper_start
+    state = rules.State.model_validate(raw)
+    orders = {k: rules.Order(action="Hold", path=()) for k in state.living}
+    orders["red-1"] = rules.Order(action="Hold", path=((6, 7),))
+    orders["blue-2"] = rules.Order(action="Hold", path=sniper_path)
+    end = rules.resolve_round(state, orders)
+    battle = {"initial": raw, "rounds": [end.model_dump(mode="json")], "winner": end.winner}
+    assert battle_metrics(battle, "red")["brawler_cover"] == {
+        "advances": 1,
+        "wall_blocked": blocked,
+        "in_range": in_range,
+        "in_range_wall_blocked": in_range * blocked,
+    }
+    assert battle_metrics(battle, "blue")["brawler_cover"]["advances"] == 0
+
+
+def test_cover_reports_unmeasured_for_ambiguous_roster() -> None:
+    battle = _battle("draw")
+    for state in (battle["initial"], battle["rounds"][0]["state"]):
+        state["tanks"]["blue-1"]["loadout"] = "sniper"
+    assert battle_metrics(battle, "red")["brawler_cover"] is None
+    assert battle_metrics(battle, "blue")["brawler_cover"] is None
+
+
 def test_pairing_counts_only_matching_finished_slots(tmp_path: Path) -> None:
     report: dict[str, Any] = {"version": "squad-lab-report.v1", "cases": []}
 
@@ -104,6 +142,13 @@ def test_pairing_counts_only_matching_finished_slots(tmp_path: Path) -> None:
     example = next(arm for arm in a["arms"] if arm["id"] == "example")
     assert example["wins"] == example["draws"] == 1
     assert example["completed"] == 2 and example["expected"] == 3
+    assert example["brawler_cover"] == {
+        "measured_games": 2,
+        "advances": 0,
+        "wall_blocked": 0,
+        "in_range": 0,
+        "in_range_wall_blocked": 0,
+    }
     comparison = example["versus_control"]
     assert comparison["complete_pairs"] == 1
     assert comparison["transitions"] == {"loss_to_draw": 1}

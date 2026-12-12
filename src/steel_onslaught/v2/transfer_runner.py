@@ -301,9 +301,16 @@ def _check_pilots(case: PreparedCase, result: Json) -> None:
         seat = result["seats"][side]
         digest = context["sha256"] if receiver and provider.kind != "scripted" else _sha(b"")
         size = context["bytes"] if receiver else 0
+        strategy_receipt = {}
+        if receiver and case.arm.strategy_prompt is not None:
+            strategy = case.arm.strategy_prompt.encode("utf-8")
+            strategy_receipt = {
+                "strategyPromptBytes": len(strategy),
+                "strategyPromptSha256": _sha(strategy),
+            }
         receipts = (
             [
-                {"round": i + 1, "contextBytes": size, "contextSha256": digest}
+                {"round": i + 1, "contextBytes": size, "contextSha256": digest, **strategy_receipt}
                 for i in range(len(result["rounds"]))
             ]
             if provider.kind != "scripted"

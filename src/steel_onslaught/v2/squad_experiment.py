@@ -193,6 +193,7 @@ def _luna_plan(
     *,
     requester: Requester | None = None,
     context_text: str = "",
+    strategy_prompt: str | None = None,
 ) -> Plan:
     def choose(state: rules.State, completed: list[Json]) -> Orders:
         choices: dict[str, dict[str, rules.Order]] = {}
@@ -231,6 +232,7 @@ def _luna_plan(
         observation = {
             "phase": "planning",
             "seat": seat,
+            **({"strategyPrompt": strategy_prompt} if strategy_prompt is not None else {}),
             "round": state.number,
             "state": state.model_dump(mode="json"),
             **({"tankStats": _tank_stats(state)} if state.guilds else {}),

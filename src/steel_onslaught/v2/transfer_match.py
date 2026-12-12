@@ -53,18 +53,22 @@ class _SeatRequester:
         return response
 
     def plan(self, prompt: str, schema: dict[str, object]) -> str:
-        """Receipt the actual UTF-8 historical block submitted to this provider."""
+        """Measure the prior-games block and strategy value in the submitted planning prompt."""
         _, delimiter, remainder = prompt.partition("\n<prior_games>\n")
         prior_text = remainder.partition("\n</prior_games>\n")[0] if delimiter else ""
         payload = prior_text.encode("utf-8")
+        observation = json.loads(prompt.rsplit("\n", 1)[-1])
+        receipt = {
+            "round": len(self.planning_receipts) + 1,
+            "contextBytes": len(payload),
+            "contextSha256": hashlib.sha256(payload).hexdigest(),
+        }
+        if "strategyPrompt" in observation:
+            strategy = observation["strategyPrompt"].encode("utf-8")
+            receipt["strategyPromptBytes"] = len(strategy)
+            receipt["strategyPromptSha256"] = hashlib.sha256(strategy).hexdigest()
         answer = self(prompt, schema)
-        self.planning_receipts.append(
-            {
-                "round": len(self.planning_receipts) + 1,
-                "contextBytes": len(payload),
-                "contextSha256": hashlib.sha256(payload).hexdigest(),
-            }
-        )
+        self.planning_receipts.append(receipt)
         return answer
 
 
@@ -187,7 +191,15 @@ def run_transfer_case(
         plans[seat] = (
             _scripted(seat)
             if send is None
-            else _luna_plan(seat, [], None, initial.size, requester=send.plan, context_text=text)
+            else _luna_plan(
+                seat,
+                [],
+                None,
+                initial.size,
+                requester=send.plan,
+                context_text=text,
+                strategy_prompt=arm.strategy_prompt if seat == receiver_seat else None,
+            )
         )
     result = _battle(case_id, initial, plans)
     models = {seat: provider.model or "scripted" for seat, provider in providers.items()}

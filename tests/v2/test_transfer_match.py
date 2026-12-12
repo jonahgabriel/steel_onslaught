@@ -115,11 +115,14 @@ def test_overlapping_cases_keep_seats_and_corpus_context_independent(
 
     def play(scenario: tuple[str, rules.Team, int]) -> None:
         name, receiver, size = scenario
+        # Exercise both receiver seats, alone and alongside selected or declined history.
+        strategy = "  Prefer the covered route.\nCheck the relays →  " if name != "direct" else None
         arm = Arm(
             id=name,
             corpora=("practice.json",),
             context_bytes=0 if name == "zero" else 8192,
             briefing="questions" if name in {"accept", "decline"} else "none",
+            **({"strategy_prompt": strategy} if strategy is not None else {}),
         )
         experiment = _experiment(arm, size)
         calls: dict[rules.Team, list[Json]] = {"red": [], "blue": []}
@@ -131,6 +134,10 @@ def test_overlapping_cases_keep_seats_and_corpus_context_independent(
             def request(prompt: str, schema: dict[str, object]) -> str:
                 obs = json.loads(prompt.splitlines()[-1])
                 assert "transferContext" not in obs
+                if seat == receiver and strategy is not None and obs["phase"] == "planning":
+                    assert obs["strategyPrompt"] == strategy
+                else:
+                    assert "strategyPrompt" not in obs and "Prefer the covered route" not in prompt
                 _, opening, remainder = prompt.partition("\n<prior_games>\n")
                 block, closing, _ = remainder.partition("\n</prior_games>\n")
                 assert bool(opening) == bool(closing)
@@ -209,11 +216,18 @@ def test_overlapping_cases_keep_seats_and_corpus_context_independent(
                     assert call["block"] == ""
                 if obs["phase"] == "planning":
                     measured = call["block"].encode()
-                    assert next(planning_receipts) == {
+                    expected_receipt = {
                         "round": obs["round"],
                         "contextBytes": len(measured),
                         "contextSha256": hashlib.sha256(measured).hexdigest(),
                     }
+                    if "strategyPrompt" in obs:
+                        delivered = obs["strategyPrompt"].encode()
+                        expected_receipt["strategyPromptBytes"] = len(delivered)
+                        expected_receipt["strategyPromptSha256"] = hashlib.sha256(
+                            delivered
+                        ).hexdigest()
+                    assert next(planning_receipts) == expected_receipt
             assert next(planning_receipts, None) is None
             _compare_observations(result, seat, calls[seat])
         moved = {tank for tank, order in result["rounds"][0]["orders"].items() if order["path"]}

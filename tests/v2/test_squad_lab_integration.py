@@ -12,6 +12,7 @@ import pytest
 from click.testing import CliRunner
 
 from steel_onslaught.cli import main
+from steel_onslaught.v2 import transfer_match
 from steel_onslaught.v2.transfer_runner import PreparedCase, run_lab
 
 pytestmark = pytest.mark.integration
@@ -177,3 +178,81 @@ def test_missing_or_replaced_corpus_cannot_reuse_an_old_treatment(tmp_path: Path
     assert old_treatments.isdisjoint(new_treatments)
     for row in before["cases"]:
         assert (target / row["file"]).read_bytes() == saved[row["case_id"]]
+
+
+def test_strategy_only_arm_pairs_with_control_and_rechecks_frozen_receipts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest = tmp_path / "strategy.yaml"
+    output = tmp_path / "results"
+    executed: list[str] = []
+
+    def write_prompt(prompt: str) -> None:
+        manifest.write_text(
+            "version: squad-lab.v1\nid: strategy\nevaluation: {id: freight}\n"
+            "receiver: {kind: local, model: model-receiver, endpoint_env: TEST_ENDPOINT}\n"
+            "opponent: {kind: scripted}\nseat_swaps: true\narms:\n"
+            "  - id: control\n  - id: tactics\n"
+            f"    strategy_prompt: {json.dumps(prompt, ensure_ascii=False)}\n",
+            encoding="utf-8",
+        )
+
+    def choose(prompt: str, schema: dict[str, object]) -> str:
+        observation = json.loads(prompt.splitlines()[-1])
+        return json.dumps(
+            {
+                tank: f"{routes[0]['end'][0]},{routes[0]['end'][1]} Hold"
+                for tank, routes in observation["routes"].items()
+            }
+        )
+
+    def play(case: PreparedCase) -> dict[str, Any]:
+        executed.append(case.case_id)
+        return case.play()
+
+    def run() -> list[dict[str, Any]]:
+        report = run_lab(
+            [manifest],
+            output,
+            endpoint_values={"TEST_ENDPOINT": "http://localhost/v1"},
+            execute=play,
+        )
+        assert report["complete"]
+        return list(report["cases"])
+
+    monkeypatch.setattr(transfer_match, "local_requester", lambda *args, **kwargs: choose)
+    prompt = "Stay near the relay →"
+    write_prompt(prompt)
+    first = run()
+    assert set(executed) == {row["case_id"] for row in first}
+    [stratum] = _read(output / "analysis.json")["strata"]
+    treatment = next(arm for arm in stratum["arms"] if arm["id"] == "tactics")
+    assert treatment["versus_control"]["control_arm"] == "control"
+    assert treatment["versus_control"]["complete_pairs"] == 2
+    red = next(row for row in first if (row["arm"], row["receiver_seat"]) == ("tactics", "red"))
+    assert red["inputs"]["variant"]["strategy_prompt"] == prompt
+    artifact = output / red["file"]
+    original = artifact.read_bytes()
+    changed = _read(artifact)
+    changed["result"]["seats"]["red"]["planningReceipts"][0]["strategyPromptSha256"] = "0" * 64
+    payload = json.dumps(
+        changed["result"], sort_keys=True, ensure_ascii=False, separators=(",", ":")
+    )
+    changed["result_sha256"] = sha256(payload.encode()).hexdigest()
+    artifact.write_text(json.dumps(changed))
+
+    executed.clear()
+    assert run() == first
+    assert executed == [red["case_id"]]
+    assert artifact.read_bytes() == original
+    executed.clear()
+    assert run() == first
+    assert executed == []
+
+    write_prompt(prompt + " ")
+    edited = run()
+    before = {row["case_id"] for row in first if row["arm"] == "tactics"}
+    after = {row["case_id"] for row in edited if row["arm"] == "tactics"}
+    assert len(after) == 2 and before.isdisjoint(after)
+    assert after.issubset(executed)
+    assert artifact.read_bytes() == original

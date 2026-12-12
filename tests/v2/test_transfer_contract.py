@@ -148,6 +148,22 @@ def test_optional_local_thinking_preserves_existing_manifest_identity(tmp_path: 
     assert len(identities) == 3
 
 
+@pytest.mark.parametrize("prompt", [None, "", "  \n ", True, ["guard"], "é" * 1025])
+def test_strategy_prompt_requires_nonblank_bounded_utf8_text(prompt: object) -> None:
+    with pytest.raises(ValidationError):
+        lab.Arm.model_validate({"id": "trial", "strategy_prompt": prompt})
+
+
+def test_strategy_prompt_requires_a_model_receiver() -> None:
+    data = config()
+    data["arms"][0]["strategy_prompt"] = "é" * 1024
+    arm = lab.Experiment.model_validate(data).arms[0]
+    assert arm.strategy_prompt == "é" * 1024
+    data["receiver"] = {"kind": "scripted"}
+    with pytest.raises(ValidationError):
+        lab.Experiment.model_validate(data)
+
+
 @pytest.mark.parametrize(
     "generation",
     [

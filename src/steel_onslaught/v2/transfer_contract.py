@@ -25,6 +25,7 @@ from steel_onslaught.immutable import FrozenMapping
 from steel_onslaught.v2 import squad_rules as rules
 
 MAX_CONTEXT_BYTES: Final = 65_536
+MAX_STRATEGY_BYTES: Final = 2048
 MAX_MANIFEST_BYTES: Final = 65_536
 MAX_ARMS: Final = 16
 MAX_CORPORA: Final = 16
@@ -128,9 +129,18 @@ class Arm(_Contract):
     ] = ()
     context_bytes: Annotated[int, Field(ge=0, le=MAX_CONTEXT_BYTES)] = 0
     briefing: Literal["none", "questions"] = "none"
+    strategy_prompt: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def _context(self) -> Self:
+        if "strategy_prompt" in self.model_fields_set and (
+            self.strategy_prompt is None
+            or not self.strategy_prompt.strip()
+            or len(self.strategy_prompt.encode("utf-8")) > MAX_STRATEGY_BYTES
+        ):
+            raise ValueError(
+                f"A strategy prompt must be nonblank and at most {MAX_STRATEGY_BYTES} UTF-8 bytes."
+            )
         if len(self.corpora) != len(set(self.corpora)):
             raise ValueError("An arm cannot reference the same corpus twice.")
         if self.context_bytes and not self.corpora:
@@ -156,6 +166,8 @@ class Experiment(_Contract):
     def _unique_arms(self) -> Self:
         if len({a.id for a in self.arms}) != len(self.arms):
             raise ValueError("Arm IDs must be unique within an experiment.")
+        if self.receiver.kind == "scripted" and any(a.strategy_prompt for a in self.arms):
+            raise ValueError("A strategy prompt requires a model receiver.")
         return self
 
 

@@ -5,13 +5,47 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter, defaultdict
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
 from steel_onslaught.v2 import squad_rules as rules
+from steel_onslaught.v2.rules import _distance
 
 type Json = dict[str, Any]
 _POINTS = {"win": 1.0, "draw": 0.5, "loss": 0.0}
+_COVER_COUNTS = ("advances", "wall_blocked", "in_range", "in_range_wall_blocked")
+
+
+def _brawler_cover(
+    states: list[rules.State], allied: list[str], enemy: list[str]
+) -> dict[str, int] | None:
+    """Count resolved advances when the roster identifies a single brawler/sniper pair."""
+    initial = states[0]
+    brawlers = [k for k in allied if initial.tanks[k].loadout == "brawler"]
+    snipers = [k for k in enemy if initial.tanks[k].loadout == "sniper"]
+    if len(brawlers) != 1 or len(snipers) != 1:
+        return None
+    brawler, sniper = brawlers[0], snipers[0]
+    relay = rules.enemy_relay(initial, brawler)
+    weapon = rules.weapon_for("sniper")
+    counts = dict.fromkeys(_COVER_COUNTS, 0)
+    for before, after in pairwise(states):
+        if before.tanks[brawler].hull == 0 or before.tanks[sniper].hull == 0:
+            break
+        start, end = before.tanks[brawler].position, after.tanks[brawler].position
+        if min(_distance(end, cell) for cell in relay) >= min(
+            _distance(start, cell) for cell in relay
+        ):
+            continue
+        sniper_end = after.tanks[sniper].position
+        blocked = rules.first_blocker(sniper_end, end, size=initial.size) is not None
+        in_range = weapon.reaches(_distance(sniper_end, end))
+        counts["advances"] += 1
+        counts["wall_blocked"] += blocked
+        counts["in_range"] += in_range
+        counts["in_range_wall_blocked"] += in_range and blocked
+    return counts
 
 
 def battle_metrics(result: Json, receiver: rules.Team) -> Json:
@@ -20,7 +54,8 @@ def battle_metrics(result: Json, receiver: rules.Team) -> Json:
     initial = rules.State.model_validate(result["initial"])
     if not rounds or result.get("winner") not in ("red", "blue", "draw"):
         raise ValueError("Expected a finished public squad battle")
-    final = rules.State.model_validate(rounds[-1]["state"])
+    states = [initial, *(rules.State.model_validate(row["state"]) for row in rounds)]
+    final = states[-1]
     if result["winner"] != final.winner:
         raise ValueError("Recorded winner disagrees with final squad state")
     rival = "blue" if receiver == "red" else "red"
@@ -55,6 +90,7 @@ def battle_metrics(result: Json, receiver: rules.Team) -> Json:
         "rounds": len(rounds),
         "both_allies_alive_home_rounds": home_rounds,
         "enemy_relay_contested_rounds": contested,
+        "brawler_cover": _brawler_cover(states, allied, enemy),
     }
 
 
@@ -136,6 +172,7 @@ def _summary(observations: Observations) -> Json:
     statuses = Counter(row["status"] for row in observations.values())
     complete = [row["metrics"] for row in observations.values() if "metrics" in row]
     outcomes = Counter(row["outcome"] for row in complete)
+    cover = [row["brawler_cover"] for row in complete if row["brawler_cover"] is not None]
     return {
         "expected": len(observations),
         "status_counts": dict(sorted(statuses.items())),
@@ -144,6 +181,10 @@ def _summary(observations: Observations) -> Json:
         "wins": outcomes["win"],
         "draws": outcomes["draw"],
         "losses": outcomes["loss"],
+        "brawler_cover": {
+            "measured_games": len(cover),
+            **{key: sum(game[key] for game in cover) for key in _COVER_COUNTS},
+        },
         "means": {
             key: sum(row[key] for row in complete) / len(complete) if complete else None
             for key in _MEASURES
@@ -196,7 +237,10 @@ def _key(value: object) -> str:
 
 def _is_control(variant: Json) -> bool:
     return (
-        variant["briefing"] == "none" and variant["context_bytes"] == 0 and not variant["corpora"]
+        variant["briefing"] == "none"
+        and variant["context_bytes"] == 0
+        and not variant["corpora"]
+        and not variant.get("strategy_prompt")
     )
 
 
