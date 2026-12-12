@@ -1413,6 +1413,31 @@ def load_loadout(path: Path) -> ModelSOLoadout:
     return ModelSOLoadout.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
+def build_llm_http_transport(
+    transport: ProtocolHttpTransport | None = None,
+) -> tuple[ProtocolHttpTransport, ProtocolResourceCloser]:
+    """Own a fresh keyless HTTP session unless the caller provides the transport."""
+    if transport is not None:
+        return transport, NoopResourceCloser()
+    http_client = httpx.Client(trust_env=False)
+    return HttpxJsonTransport(http_client), IdempotentResourceCloser(http_client)
+
+
+def build_http_llm_client(
+    config: ModelSOOpenAICompatibleProviderBinding,
+    transport: ProtocolHttpTransport,
+    *,
+    secret_resolver: ProtocolSecretResolver | None = None,
+    sleeper: ProtocolSleeper | None = None,
+) -> ProtocolLlmClient:
+    return OpenAICompatibleClient(
+        config=config,
+        transport=transport,
+        secret_resolver=secret_resolver if secret_resolver is not None else NoSecretResolver(),
+        sleeper=sleeper if sleeper is not None else SystemSleeper(),
+    )
+
+
 def build_llm_dependencies(
     overlay: ModelSOApplicationOverlay,
     *,
@@ -1471,11 +1496,8 @@ def build_llm_dependencies(
                 "llm.secret_resolver kind 'none' cannot bind secret-bearing providers: "
                 f"{provider_ids}"
             )
-        resolved_secrets: ProtocolSecretResolver = NoSecretResolver()
-    else:
-        if secret_resolver is None:
-            raise ValueError("llm.secret_resolver kind 'injected' requires a resolver capability")
-        resolved_secrets = secret_resolver
+    elif secret_resolver is None:
+        raise ValueError("llm.secret_resolver kind 'injected' requires a resolver capability")
 
     # Human-editable prompts: an overlay may replace a persona's doctrine
     # without editing the persona contract or any code.  The override is
@@ -1502,22 +1524,13 @@ def build_llm_dependencies(
         if isinstance(provider, ModelSOOpenAICompatibleProviderBinding)
     )
     resolved_transport: ProtocolHttpTransport | None
-    resolved_sleeper: ProtocolSleeper | None
     closer: ProtocolResourceCloser
     if http_providers:
-        if http_transport is None:
-            http_client = httpx.Client(trust_env=False)
-            resolved_transport = HttpxJsonTransport(http_client)
-            closer = IdempotentResourceCloser(http_client)
-        else:
-            resolved_transport = http_transport
-            closer = NoopResourceCloser()
-        resolved_sleeper = sleeper if sleeper is not None else SystemSleeper()
+        resolved_transport, closer = build_llm_http_transport(http_transport)
     else:
         if http_transport is not None or sleeper is not None:
             raise ValueError("HTTP capabilities were injected but no HTTP provider is selected")
         resolved_transport = None
-        resolved_sleeper = None
         closer = NoopResourceCloser()
 
     try:
@@ -1541,12 +1554,8 @@ def build_llm_dependencies(
                 )
             else:
                 assert resolved_transport is not None
-                assert resolved_sleeper is not None
-                client: ProtocolLlmClient = OpenAICompatibleClient(
-                    config=provider,
-                    transport=resolved_transport,
-                    secret_resolver=resolved_secrets,
-                    sleeper=resolved_sleeper,
+                client = build_http_llm_client(
+                    provider, resolved_transport, secret_resolver=secret_resolver, sleeper=sleeper
                 )
                 if selected_provider_id is not None or selected_provider_ids is not None:
                     # A selected live launch is admitted once, then may need
@@ -2797,8 +2806,10 @@ __all__ = [
     "build_duel_executor_with_dependencies",
     "build_evaluation_storage_allocator",
     "build_event_factory",
+    "build_http_llm_client",
     "build_learning_dependencies",
     "build_llm_dependencies",
+    "build_llm_http_transport",
     "build_pilot_duel_executor_with_dependencies",
     "build_register_execution_reducer",
     "build_runtime_dependencies",

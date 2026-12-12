@@ -80,6 +80,39 @@ To compare all five tiers against neutral squads on 20 × 20 and 40 × 40 boards
 uv run --frozen python scripts/squad_guild_sweep.py --output-dir guild-results
 ```
 
+### Test what one pilot can learn from another’s games
+
+Squad lab gives a **receiver** a bounded excerpt of a **teacher’s public decisions and outcomes** before the receiver plays a different opening. A control plays the same opening with zero history. The experiment changes the receiver’s prompt. Its model weights stay fixed.
+
+For a quick offline run, use the bundled practice recording. This plays eight scripted matches across two rule configurations, with the receiver on both sides.
+
+```sh
+uv run --frozen so squad-lab run examples/squad-lab/offline --output-dir runs/squad-offline --jobs 16
+```
+
+To follow a fresh recording from teacher to receiver, prepare a disposable copy of the two evaluation manifests.
+
+```sh
+study=$(mktemp -d)
+mkdir "$study/corpora"
+cp -R examples/squad-lab/offline "$study/offline"
+```
+
+Run the practice match, export Red’s recorded orders with their resolved outcomes, then evaluate using that new corpus.
+
+```sh
+uv run --frozen so squad-lab run examples/squad-lab/teachers/scripted.yaml --output-dir "$study/teacher"
+uv run --frozen so squad-lab corpus --source "$study/teacher"/cases/*.json --seat red \
+  --group-id scripted-practice-24 --output "$study/corpora/scripted-practice.json"
+uv run --frozen so squad-lab run "$study/offline" --output-dir "$study/evaluation" --jobs 16
+```
+
+The scripted pilots follow a fixed policy, so their outcomes provide a reproducibility check. For a model experiment, the examples compare Astra’s and Luna’s practice games with the same Luna receiver, opponent, two seats and 4,096-byte allowance. `context_bytes` caps the UTF-8 bytes of public history delivered only to the receiver on each order request. Whole records must fit, so the actual byte count can be smaller. The board state and legal moves have their own place in the prompt. [Astra and Luna study and local model setup](examples/squad-lab/README.md)
+
+To try another rules setup, drop a YAML manifest with a unique experiment ID into your evaluation directory. Change its board size, roster, guilds or treatment arms. Corpus paths resolve relative to that manifest. Use distinct practice and evaluation openings and group IDs. The runner checks these before dispatch. Use `--jobs 16 --model-jobs 2` to allow sixteen cases at once, with at most two model-backed cases. Set the latter to the number your endpoint can serve concurrently.
+
+Open `$study/evaluation/analysis.json` to compare each treatment with its control on the same seat and repeat. Under `versus_control`, check `complete_pairs` and `unpaired` first, then the win/draw/loss `transitions` and treatment-minus-control changes in relay score and damage. Use `report.json` to find the individual case files. Each contains the orders, referee outcomes and exact historical excerpt. Rerun the same command into the same directory to reuse verified completions and retry unfinished cases. Live models can choose different orders on a fresh run.
+
 ## Play the original game
 
 One command. No flags. A person can clone this repo and watch two visibly

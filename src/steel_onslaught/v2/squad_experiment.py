@@ -17,6 +17,7 @@ type Json = dict[str, Any]
 type Mode = Literal["scripted", "luna"]
 type Orders = dict[str, rules.Order]
 type Plan = Callable[[rules.State, list[Json]], Orders]
+type Requester = Callable[[str, dict[str, object]], str]
 CONDITIONS: Final = ("baseline", "loadout", "planning", "both")
 LEGACY_VERSION: Final = "squad-experiment.v1"
 VERSION: Final = "squad-experiment.v2"
@@ -83,18 +84,26 @@ def _scripted(seat: rules.Team) -> Plan:
 
 
 def _ask_model(prompt: str, schema: dict[str, object], codex_home: Path | None) -> Json:
-    response = request_luna_json(prompt, schema, codex_home)
+    return _parse_choices(request_luna_json(prompt, schema, codex_home))
+
+
+def _parse_choices(response: str) -> Json:
     try:
         answers = json.loads(response)
     except ValueError:
-        raise PilotError("Luna returned malformed squad choices. Retry the trial.") from None
+        raise PilotError("The model returned malformed squad choices. Retry the trial.") from None
     if not isinstance(answers, dict):
-        raise PilotError("Luna returned malformed squad choices. Retry the trial.")
+        raise PilotError("The model returned malformed squad choices. Retry the trial.")
     return answers
 
 
 def _select(
-    observation: Json, allowed: Mapping[str, Sequence[str]], codex_home: Path | None
+    observation: Json,
+    allowed: Mapping[str, Sequence[str]],
+    codex_home: Path | None,
+    *,
+    requester: Requester | None = None,
+    context_text: str = "",
 ) -> dict[str, str]:
     schema: dict[str, object] = {
         "type": "object",
@@ -111,6 +120,16 @@ def _select(
         if "tankStats" in observation
         else "Attack costs 3 pressure plus movement."
     )
+    examples = (
+        "The prior_games block contains public facts from earlier games on separate "
+        "starting boards. "
+        "Each source seat identifies the side that made those choices. Read its coordinates "
+        "using that source's grid size and orientation. "
+        if context_text
+        else "Example battles, when supplied, are prior public observations by this side. "
+        "Their coordinates use historyGridSize. "
+    )
+    prior = f"<prior_games>\n{context_text}\n</prior_games>\n" if context_text else ""
     prompt = (
         "Command your team in the abstract board game Freight Exchange. "
         "Choose one legal option for each named tank. Coordinates [x,y] count from the top left. "
@@ -121,16 +140,20 @@ def _select(
         "holding the enemy relay without a defending tank, regardless of allied tank count. "
         "First to 3, elimination, or after round 12 points then hull decide the winner. "
         "At loadout time choose each weapon; at planning time choose a destination and action. "
-        "Example battles, when supplied, are prior public observations by this side. "
-        "Their coordinates use historyGridSize. The current map uses board.size. "
+        f"{examples}The current map uses board.size. "
         "Use the current map and your own judgment. Return only the requested selections.\n"
+        + prior
         + json.dumps(observation, separators=(",", ":"))
     )
-    answers = _ask_model(prompt, schema, codex_home)
+    answers = (
+        _ask_model(prompt, schema, codex_home)
+        if requester is None
+        else _parse_choices(requester(prompt, schema))
+    )
     if answers.keys() != allowed.keys() or any(
         not isinstance(answers[k], str) or answers[k] not in allowed[k] for k in allowed
     ):
-        raise PilotError("Luna returned an unavailable squad choice. Retry the trial.")
+        raise PilotError("The model returned an unavailable squad choice. Retry the trial.")
     return {k: str(answers[k]) for k in allowed}
 
 
@@ -163,7 +186,13 @@ def _public_turn(before: rules.State, resolved: Json, seat: rules.Team) -> Json:
 
 
 def _luna_plan(
-    seat: rules.Team, history: list[Json], codex_home: Path | None, selection_grid_size: int
+    seat: rules.Team,
+    history: list[Json],
+    codex_home: Path | None,
+    selection_grid_size: int,
+    *,
+    requester: Requester | None = None,
+    context_text: str = "",
 ) -> Plan:
     def choose(state: rules.State, completed: list[Json]) -> Orders:
         choices: dict[str, dict[str, rules.Order]] = {}
@@ -213,7 +242,13 @@ def _luna_plan(
             "history": history,
             "currentMatchCompletedRounds": completed,
         }
-        selections = _select(observation, {k: list(v) for k, v in choices.items()}, codex_home)
+        selections = _select(
+            observation,
+            {k: list(v) for k, v in choices.items()},
+            codex_home,
+            requester=requester,
+            context_text=context_text,
+        )
         return {k: choices[k][label] for k, label in selections.items()}
 
     return choose

@@ -1,0 +1,19 @@
+version: squad-lab.v1
+id: guild-briefing
+evaluation:
+  id: freight-courier-foundry-40
+  size: 40
+  guilds:
+    red: {version: squad-guild.v1, guild: courier, tier: 2}
+    blue: {version: squad-guild.v1, guild: foundry, tier: 1}
+receiver: {kind: scripted}
+opponent: {kind: scripted}
+seat_swaps: true
+repeats: 1
+arms:
+  - id: control
+    context_bytes: 0
+  - id: briefed
+    corpora: [../corpora/scripted-practice.json]
+    context_bytes: 4096
+    briefing: questions

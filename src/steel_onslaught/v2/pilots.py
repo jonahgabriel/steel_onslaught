@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -33,6 +34,9 @@ from .rules import (
 )
 
 LUNA_MODEL: Final = "gpt-6-luna"
+TERRA_MODEL: Final = "gpt-6.1-terra"
+ASTRA_MODEL: Final = "gpt-6.2-astra"
+_MODEL_NAMES: Final = {LUNA_MODEL: "Luna", TERRA_MODEL: "Terra", ASTRA_MODEL: "Astra"}
 _TIMEOUT_SECONDS: Final = 90
 _PUBLIC_STATE_FIELDS: Final = frozenset(
     {
@@ -271,25 +275,48 @@ def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]
     )
 
 
-def _failure(diagnostic: str) -> PilotError:
+def _failure(diagnostic: str, model: str) -> PilotError:
+    name = _MODEL_NAMES.get(model, model)
     detail = diagnostic.lower()
     if any(word in detail for word in ("401", "unauthorized", "not logged in", "sign in", "login")):
-        return PilotError("Luna sign-in failed. Run codex login on the game host, then retry.")
+        return PilotError(f"{name} sign-in failed. Run codex login on the game host, then retry.")
     if any(word in detail for word in ("429", "rate limit", "usage limit", "quota")):
-        return PilotError("Luna reached its usage limit. Retry when the account has capacity.")
+        return PilotError(f"{name} reached its usage limit. Retry when the account has capacity.")
     return PilotError(
-        "Luna could not return an order. Check the host network, Codex CLI version and "
-        "account access to gpt-6-luna, then retry."
+        f"{name} could not return an order. Check the host network, Codex CLI version and "
+        f"account access to {model}, then retry."
     )
 
 
-def _run_luna(
+def _confirms_model(diagnostic: str, model: str) -> bool:
+    """Read only startup metadata. Prompts and model responses can echo arbitrary text."""
+    lines = diagnostic.strip().splitlines()
+    if len(lines) == 1:
+        return lines[0] == f"model: {model}"
+    # A full Codex exec session prints its metadata between two banner separators.
+    header: list[str] = []
+    inside = False
+    for line in lines:
+        if line in {"user", "codex", "assistant", "system", "developer"}:
+            break
+        if line == "--------":
+            if inside:
+                return header == [model]
+            inside = True
+        elif inside and line.startswith("model:"):
+            header.append(line.removeprefix("model:").strip())
+    return False
+
+
+def _run_codex(
     executable: Path,
     directory: Path,
     prompt: str,
     output_schema: dict[str, object],
     codex_home: Path | None,
+    model: str,
 ) -> str:
+    name = _MODEL_NAMES.get(model, model)
     schema = directory / "order.schema.json"
     answer = directory / "order.json"
     schema.write_text(json.dumps(output_schema), encoding="utf-8")
@@ -299,7 +326,7 @@ def _run_luna(
         "exec",
         "--ignore-user-config",
         "-m",
-        LUNA_MODEL,
+        model,
         "--ephemeral",
         "-s",
         "read-only",
@@ -352,40 +379,42 @@ def _run_luna(
             else:
                 child.kill()
             child.communicate()
-            raise PilotError("Luna timed out. Check the host connection and retry.") from None
+            raise PilotError(f"{name} timed out. Check the host connection and retry.") from None
     if child.returncode:
-        raise _failure(diagnostic)
-    model = next(
-        (
-            line.partition(":")[2].strip()
-            for line in diagnostic.splitlines()
-            if line.startswith("model:")
-        ),
-        None,
-    )
-    if model != LUNA_MODEL:
-        raise PilotError("Codex did not confirm gpt-6-luna. Check model access and retry.")
+        raise _failure(diagnostic, model)
+    if not _confirms_model(diagnostic, model):
+        raise PilotError(f"Codex did not confirm {model}. Check model access and retry.")
     if not answer.is_file() or answer.stat().st_size > 4096:
-        raise PilotError("Luna returned no usable order. Retry this seat.")
+        raise PilotError(f"{name} returned no usable order. Retry this seat.")
     return answer.read_text(encoding="utf-8", errors="replace")
+
+
+def request_codex_json(
+    prompt: str, schema: dict[str, object], codex_home: Path | None = None, *, model: str
+) -> str:
+    """Request a structured answer and require Codex to confirm the exact selected model."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,127}", model):
+        raise PilotError("A model ID must be a single lowercase model slug.")
+    executable = shutil.which("codex")
+    if executable is None:
+        raise PilotError("Install the Codex CLI on the game host, run codex login, then retry.")
+    try:
+        with tempfile.TemporaryDirectory(prefix="steel-codex-") as scratch:
+            return _run_codex(
+                Path(executable).absolute(), Path(scratch), prompt, schema, codex_home, model
+            )
+    except OSError as exc:
+        name = _MODEL_NAMES.get(model, model)
+        raise PilotError(
+            f"{name} could not run the Codex CLI. Check the installation and retry."
+        ) from exc
 
 
 def request_luna_json(
     prompt: str, output_schema: dict[str, object], codex_home: Path | None
 ) -> str:
     """Return one structured answer from the signed-in Luna CLI, with no session history."""
-    executable = shutil.which("codex")
-    if executable is None:
-        raise PilotError("Install the Codex CLI on the game host, run codex login, then retry.")
-    try:
-        with tempfile.TemporaryDirectory(prefix="steel-luna-") as scratch:
-            return _run_luna(
-                Path(executable).absolute(), Path(scratch), prompt, output_schema, codex_home
-            )
-    except OSError as exc:
-        raise PilotError(
-            "Luna could not run the Codex CLI. Check the installation and retry."
-        ) from exc
+    return request_codex_json(prompt, output_schema, codex_home, model=LUNA_MODEL)
 
 
 def luna_order(

@@ -188,7 +188,7 @@ _APPROVED_CALLS = Counter(
             "steel_onslaught.llm.pilot.LLMPilot",
         ): 1,
         (
-            "build_llm_dependencies",
+            "build_http_llm_client",
             "steel_onslaught.llm.client_http.NoSecretResolver",
         ): 1,
         (
@@ -199,13 +199,13 @@ _APPROVED_CALLS = Counter(
             "build_llm_dependencies",
             "steel_onslaught.match.composition.SystemIdentityProvider",
         ): 1,
-        ("build_llm_dependencies", "httpx.Client"): 1,
+        ("build_llm_http_transport", "httpx.Client"): 1,
         (
-            "build_llm_dependencies",
+            "build_llm_http_transport",
             "steel_onslaught.llm.client_http.HttpxJsonTransport",
         ): 1,
         (
-            "build_llm_dependencies",
+            "build_http_llm_client",
             "steel_onslaught.llm.client_http.SystemSleeper",
         ): 1,
         (
@@ -213,7 +213,7 @@ _APPROVED_CALLS = Counter(
             "steel_onslaught.llm.stub.StubLlmClient",
         ): 1,
         (
-            "build_llm_dependencies",
+            "build_http_llm_client",
             "steel_onslaught.llm.client_http.OpenAICompatibleClient",
         ): 1,
         (

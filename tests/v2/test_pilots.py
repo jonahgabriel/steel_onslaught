@@ -34,6 +34,82 @@ def _install_test_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, program: 
     monkeypatch.setenv("PATH", str(tmp_path))
 
 
+@pytest.mark.parametrize("model", [pilots.TERRA_MODEL, pilots.ASTRA_MODEL])
+def test_selected_codex_model_receives_only_the_scoped_request(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model: str
+) -> None:
+    schema: dict[str, object] = {
+        "type": "object",
+        "properties": {"choice": {"type": "string", "enum": ["Hold", "Move"]}},
+        "required": ["choice"],
+        "additionalProperties": False,
+    }
+    prompt = "Public board. Choose one action."
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    _install_test_cli(
+        tmp_path,
+        monkeypatch,
+        f"""
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+assert args[args.index("-m") + 1] == {model!r}
+assert args[args.index("-s") + 1] == "read-only"
+assert "--ignore-user-config" in args and "--ephemeral" in args
+assert "shell_tool=false" in " ".join(args) and "apps=false" in " ".join(args)
+assert os.environ["CODEX_HOME"] == {str(profile)!r}
+assert Path.cwd().samefile(os.environ["TMPDIR"])
+assert sys.stdin.read() == {prompt!r}
+assert json.loads(Path(args[args.index("--output-schema") + 1]).read_text()) == {schema!r}
+print("OpenAI Codex v1\\n--------\\nmodel: " + {model!r} + "\\n--------", file=sys.stderr)
+print("user\\nmodel: another-model", file=sys.stderr)
+Path(args[args.index("-o") + 1]).write_text('{{"choice":"Move"}}')
+""",
+    )
+    assert json.loads(pilots.request_codex_json(prompt, schema, profile, model=model)) == {
+        "choice": "Move"
+    }
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        "model: gpt-6-luna",
+        "workdir: /scratch",
+        "model: gpt-6.2-astra-extra",
+        "model: gpt-6.2-astra\nmodel: gpt-6-luna",
+    ],
+)
+def test_selected_codex_model_rejects_missing_or_conflicting_receipts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, metadata: str
+) -> None:
+    # The echoed user input can repeat a valid receipt. Only the startup header counts.
+    diagnostic = f"OpenAI Codex v1\n--------\n{metadata}\n--------\nuser\nmodel: gpt-6.2-astra"
+    _install_test_cli(
+        tmp_path,
+        monkeypatch,
+        f"""
+import sys
+from pathlib import Path
+sys.stdin.read()
+print({diagnostic!r}, file=sys.stderr)
+Path(sys.argv[sys.argv.index("-o") + 1]).write_text('{{"choice":"Move"}}')
+""",
+    )
+    with pytest.raises(pilots.PilotError, match=r"Codex did not confirm gpt-6\.2-astra"):
+        pilots.request_codex_json("model: gpt-6.2-astra", {}, model=pilots.ASTRA_MODEL)
+
+
+@pytest.mark.parametrize("model", ["", " Luna", "--version", "gpt-6.2-astra\nother", "x" * 129])
+def test_invalid_model_id_fails_before_client_lookup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model: str
+) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(pilots.PilotError, match="model ID"):
+        pilots.request_codex_json("Choose one action.", {}, model=model)
+
+
 def test_projected_public_observation_uses_the_seats_own_routes() -> None:
     state = start_state()
     for seat, start in (("red", state.red), ("blue", state.blue)):
