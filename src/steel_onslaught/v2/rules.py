@@ -31,7 +31,8 @@ def _array(value: object) -> object:
 Coordinate = Annotated[int, Field(strict=True, ge=0, lt=SIZE)]
 Cell = Annotated[tuple[Coordinate, Coordinate], BeforeValidator(_array)]
 Route = Annotated[tuple[Cell, ...], BeforeValidator(_array), Field(max_length=MAX_STEPS)]
-Action = Literal["Attack", "Hold"]
+Action = Literal["Attack", "Hold", "Smoke"]
+Cards = Literal["none", "smoke"]
 Seat = Literal["red", "blue"]
 Hull = Annotated[int, Field(strict=True, ge=0, le=MAX_HULL)]
 Pressure = Annotated[int, Field(strict=True, ge=0, le=MAX_PRESSURE)]
@@ -107,6 +108,9 @@ class Order(_Frozen):
 
 
 class State(_Frozen):
+    cards: Cards = Field(default="none", exclude_if=lambda value: value == "none")
+    redSmoke: StrictBool | None = Field(default=None, exclude_if=lambda value: value is None)  # noqa: N815
+    blueSmoke: StrictBool | None = Field(default=None, exclude_if=lambda value: value is None)  # noqa: N815
     opening: Seat = Field(default="red", exclude_if=lambda value: value == "red")
     arena: Arena = Field(default="switchyard", exclude_if=lambda value: value == "switchyard")
     matchup: Matchup = Field(default="standard", exclude_if=lambda value: value == "standard")
@@ -121,6 +125,11 @@ class State(_Frozen):
 
     @model_validator(mode="after")
     def _valid_positions(self) -> Self:
+        if any(
+            (charge is not None) != (self.cards == "smoke")
+            for charge in (self.redSmoke, self.blueSmoke)
+        ):
+            raise ValueError("Smoke games track a card for each tank.")
         walls = walls_for(self.arena)
         if self.red == self.blue or self.red in walls or self.blue in walls:
             raise ValueError("Each tank needs a separate open cell.")
@@ -160,6 +169,7 @@ class Sight(_Frozen):
 
 
 class Round(_Frozen):
+    smokeStops: Hits | None = Field(default=None, exclude_if=lambda value: value is None)  # noqa: N815
     number: RoundNumber
     start: State
     orders: Orders
@@ -180,9 +190,15 @@ class RoundRequest(_Frozen):
 
 
 def start_state(
-    matchup: Matchup = "standard", arena: Arena = "switchyard", opening: Seat = "red"
+    matchup: Matchup = "standard",
+    arena: Arena = "switchyard",
+    opening: Seat = "red",
+    cards: Cards = "none",
 ) -> State:
     return State(
+        cards=cards,
+        redSmoke=True if cards == "smoke" else None,
+        blueSmoke=True if cards == "smoke" else None,
         matchup=matchup,
         arena=arena,
         opening=opening,
@@ -219,12 +235,16 @@ def _cells(cells: frozenset[Cell]) -> list[list[int]]:
 
 
 def board(
-    matchup: Matchup = "standard", arena: Arena = "switchyard", opening: Seat = "red"
+    matchup: Matchup = "standard",
+    arena: Arena = "switchyard",
+    opening: Seat = "red",
+    cards: Cards = "none",
 ) -> dict[str, object]:
     """Return a fresh JSON-ready snapshot for each new match's durable opening."""
     return {
         "name": "Switchyard Relay · Siding" if arena == "siding" else "Switchyard Relay",
         **({"arena": arena} if arena == "siding" else {}),
+        **({"cards": cards} if cards == "smoke" else {}),
         "rulesVersion": RULES_VERSION,
         "size": SIZE,
         "walls": _cells(walls_for(arena)),
@@ -310,6 +330,8 @@ def _seat(start: State, seat: str) -> tuple[Cell, Cell, int]:
 
 def validate_order(start: State, seat: str, order: Order) -> None:
     here, _, pressure = _seat(start, seat)
+    if order.action == "Smoke" and not (start.redSmoke if seat == "red" else start.blueSmoke):
+        raise ValueError(f"{seat.title()} has no Smoke card available.")
     if order.cost > pressure:
         raise ValueError(f"{seat.title()} needs {order.cost} pressure and has {pressure}.")
     walls = walls_for(start.arena)
@@ -468,22 +490,33 @@ class RelayRoundCompute:
         )
         if start.matchup != "standard":
             view = view.model_copy(update={"seatReach": reach, "canHit": reach.red})
-        hits = Hits(
+        red_smoke, blue_smoke = orders.red.action == "Smoke", orders.blue.action == "Smoke"
+        shots = Hits(
             red=orders.red.action == "Attack" and reach.red,
             blue=orders.blue.action == "Attack" and reach.blue,
         )
-        if start.matchup == "standard" or orders.red.action == orders.blue.action == "Hold":
+        stops = Hits(red=shots.red and blue_smoke, blue=shots.blue and red_smoke)
+        hits = Hits(red=shots.red and not stops.red, blue=shots.blue and not stops.blue)
+        if red_smoke:
+            events.append(f"Red deploys Smoke at {red}.")
+        if blue_smoke:
+            events.append(f"Blue deploys Smoke at {blue}.")
+        if (
+            start.matchup == "standard" and not (red_smoke or blue_smoke)
+        ) or orders.red.action == orders.blue.action == "Hold":
             events.append(_shot_report(orders, hits, view))
         else:
-            for seat, gun, blocker, order in (
-                ("Red", red_weapon, view.first_wall("red"), orders.red),
-                ("Blue", blue_weapon, view.first_wall("blue"), orders.blue),
+            for seat, gun, blocker, stopped, order in (
+                ("Red", red_weapon, view.first_wall("red"), stops.red, orders.red),
+                ("Blue", blue_weapon, view.first_wall("blue"), stops.blue, orders.blue),
             ):
                 if order.action == "Attack":
                     if not gun.reaches(view.distance):
                         detail = f"misses (range {gun.minimum}-{gun.maximum})"
                     elif blocker is not None:
                         detail = f"is blocked by the wall at {blocker}"
+                    elif stopped:
+                        detail = "is stopped by Smoke"
                     else:
                         detail = f"hits for {gun.damage} hull"
                     events.append(f"{seat} {gun.name} {detail} at distance {view.distance}.")
@@ -504,6 +537,9 @@ class RelayRoundCompute:
                     "The objective is contested." if red_in else "The objective is empty."
                 )
         end = State(
+            cards=start.cards,
+            redSmoke=False if red_smoke else start.redSmoke,
+            blueSmoke=False if blue_smoke else start.blueSmoke,
             matchup=start.matchup,
             arena=start.arena,
             opening=start.opening,
@@ -530,6 +566,7 @@ class RelayRoundCompute:
             paths=paths,
             sight=view,
             hits=hits,
+            smokeStops=stops if stops.red or stops.blue else None,
             end=end,
             goals=tuple(sorted(goals)),
             nextGoals=tuple(sorted(goals_for(number + 1, start.opening))),

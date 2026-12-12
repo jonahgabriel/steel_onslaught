@@ -32,6 +32,9 @@ _TIMEOUT_SECONDS: Final = 90
 _PUBLIC_STATE_FIELDS: Final = frozenset(
     {
         "opening",
+        "cards",
+        "redSmoke",
+        "blueSmoke",
         "arena",
         "matchup",
         "red",
@@ -82,6 +85,7 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
     hull = state.redHull if seat == "red" else state.blueHull
     enemy_hull = state.blueHull if seat == "red" else state.redHull
     points = state.redScore - state.blueScore if seat == "red" else state.blueScore - state.redScore
+    smoke = state.redSmoke if seat == "red" else state.blueSmoke
     gun = weapon(state.matchup, seat)
     rival = weapon(state.matchup, "blue" if seat == "red" else "red")
     goals, next_goals = goals_for(number, state.opening), goals_for(number + 1, state.opening)
@@ -101,9 +105,12 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
             score += 7
         if goals != next_goals:
             score -= 0.8 * min(_distance(end, goal) for goal in next_goals)
+        # Smoke protects this route but spends a one-use card and forgoes the shot.
+        threatened = exposed and enemy_pressure >= ATTACK_COST
+        smoke_score = score - 2.5 if smoke and threatened else float("-inf")
         if shoot:
             score += 5 if enemy_hull > gun.damage else 20
-        if exposed and enemy_pressure >= ATTACK_COST:
+        if threatened:
             if hull <= rival.damage and not (shoot and enemy_hull <= gun.damage and points >= 0):
                 score -= 100
             elif not shoot:
@@ -112,6 +119,8 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
                 score -= 3
         if view["blocker"] is not None and _distance(end, enemy) <= rival.maximum + 1:
             score += 1.5
+        if smoke_score > score:
+            score, action = smoke_score, "Smoke"
         if score > high_score:
             high_score = score
             best = Order(path=hold.path, action=action)
@@ -122,6 +131,7 @@ def _legal_choices(state: State, seat: str) -> dict[str, Order]:
     """Enumerate exact routes, including alternate paths to a cell and movement through a rival."""
     start = state.red if seat == "red" else state.blue
     pressure = state.redPressure if seat == "red" else state.bluePressure
+    smoke = state.redSmoke if seat == "red" else state.blueSmoke
     stationary = Order(path=(), action="Hold")
     validate_order(state, seat, stationary)
     frontier = deque([("", start, stationary)])
@@ -130,6 +140,8 @@ def _legal_choices(state: State, seat: str) -> dict[str, Order]:
         steps, end, hold = frontier.popleft()
         route = steps or "STAY"
         choices[f"Hold {route}"] = hold
+        if smoke:
+            choices[f"Smoke {route}"] = Order(path=hold.path, action="Smoke")
         if len(hold.path) + ATTACK_COST <= pressure:
             choices[f"Attack {route}"] = Order(path=hold.path, action="Attack")
         if len(hold.path) >= min(MAX_STEPS, pressure):
@@ -148,6 +160,7 @@ def _legal_choices(state: State, seat: str) -> dict[str, Order]:
 def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]) -> str:
     destinations = []
     labels = {order: label for label, order in choices.items()}
+    smoke = state.redSmoke if seat == "red" else state.blueSmoke
     for route in options(number, state, seat):
         hold = Order.model_validate({"path": route["path"], "action": "Hold"})
         view = preview(number, state, seat, hold)
@@ -160,23 +173,32 @@ def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]
                 "wallIfEnemyStays": view["blocker"],
                 "holdChoice": labels[hold],
                 "attackChoice": labels.get(Order(path=hold.path, action="Attack")),
+                **({"smokeChoice": labels[Order(path=hold.path, action="Smoke")]} if smoke else {}),
             }
         )
     observation = {
         "seat": seat,
         "round": number,
-        "state": state.model_dump(include=set(_PUBLIC_STATE_FIELDS)),
-        "board": board(state.matchup, state.arena, state.opening),
+        "state": state.model_dump(include=set(_PUBLIC_STATE_FIELDS), exclude_none=True),
+        "board": board(state.matchup, state.arena, state.opening, state.cards),
         "activeGoal": sorted(goals_for(number, state.opening)),
         "nextRoundGoal": sorted(goals_for(number + 1, state.opening)),
         "routes": destinations,
     }
+    card_rules = (
+        "Each seat has one Smoke card for the match; redSmoke and blueSmoke show who still has it. "
+        "Smoke takes the action in place of firing and costs no action pressure. After movement "
+        "it stops an otherwise valid enemy hit on your final cell this round, then expires. "
+        if state.cards == "smoke"
+        else ""
+    )
     return (
         "Play your own tank in the abstract board game Steel Onslaught. Win the match. "
         "The other pilot is independently choosing this round and both paths move at once. "
         "If tanks swap or collide, movement stops. After movement Attack fires at the enemy's "
         "actual end cell. A wall touching the line between the cells blocks the shot. "
         "Only a surviving tank alone in the active goal scores one point. "
+        f"{card_rules}"
         "Use the board limits, scoring rules and pressure shown. Routes give one suggested "
         "path to each destination and a forecast if the enemy stays still. You may use any "
         "legal simple orthogonal path, including alternate paths to the same destination. "

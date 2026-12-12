@@ -262,6 +262,7 @@ class MatchStore:
         matchup: rules.Matchup = "standard",
         arena: rules.Arena = "switchyard",
         opening: rules.Seat = "red",
+        cards: rules.Cards = "none",
     ) -> str:
         if mode not in ("human", "luna"):
             raise ValueError("Match mode must be human or luna")
@@ -269,8 +270,8 @@ class MatchStore:
             roster = {"red": {"type": "human"}, "blue": {"type": "scripted", "policy": "relay.v1"}}
         else:
             roster = {seat: {"type": "codex", "model": LUNA_MODEL} for seat in ("red", "blue")}
-        initial = rules.start_state(matchup, arena, opening)
-        content = {**self._content, "board": rules.board(matchup, arena, opening)}
+        initial = rules.start_state(matchup, arena, opening, cards)
+        content = {**self._content, "board": rules.board(matchup, arena, opening, cards)}
         match_id = self._factory.identities.new_match_id()
         with self._transaction(write=True) as db:
             self._append(
@@ -325,6 +326,7 @@ class MatchStore:
                 SELECT start.match_id, json_extract(start.record,'$.payload.mode'),
                        json_extract(start.record,'$.payload.content.board.name'),
                        json_extract(start.record,'$.payload.content.board.opening'),
+                       json_extract(start.record,'$.payload.content.board.cards'),
                        json_extract(start.record,'$.payload.content.board.weapons.red.name'),
                        json_extract(start.record,'$.payload.content.board.weapons.blue.name'),
                        json_extract(start.record,'$.payload.content.board.attackRange'),
@@ -345,6 +347,7 @@ class MatchStore:
                     "mode": mode,
                     "arena": arena or "Unnamed arena",
                     "opening": opening or "red",
+                    "cards": cards or "none",
                     # The original board stored one shared Standard weapon by range and damage.
                     "loadouts": {
                         "red": red or ("Standard" if shared_range is not None else "Unrecorded"),
@@ -361,6 +364,7 @@ class MatchStore:
                     mode,
                     arena,
                     opening,
+                    cards,
                     red,
                     blue,
                     shared_range,
@@ -369,6 +373,43 @@ class MatchStore:
                     result,
                 ) in rows
             ]
+
+    def _supports_rules(self, match: _Match, state: rules.State) -> bool:
+        default_board = (
+            state.matchup == "standard"
+            and state.arena == "switchyard"
+            and state.opening == "red"
+            and state.cards == "none"
+        )
+        board = (
+            self._content["board"]
+            if default_board
+            else rules.board(state.matchup, state.arena, state.opening, state.cards)
+        )
+        current_hash = (
+            self._content_hash if default_board else _hash({**self._content, "board": board})
+        )
+        if match.content_hash == current_hash:
+            return True
+        if state.cards != "none" or match.board != board:
+            return False
+        # 4f8233b only supported the original Switchyard board and Red opening.
+        if default_board and match.content_hash == (
+            "5ba13adcdda0d6495b772bb117a637e555ce1645b9c49ebfcebcb27e6431fd83"
+        ):
+            return True
+        # 3cfb8d9 added either opening. 36dd884 only supported Red's opening.
+        allowed_sources = {"57d672f32766da3ce4bab3ba76e1b3d8df0d287ab45f7cff363c83c9aca773ae"}
+        if state.opening == "red":
+            allowed_sources.add("e4b7475fbb018ad83448b49446dd186ad374e0a925f490ff99fa5870a14fdfc0")
+        archived = thaw_json_mapping(match.root.payload)["content"]
+        source = archived.get("rules_source")
+        return (
+            isinstance(source, str)
+            and hashlib.sha256(source.encode()).hexdigest() in allowed_sources
+            and match.content_hash
+            == _hash({**self._content, "board": board, "rules_source": source})
+        )
 
     def lock(
         self,
@@ -399,31 +440,7 @@ class MatchStore:
             if seat in match.ready:
                 raise ValueError("Seat already locked an order")
             current = rules.State.model_validate(match.current)
-            matchup, arena, opening = current.matchup, current.arena, current.opening
-            original_board = matchup == "standard" and arena == "switchyard" and opening == "red"
-            supported = {
-                self._content_hash
-                if original_board
-                else _hash({**self._content, "board": rules.board(matchup, arena, opening)})
-            }
-            if original_board and match.board == self._content["board"]:
-                # Exact original Switchyard source and board from revision 4f8233b.
-                supported.add("5ba13adcdda0d6495b772bb117a637e555ce1645b9c49ebfcebcb27e6431fd83")
-            if match.content_hash not in supported and opening == "red":
-                # 36dd884 supported both arenas and all matchups with Red's relay first.
-                # Accept its exact source only with the matching board and content version.
-                archived = thaw_json_mapping(match.root.payload)["content"]
-                source = archived["rules_source"]
-                if (
-                    isinstance(source, str)
-                    and hashlib.sha256(source.encode()).hexdigest()
-                    == "e4b7475fbb018ad83448b49446dd186ad374e0a925f490ff99fa5870a14fdfc0"
-                    and match.board == rules.board(matchup, arena, opening)
-                ):
-                    supported.add(
-                        _hash({**self._content, "board": match.board, "rules_source": source})
-                    )
-            if match.content_hash not in supported:
+            if not self._supports_rules(match, current):
                 raise ValueError("This active match requires its original rules to resume")
             rules.validate_order(current, seat, order)
             event = self._append(

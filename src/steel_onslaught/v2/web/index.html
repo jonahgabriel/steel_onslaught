@@ -43,6 +43,9 @@
                 <option value="blue">Blue side</option>
               </select>
             </label>
+            <label>Cards
+              <select id="cards"><option value="none">None</option><option value="smoke">One Smoke each</option></select>
+            </label>
           </div>
           <div class="launch-actions">
             <button id="play-human" class="cta yellow">Play a match <span aria-hidden="true">↗</span></button>
@@ -75,7 +78,7 @@
             <div class="panel-title"><h2>Plot your order</h2><span class="seat-tag red">Red seat</span></div>
             <div class="order-body">
               <div class="field-group"><label for="destination">Route</label><div class="route-select"><select id="destination" aria-label="Choose destination"></select><button id="draw" aria-pressed="false">Draw path</button></div><div class="path-line"><span id="route-path"></span><button id="undo" class="text-btn">Undo step</button></div></div>
-              <fieldset><legend>Action</legend><div class="actions"><label><input type="radio" name="action" value="Hold" checked><span><b>Hold</b><small>Free</small></span></label><label><input type="radio" name="action" value="Attack"><span><b>Attack</b><small>3 pressure</small></span></label></div></fieldset>
+              <fieldset><legend>Action</legend><div class="actions"><label><input type="radio" name="action" value="Hold" checked><span><b>Hold</b><small>Free</small></span></label><label><input type="radio" name="action" value="Attack"><span><b>Attack</b><small>3 pressure</small></span></label><label id="smoke-action" hidden><input type="radio" name="action" value="Smoke" aria-describedby="smoke-help"><span><b>Smoke</b><small id="smoke-count">1 card</small></span></label></div><p id="smoke-help" hidden></p></fieldset>
               <div class="forecast"><div><strong>Order preview</strong><span id="cost"></span></div><p id="forecast-text" aria-live="polite"></p><p id="forecast-deltas"></p></div>
               <button id="jump-map" class="text-btn">Back to map ↑</button><button id="lock" class="cta submit">Lock order <span aria-hidden="true">→</span></button>
             </div>
@@ -93,6 +96,7 @@
   <dialog id="rules-dialog"><div class="dialog-head"><div class="kicker">Rules of play</div><button class="close-dialog" aria-label="Close field guide">×</button></div><h2>Field guide</h2>
     <dl><dt>Movement</dt><dd>Plot up to four horizontal or vertical steps. Each completed step costs one pressure. Walls and repeated cells are off limits. Opposing tanks that try to swap cells or claim the same cell stop short.</dd>
     <dt>Cover &amp; attacks</dt><dd>An attack costs three pressure, even if it misses. After movement, Standard deals two hull at distances 1–5, Brawler deals three at 1–3, and Sniper deals two at 4–8. A wall touching the line between tank centers blocks the shot.</dd>
+    <dt>Optional Smoke card</dt><dd>With Smoke enabled, each tank starts with one card. Choose Smoke as your action to protect your final cell for that round’s firing phase. The card costs zero pressure and is spent even if the opponent holds or misses.</dd>
     <dt>Pressure</dt><dd>Both tanks start with six pressure and regain three each round, up to six. Budget for the entire planned route and action before locking.</dd>
     <dt>Relays &amp; victory</dt><dd>Finish a round alone on the active relay to score one point. A contested or empty relay scores nothing. The active zone shifts every two rounds. Reach three points or destroy the other tank. At the twelve-round limit, points decide, then hull.</dd>
     <dt>Map controls</dt><dd>Click or tap a reachable cell to use the suggested route. Choose Draw path to select individual cells. On a keyboard, focus the map, move with the arrow keys and press Enter to select. All destinations are also available in the route list.</dd></dl>

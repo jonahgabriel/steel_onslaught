@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import Page, expect, sync_playwright
 
 from steel_onslaught.match.composition import build_event_factory
-from steel_onslaught.v2.rules import Order, State
+from steel_onslaught.v2.rules import Matchup, Order, State
 from steel_onslaught.v2.server import make_server
 from steel_onslaught.v2.store import MatchStore
 
@@ -310,3 +310,130 @@ def test_sniper_preview_explains_minimum_before_cover(
     page.goto(f"/#match={identity}")
     expect(page.locator("#forecast-text")).to_contain_text("Sniper cannot hit at range 2")
     expect(page.locator("#forecast-text")).not_to_contain_text("blocks the shot")
+
+
+def test_smoke_draft_survives_reload_and_spends_one_card(
+    game: tuple[Page, ObservedPilots], tmp_path: Path
+) -> None:
+    page, pilots = game
+    store = MatchStore(tmp_path / "relay.sqlite3", event_factory=build_event_factory())
+    historical = store.create("human")
+    assert "cards" not in store.view(historical)["board"]
+    page.goto(f"/?cards=smoke#match={historical}")
+    expect(page.locator("#match")).to_have_attribute("data-id", historical)
+    expect(page.get_by_role("radio", name=re.compile("Smoke"))).to_have_count(0)
+
+    page.goto("/?cards=smoke")
+    expect(page.get_by_role("combobox", name="Cards", exact=True)).to_have_value("smoke")
+    page.get_by_role("button", name="Play a match").click()
+    page.get_by_role("combobox", name="Choose destination").select_option("5,7")
+    page.get_by_role("radio", name="Attack").check()
+    forecast = page.locator("#forecast-text")
+    expect(forecast).to_contain_text("Blue can spend Smoke")
+    smoke = page.get_by_role("radio", name=re.compile("Smoke"))
+    smoke.check()
+    expect(page.locator("#smoke-help")).to_contain_text("zero pressure")
+    expect(forecast).to_contain_text("If Blue holds")
+    expect(forecast).to_contain_text("Red spends its Smoke card")
+    page.reload()
+    expect(smoke).to_be_checked()
+    expect(forecast).to_contain_text("If Blue holds")
+    page.get_by_role("button", name="Lock order").click()
+    expect(page.locator("#round-no")).to_have_text("02", timeout=15_000)
+    expect(page.locator("#order-panel")).to_be_visible(timeout=15_000)
+    identity = page.locator("#match").get_attribute("data-id")
+    view = page.request.get(f"/api/matches/{identity}").json()
+    assert view["board"]["cards"] == "smoke"
+    assert view["rounds"][0]["orders"]["red"] == {"action": "Smoke", "path": [[5, 7]]}
+    assert view["current"]["redSmoke"] is False
+    assert view["current"]["blueSmoke"] is True
+    expect(smoke).to_be_disabled()
+    assert not pilots.calls
+
+
+@pytest.mark.parametrize("red_shoots", [True, False], ids=["red-sniper", "blue-standard"])
+def test_smoke_replay_identifies_the_prevented_shot_and_rematches_with_fresh_cards(
+    game: tuple[Page, ObservedPilots], tmp_path: Path, red_shoots: bool
+) -> None:
+    page, pilots = game
+    store = MatchStore(tmp_path / "relay.sqlite3", event_factory=build_event_factory())
+    setup: Matchup = "sniper-v-brawler" if red_shoots else "standard"
+    identity = store.create("human", setup, cards="smoke")
+    shooter, protected = ("Red", "Blue") if red_shoots else ("Blue", "Red")
+    for number in range(1, 6):
+        # The shooter wastes Smoke first. The other tank saves it for a clear shot.
+        for seat in ("red", "blue"):
+            if number == 1:
+                order = Order(
+                    path=((5, 7),) if seat == "red" else (),
+                    action="Smoke" if seat == shooter.lower() else "Hold",
+                )
+            elif number == 2:
+                order = Order(
+                    path=((9, 7),) if seat == "blue" else (),
+                    action="Attack" if seat == shooter.lower() else "Smoke",
+                )
+            else:
+                order = Order(path=(), action="Hold")
+            store.lock(identity, seat, number, f"{seat}-{number}", order)
+    view = store.view(identity)
+    assert view["status"] == "finished"
+    assert "smokeStops" not in view["rounds"][0]
+    assert view["rounds"][1]["smokeStops"][shooter.lower()]
+    assert view["rounds"][1]["sight"]["blocker"] is None
+
+    page.get_by_role("button", name="Match archive").click()
+    page.locator(f'#match-list button[data-id="{identity}"]').click()
+    expect(page.get_by_role("button", name="Smoke save · R1")).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile("Blocked shot"))).to_have_count(0)
+    page.get_by_role("button", name="Smoke save · R2").click()
+    for area in ("#map-caption", "#events"):
+        text = page.locator(area)
+        expect(text).to_contain_text(re.compile(rf"{shooter}['\u2019]s shot", re.I))
+        expect(text).to_contain_text(re.compile(rf"{protected}['\u2019]s Smoke", re.I))
+        expect(text).not_to_contain_text(re.compile(r"blocked by (?:the |a )?wall", re.I))
+
+    # Replay the same round from its start. Sample each caption in its own render frame.
+    slider = page.get_by_role("slider", name="Replay round")
+    slider.press("ArrowLeft")
+    slider.press("ArrowRight")
+    page.get_by_role("button", name="Play round", exact=True).click()
+    read_phase = """name => document.querySelector('#phase-label').textContent === name &&
+                            document.querySelector('#map-caption').textContent"""
+    movement = page.wait_for_function(read_phase, arg="Movement").json_value()
+    assert not re.search("Smoke|shot", movement, re.I)
+    fire = page.wait_for_function(read_phase, arg="Fire").json_value()
+    assert re.search(rf"{shooter}['\u2019]s shot", fire, re.I)
+    assert re.search(rf"{protected}['\u2019]s Smoke", fire, re.I)
+
+    page.get_by_role("button", name="Start rematch").click()
+    match = page.locator("#match")
+    expect(match).not_to_have_attribute("data-id", identity)
+    expect(match).to_have_attribute("data-status", "playing")
+    again = page.request.get(f"/api/matches/{match.get_attribute('data-id')}").json()
+    assert again["board"]["cards"] == "smoke"
+    assert again["current"]["redSmoke"] is True
+    assert again["current"]["blueSmoke"] is True
+    expect(page.get_by_role("radio", name=re.compile("Smoke"))).to_be_enabled()
+    assert not pilots.calls
+
+
+def test_wall_prevents_shot_before_smoke_in_archive(
+    game: tuple[Page, ObservedPilots], tmp_path: Path
+) -> None:
+    page, _ = game
+    store = MatchStore(tmp_path / "relay.sqlite3", event_factory=build_event_factory())
+    identity = store.create("human", cards="smoke")
+    store.lock(identity, "red", 1, "red-1", Order(path=((5, 7), (4, 7), (4, 6)), action="Smoke"))
+    store.lock(identity, "blue", 1, "blue-1", Order(path=((9, 7), (8, 7), (7, 7)), action="Attack"))
+    hold = Order(path=(), action="Hold")
+    for number in range(2, 6):
+        for seat in ("red", "blue"):
+            store.lock(identity, seat, number, f"{seat}-{number}", hold)
+    record = store.view(identity)["rounds"][0]
+    assert record["sight"]["blocker"] == [5, 6]
+    assert "smokeStops" not in record
+    page.goto(f"/#match={identity}")
+    page.get_by_role("button", name="Blocked shot · R1").click()
+    expect(page.locator("#map-caption")).to_contain_text("Cover at F7 stopped Blue")
+    expect(page.get_by_role("button", name=re.compile("Smoke save"))).to_have_count(0)

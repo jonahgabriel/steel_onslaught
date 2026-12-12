@@ -107,6 +107,7 @@ def test_dual_writers_racing_and_retries(tmp_path: Path) -> None:
             "result": None,
             "arena": "Switchyard Relay",
             "opening": "red",
+            "cards": "none",
             "loadouts": {"red": "Standard", "blue": "Standard"},
         }
     ]
@@ -134,10 +135,10 @@ def test_archive_uses_recorded_arena_and_weapon_names(
     make_board = rules.board
 
     def historical_board(
-        matchup: rules.Matchup, arena: rules.Arena, opening: rules.Seat
+        matchup: rules.Matchup, arena: rules.Arena, opening: rules.Seat, cards: rules.Cards = "none"
     ) -> dict[str, object]:
         return {
-            **make_board(matchup, arena, opening),
+            **make_board(matchup, arena, opening, cards),
             "name": "Old Foundry",
             "weapons": {"red": {"name": "Longbeam"}, "blue": {"name": "Hammer"}},
         }

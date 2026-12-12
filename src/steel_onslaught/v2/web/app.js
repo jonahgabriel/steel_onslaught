@@ -332,6 +332,12 @@ class Arena {
     const steps=path || [], dest=selected || steps.at(-1);
     const start=state.red, target=state.blue;
     this.route(ctx,[start,...steps],this.colors.red);
+    if(this.scene.action==="Smoke" && preview?.end) {
+      const [x,y]=this.at(preview.end);
+      ctx.save();ctx.setLineDash([u*.10,u*.09]);
+      this.circle(ctx,x,y,u*.46,null,"#cededbbd",Math.max(1.4,u*.045));
+      ctx.restore();
+    }
     if(dest && !this.same(dest,start)) {
       const [x,y]=this.at(dest);
       ctx.save();ctx.translate(x,y);ctx.scale(u,u);
@@ -343,7 +349,7 @@ class Arena {
       this.line(ctx,[[x-v,y-v],[x+v,y+v]],"#ff997b",Math.max(2,u*.09));
       this.line(ctx,[[x-v,y+v],[x+v,y-v]],"#ff997b",Math.max(2,u*.09));
     }
-    if(preview && sightVisible!==false) {
+    if(preview && this.scene.action!=="Smoke" && sightVisible!==false) {
       const source=preview.end || dest || start;
       this.trace(ctx,source,target,preview,false,1,1,this.scene.board.weapons?.red);
     }
@@ -352,7 +358,25 @@ class Arena {
       this.tank(ctx,...this.at(p),u*1.02,seat,seat==="red"?0:Math.PI,a);
     }
   }
-  trace(ctx,from,to,sight,firing,intensity,reach,gun) {
+  smoke(ctx,cell,phase) {
+    const [x,y]=this.at(cell),u=this.layout.unit;
+    const still=this.reduceMotion.matches;
+    const drift=still ? .45 : phase;
+    ctx.save();ctx.translate(x,y);ctx.scale(u,u);
+    ctx.globalAlpha=still ? .9 : Math.min(1,.45+phase*4,(1-phase)*5);
+    // Feathered lobes behind the chassis keep both its silhouette and the route visible.
+    for(let i=0;i<8;i++) {
+      const angle=i*Math.PI/4+.13;
+      const spread=.35+.035*drift;
+      const cx=Math.cos(angle)*spread,cy=Math.sin(angle)*spread-.035*drift;
+      const radius=.27+.025*Math.sin(i*2);
+      const mist=ctx.createRadialGradient(cx,cy,0,cx,cy,radius);
+      mist.addColorStop(0,"#e0ebe7dd");mist.addColorStop(.64,"#c1d0cdb8");mist.addColorStop(1,"#afbfbd00");
+      this.circle(ctx,cx,cy,radius,mist);
+    }
+    ctx.restore();
+  }
+  trace(ctx,from,to,sight,firing,intensity,reach,gun,smokeStop=false) {
     const a=this.at(from),b=this.at(to),u=this.layout.unit;
     if(this.same(from,to)) return;
     // An out-of-band order has no impact. Mark its origin when the target is too close
@@ -364,7 +388,8 @@ class Arena {
       return;
     }
     let fraction=1;
-    const blocker=sight?.blocker;
+    const blocker=smokeStop ? null : sight?.blocker;
+    if(smokeStop) fraction=Math.max(0,1-u*.60/Math.hypot(b[0]-a[0],b[1]-a[1]));
     if(blocker) {
       const mid=this.at(blocker);
       // Clip this display segment against the specific wall reported by the referee.
@@ -435,28 +460,33 @@ class Arena {
       if(t<.76) this.route(ctx,[path[0],...(r.orders?.[seat]?.path || [])],this.colors[seat]+"88");
       this.route(ctx,[...path.slice(0,at+1),positions[seat]],this.colors[seat]+(t<.84?"df":"99"),true);
     }
+    const firing=t>=.61 && t<.86;
+    const fire=(t-.61)/.25;
+    if(firing) for(const seat of seats) {
+      if(r.orders?.[seat]?.action==="Smoke") this.smoke(ctx,end[seat],fire);
+    }
     for(const seat of seats) {
       const other=seat==="red"?"blue":"red";
       const aim=this.bearing(positions[seat],positions[other],headings[seat]);
       this.tank(ctx,...this.at(positions[seat]),u*1.02,seat,headings[seat],aim);
     }
-    if(t>=.61 && t<.86) {
-      const fire=(t-.61)/.25;
+    if(firing) {
       for(const seat of seats) {
         const other=seat==="red"?"blue":"red";
         if(String(r.orders?.[seat]?.action).toLowerCase()!=="attack") continue;
         const intensity=this.reduceMotion.matches?1:Math.min(1,(1-fire)*2.2);
         // Older standard records store only Red's directional blocker. Blue's
         // blocked discharge can be shown at source without guessing a wall.
-        if(seat==="blue" && !r.sight.blockers && r.sight.blocker) {
+        const smokeStop=r.smokeStops?.[seat]===true;
+        if(!smokeStop && seat==="blue" && !r.sight.blockers && r.sight.blocker) {
           const [x,y]=this.at(end[seat]);
           this.circle(ctx,x,y,u*.45,null,"#b7a175",Math.max(1,u*.038));
           continue;
         }
         const sight = r.sight.blockers ? {...r.sight, blocker:r.sight.blockers[seat]} : r.sight;
         const gun = this.scene.board.weapons?.[seat];
-        this.trace(ctx,end[seat],end[other],{...sight,canHit:r.hits[seat]},true,intensity,Math.min(1,fire*3),gun);
-        if(r.hits?.[seat] && fire>.31) {
+        this.trace(ctx,end[seat],end[other],{...sight,canHit:r.hits[seat]},true,intensity,Math.min(1,fire*3),gun,smokeStop);
+        if(!smokeStop && r.hits?.[seat] && fire>.31) {
           const [x,y]=this.at(end[other]);
           ctx.save();ctx.globalAlpha=.82*(1-fire);
           this.circle(ctx,x,y,u*(.37+fire*.28),undefined,"#bb5930",Math.max(2,u*.09));
@@ -576,12 +606,17 @@ class Arena {
     document.title = (view.mode === "luna" ? "Luna vs Luna" : "Your match") + " · Steel Onslaught";
   }
   function firstRelay(opening) { return "First relay · " + (opening === "blue" ? "Blue side" : "Red side"); }
-  async function createMatch(mode, setup = {matchup:el("matchup").value, arena:el("arena").value, opening:el("opening").value}) {
+  function lobbySetup() {
+    return {matchup:el("matchup").value, arena:el("arena").value,
+      opening:el("opening").value, cards:el("cards").value};
+  }
+  async function createMatch(mode, setup = lobbySetup()) {
     if (creating || !token) return;
     creating = true; const nav = epoch;
     updateLaunch(); el("rematch").disabled = true;
     try {
-      const view = await api("/api/matches", {mode, matchup:setup.matchup || "standard", arena:setup.arena || "switchyard", opening:setup.opening || "red"});
+      const view = await api("/api/matches", {mode, matchup:setup.matchup || "standard",
+        arena:setup.arena || "switchyard", opening:setup.opening || "red", cards:setup.cards || "none"});
       if (nav !== epoch) return;
       setLocation(view.id); show(view);
       el("match-title").focus({preventScroll:true});
@@ -638,7 +673,8 @@ class Arena {
     optionKey = "";
     try {
       const saved = JSON.parse(sessionStorage.getItem("steel-draft:" + session.id));
-      if (saved?.key === key && Array.isArray(saved.path) && ["Hold","Attack"].includes(saved.action)) {
+      const actions = session.current.redSmoke ? ["Hold","Attack","Smoke"] : ["Hold","Attack"];
+      if (saved?.key === key && Array.isArray(saved.path) && actions.includes(saved.action)) {
         Object.assign(draft, {path:saved.path, action:saved.action, draw:!!saved.draw, commandId:saved.commandId || null});
       }
     } catch { /* Storage can be unavailable in a private browser. */ }
@@ -749,7 +785,8 @@ class Arena {
       state = phase === "Outcome" || playback.highlight ? record.end : record.start;
       if (phase === "Fire" && !playback.highlight) {
         state = {...record.start, red:record.end.red, blue:record.end.blue,
-          redPressure:record.end.redPressure, bluePressure:record.end.bluePressure};
+          redPressure:record.end.redPressure, bluePressure:record.end.bluePressure,
+          redSmoke:record.end.redSmoke, blueSmoke:record.end.blueSmoke};
       }
     }
     return {record, state,
@@ -769,7 +806,7 @@ class Arena {
     const plot = planning() && draft;
     arena.set({board:session.board, state, goals, nextGoals:upcoming(goals,nextGoals),
       options:plot ? session.options : [], selected:plot ? (draft.path.at(-1) || state.red) : null,
-      path:plot ? draft.path : [], preview:plot ? draft.forecast : null, draw:plot && draft.draw,
+      path:plot ? draft.path : [], action:plot ? draft.action : null, preview:plot ? draft.forecast : null, draw:plot && draft.draw,
       sightVisible:el("sight-toggle").checked, record, progress:playback.progress});
   }
   function renderStats(state) {
@@ -794,6 +831,11 @@ class Arena {
           panel.append(bar);
         }
       }
+      if (session.board.cards === "smoke") {
+        const line = make("div",undefined,"stat-line");
+        line.append(make("span","Smoke card","stat-label"),make("strong",state[seat + "Smoke"] ? "Ready" : "Spent"));
+        panel.append(line);
+      }
       return panel;
     });
     el("stats").replaceChildren(...tanks);
@@ -815,8 +857,17 @@ class Arena {
     const disabled = draft.locking || draft.accepted;
     el("undo").disabled = disabled || !draft.path.length;
     el("destination").disabled = disabled; el("draw").disabled = disabled;
+    const smokeGame = session.board.cards === "smoke";
+    visible("smoke-action",smokeGame); visible("smoke-help",smokeGame);
+    if (smokeGame) {
+      setText("smoke-count",state.redSmoke ? "1 card" : "Spent");
+      setText("smoke-help",state.redSmoke
+        ? "Smoke costs one card and zero pressure. You can move, then protect your final cell for this firing phase."
+        : "You have spent your Smoke card.");
+    }
     for (const radio of document.querySelectorAll("[name=action]")) {
-      radio.checked = radio.value === draft.action; radio.disabled = disabled;
+      radio.checked = radio.value === draft.action;
+      radio.disabled = disabled || (radio.value === "Smoke" && !state.redSmoke);
     }
     const forecast = draft.forecast;
     setText("cost",forecast ? forecast.cost + " reserved · " + (state.redPressure - forecast.cost) + " left" : "");
@@ -833,7 +884,13 @@ class Arena {
       : forecast.canHit ? "Clear shot at range " + forecast.distance + "."
       : "Out of range (" + forecast.distance + ", weapon band " + band + ").";
     const stopped = forecast.stop ? " " + notation(forecast.stop) : "";
-    setText("forecast-text","If Blue holds at " + cell(state.blue) + ": " + sight + stopped);
+    let explanation = sight;
+    if (draft.action === "Smoke") {
+      explanation = "Red spends its Smoke card at " + cell(forecast.end) + " and does not fire. If Blue attacks, Smoke prevents an otherwise clear, in-range hit at Red’s final cell.";
+    } else if (draft.action === "Attack" && state.blueSmoke && forecast.canHit) {
+      explanation += " Blue can spend Smoke to prevent the hit.";
+    }
+    setText("forecast-text","If Blue holds at " + cell(state.blue) + ": " + explanation + stopped);
     const end = forecast.forecast;
     const spent = forecast.spent;
     const rows = [];
@@ -853,7 +910,11 @@ class Arena {
     for (const seat of ["red", "blue"]) {
       const other = seat === "red" ? "blue" : "red";
       const wall = r.sight.blockers ? r.sight.blockers[seat] : r.sight.blocker;
-      if (r.orders[seat].action === "Attack" && !r.hits[seat] && wall &&
+      if (r.smokeStops?.[seat]) {
+        const scored = r.end[other + "Score"] > r.start[other + "Score"];
+        moments.push({label:"Smoke save", progress:.74, priority:Number(scored),
+          caption:smokeSave(r,seat) + " " + title(other) + " kept " + r.end[other + "Hull"] + " hull" + (scored ? " and scored." : ".")});
+      } else if (r.orders[seat].action === "Attack" && !r.hits[seat] && wall &&
           r.sight.distance >= (session.board.weapons?.[seat]?.minimum ?? 1) &&
           r.sight.distance <= (session.board.weapons?.[seat]?.maximum ?? session.board.attackRange)) {
         const cover = r.sight.blockers || seat === "red" ? "Cover at " + cell(wall) : "Cover";
@@ -922,7 +983,7 @@ class Arena {
       return title(seat) + " " + from + " → " + to + " · " + order.action;
     }).join("  /  ");
     const list = make("ul");
-    const profiled = session.board.weapons && profileShots(record);
+    const profiled = (session.board.weapons || record.smokeStops) && profileShots(record);
     for (const event of record.events) {
       if (profiled?.length && /shot|hits? |line of fire|distance/i.test(event)) continue;
       list.append(make("li",notation(event)));
@@ -931,10 +992,15 @@ class Arena {
     if (el("round-detail").open) setText("round-json",JSON.stringify(record,null,2));
     el("events").replaceChildren(make("strong",actions),list);
   }
+  function smokeSave(record, shooter) {
+    const target = shooter === "red" ? "blue" : "red";
+    return title(target) + "’s Smoke at " + cell(record.end[target]) + " stopped " + title(shooter) + "’s shot at range " + record.sight.distance + ".";
+  }
   function profileShots(r) {
     const shots = [];
     for (const seat of ["red","blue"]) {
       if (r.orders[seat].action !== "Attack") continue;
+      if (r.smokeStops?.[seat]) { shots.push(smokeSave(r,seat)); continue; }
       const gun = session.board.weapons[seat], d = r.sight.distance;
       const actor = title(seat) + " " + gun.name;
       if (r.hits[seat]) shots.push(actor + " hit for " + gun.damage + " damage.");
@@ -951,15 +1017,21 @@ class Arena {
     const name = stage();
     if (!record) {
       if (session.status !== "playing") return ["Final",session.result || "Match closed."];
-      if (planning()) return ["Planning",draft.draw ? "Select each adjacent cell in order. Undo removes the last step." : "Select a reachable cell, then choose Hold or Attack."];
+      if (planning()) return ["Planning",draft.draw ? "Select each adjacent cell in order. Undo removes the last step."
+        : "Select a reachable cell, then choose " + (session.current.redSmoke ? "Hold, Attack or Smoke." : "Hold or Attack.")];
       return ["Planning","Orders stay hidden until both seats lock."];
     }
     if (name === "Orders") return [name,"Red chose " + record.orders.red.action + ". Blue chose " + record.orders.blue.action + "."];
     if (name === "Movement") {
-      const interrupted = record.events.find(e => /stop|claim|swap/i.test(e));
+      const interrupted = record.events.find(event => /^(swap blocked between|both claim|(?:red|blue) stops before the occupied cell) /i.test(event));
       return [name,interrupted ? notation(interrupted) : "Both routes resolve together, one step at a time."];
     }
-    if (name === "Fire" && session.board.weapons) return [name,profileShots(record).join(" ") || "Both tanks held fire."];
+    if (name === "Fire" && (session.board.weapons || session.board.cards === "smoke")) {
+      const deployments = record.events.filter(event => /deploys smoke/i.test(event)).map(notation);
+      const shots = session.board.weapons || record.smokeStops ? profileShots(record)
+        : record.events.filter(event => /shot|hit|hold fire|wall|misses|distance/i.test(event)).map(notation);
+      return [name,[...deployments,...shots].join(" ") || "Both tanks held fire."];
+    }
     if (name === "Fire") return [name,notation(record.events.find(e => /shot|hit|hold fire|line of fire|distance/i.test(e)) || "Actions resolve from the final positions.")];
     return [name,notation(record.result || record.events.at(-1))];
   }
@@ -972,7 +1044,7 @@ class Arena {
     setText("match-title",session.board.name || "Relay arena");
     setText("round-limit","/ " + session.board.roundLimit); setText("score-target",String(session.board.scoreTarget));
     const loadouts = Object.entries(session.board.weapons || {}).map(([seat,gun]) => seat + " " + gun.name + " (" + gun.damage + " hull at " + gun.minimum + "–" + gun.maximum + ")");
-    setText("mode-label",[mode,...loadouts,firstRelay(session.board.opening)].join(" · ") + (playback.kind === "replay" ? " · Replay" : ""));
+    setText("mode-label",[mode,...loadouts,firstRelay(session.board.opening),...(session.board.cards === "smoke" ? ["Smoke cards"] : [])].join(" · ") + (playback.kind === "replay" ? " · Replay" : ""));
     setText("round-no",String(number).padStart(2,"0"));
     const n = session.board.goalInterval;
     const shift = number + n - (number - 1) % n;
@@ -1024,7 +1096,7 @@ class Arena {
         if (match.loadouts) {
           stack.append(make("small",pilots + " · Red " + match.loadouts.red + " / Blue " + match.loadouts.blue));
         }
-        stack.append(make("small",firstRelay(match.opening)));
+        stack.append(make("small",firstRelay(match.opening) + (match.cards === "smoke" ? " · Smoke cards" : "")));
         stack.append(make("small","Round " + match.round + " · " + (match.result || "Active") + " · " + match.id.slice(-6)));
         button.append(stack,make("span",match.status === "playing" ? "Resume →" : "Replay ↺"));
         button.onclick = () => { el("history-dialog").close(); setLocation(match.id); openMatch(match.id); };
@@ -1047,7 +1119,7 @@ class Arena {
   el("play-human").onclick = () => createMatch("human");
   el("watch-luna").onclick = () => createMatch("luna");
   const preset = new URLSearchParams(location.search);
-  for (const name of ["arena", "matchup", "opening"]) {
+  for (const name of ["arena", "matchup", "opening", "cards"]) {
     const field = el(name), value = preset.get(name);
     if ([...field.options].some(option => option.value === value)) field.value = value;
   }

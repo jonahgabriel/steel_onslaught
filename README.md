@@ -26,7 +26,13 @@ The active relay switches sides every two rounds. End a round alone on its marke
 
 Select **Siding** in the lobby to try an exposed shortcut and a longer route behind cover. The **Brawler** deals three hull damage at distances 1–3. The **Sniper** deals two at distances 4–8. Both spend three pressure per attack. The loadout selector lists Red first and lets you swap sides.
 
+**First relay** selects which side of the arena holds the opening objective. Both tanks can contest it. To compare two openings, keep the arena and loadouts fixed and flip this setting for the second match.
+
+**Smoke** is an optional single-use card for each tank. Plot a route and choose Smoke as the action. After movement, the tank deploys smoke on its final cell for that round’s firing phase. It spends the card even if the opponent holds fire. Movement still costs pressure, and the tank can score on the relay while covered.
+
 In a finished replay, **Blocked shot** jumps to a wall that stopped an attack within the firing tank's range. **Relay denial** jumps to a contested relay entry or a knockout that prevented a point. These buttons appear when the match contains the corresponding event.
+
+To share a single round from a finished match on the same local archive, append `&round=2` to its `#match=…` address. The replay starts at that round and pauses on the result.
 
 ## Play the original game
 
