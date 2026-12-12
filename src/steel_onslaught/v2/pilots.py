@@ -9,12 +9,17 @@ import signal
 import subprocess
 import tempfile
 from collections import deque
+from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Final
 
 from .rules import (
     ATTACK_COST,
+    GOAL_INTERVAL,
     MAX_STEPS,
+    ROUND_LIMIT,
+    WEST,
     Action,
     Cell,
     Order,
@@ -65,6 +70,38 @@ _DISABLED_FEATURES: Final = (
 
 class PilotError(RuntimeError):
     """An order could not be obtained. The caller may pause and offer a retry."""
+
+
+class PilotIntent(StrEnum):
+    """Short public objective chosen by the pilot before orders are revealed."""
+
+    CAPTURE = "Capture the active relay"
+    CONTEST = "Contest the active relay"
+    SET_UP = "Set up for the next relay"
+    ATTACK = "Attack at effective range"
+    COVER = "Use cover"
+    SURVIVE = "Preserve hull"
+    CONSERVE = "Conserve pressure"
+
+
+@dataclass(frozen=True)
+class PilotedOrder:
+    order: Order
+    intent: PilotIntent
+
+
+def _scoring_window(number: int) -> tuple[int, int]:
+    if not 1 <= number <= ROUND_LIMIT:
+        raise ValueError("The pilot requires a round inside the match limit.")
+    starts = number - (number - 1) % GOAL_INTERVAL
+    return starts, min(starts + GOAL_INTERVAL - 1, ROUND_LIMIT)
+
+
+def available_intents(number: int) -> tuple[PilotIntent, ...]:
+    _, ends = _scoring_window(number)
+    return tuple(
+        intent for intent in PilotIntent if intent != PilotIntent.SET_UP or ends < ROUND_LIMIT
+    )
 
 
 def luna_available() -> bool:
@@ -176,13 +213,32 @@ def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]
                 **({"smokeChoice": labels[Order(path=hold.path, action="Smoke")]} if smoke else {}),
             }
         )
+    active = goals_for(number, state.opening)
+    starts, ends = _scoring_window(number)
+    upcoming = None
+    if ends < ROUND_LIMIT:
+        next_relay = goals_for(ends + 1, state.opening)
+        upcoming = {
+            "relay": "West" if next_relay == WEST else "East",
+            "activatesRound": ends + 1,
+            "cells": sorted(next_relay),
+        }
     observation = {
         "seat": seat,
         "round": number,
         "state": state.model_dump(include=set(_PUBLIC_STATE_FIELDS), exclude_none=True),
         "board": board(state.matchup, state.arena, state.opening, state.cards),
-        "activeGoal": sorted(goals_for(number, state.opening)),
-        "nextRoundGoal": sorted(goals_for(number + 1, state.opening)),
+        "activeGoal": sorted(active),
+        "nextRoundGoal": sorted(goals_for(number + 1, state.opening))
+        if number < ROUND_LIMIT
+        else None,
+        "relaySchedule": {
+            "activeRelay": "West" if active == WEST else "East",
+            "scoresFromRound": starts,
+            "scoresThroughRound": ends,
+            "scoringRoundsLeftIncludingThisRound": ends - number + 1,
+            "upcoming": upcoming,
+        },
         "routes": destinations,
     }
     card_rules = (
@@ -197,12 +253,18 @@ def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]
         "The other pilot is independently choosing this round and both paths move at once. "
         "If tanks swap or collide, movement stops. After movement Attack fires at the enemy's "
         "actual end cell. A wall touching the line between the cells blocks the shot. "
-        "Only a surviving tank alone in the active goal scores one point. "
+        "If both survive, either seat scores one point for ending inside the active relay "
+        "with its rival outside. Both tanks inside contest it and neither scores. "
+        "The active window includes its final round. The upcoming relay starts scoring on "
+        "the listed activation round if the match lasts that long. "
         f"{card_rules}"
         "Use the board limits, scoring rules and pressure shown. Routes give one suggested "
         "path to each destination and a forecast if the enemy stays still. You may use any "
         "legal simple orthogonal path, including alternate paths to the same destination. "
-        "Select one complete order from the response schema. Each label gives the action and "
+        "Select one legal order and one brief public objective from the response schema. "
+        "The objective states what you intend to achieve with this specific choice. "
+        "It will be shown alongside your order once the round resolves. "
+        "Each order label gives the action and "
         "the planned route: N lowers y, E increases x, S increases y, W lowers x. "
         "STAY means zero steps. Only use the supplied board state and answer directly.\n"
         + json.dumps(observation, separators=(",", ":"))
@@ -226,14 +288,18 @@ def _run_luna(
     directory: Path,
     prompt: str,
     choices: dict[str, Order],
+    intents: tuple[PilotIntent, ...],
     codex_home: Path | None,
 ) -> str:
     schema = directory / "order.schema.json"
     answer = directory / "order.json"
     output_schema = {
         "type": "object",
-        "properties": {"order": {"type": "string", "enum": list(choices)}},
-        "required": ["order"],
+        "properties": {
+            "order": {"type": "string", "enum": list(choices)},
+            "intent": {"type": "string", "enum": [intent.value for intent in intents]},
+        },
+        "required": ["order", "intent"],
         "additionalProperties": False,
     }
     schema.write_text(json.dumps(output_schema), encoding="utf-8")
@@ -314,17 +380,20 @@ def _run_luna(
     return answer.read_text(encoding="utf-8", errors="replace")
 
 
-def luna_order(number: int, state: State, seat: str, *, codex_home: Path | None = None) -> Order:
+def luna_order(
+    number: int, state: State, seat: str, *, codex_home: Path | None = None
+) -> PilotedOrder:
     """Make a fresh, independent authenticated request. All retries are explicit."""
     executable = shutil.which("codex")
     if executable is None:
         raise PilotError("Install the Codex CLI on the game host, run codex login, then retry.")
     choices = _legal_choices(state, seat)
+    intents = available_intents(number)
     prompt = _luna_prompt(number, state, seat, choices)
     try:
         with tempfile.TemporaryDirectory(prefix="steel-luna-") as scratch:
             response = _run_luna(
-                Path(executable).absolute(), Path(scratch), prompt, choices, codex_home
+                Path(executable).absolute(), Path(scratch), prompt, choices, intents, codex_home
             )
     except OSError as exc:
         raise PilotError(
@@ -332,10 +401,15 @@ def luna_order(number: int, state: State, seat: str, *, codex_home: Path | None 
         ) from exc
     try:
         selection = json.loads(response)
-        if not isinstance(selection, dict) or selection.keys() != {"order"}:
+        if not isinstance(selection, dict) or selection.keys() != {"order", "intent"}:
             raise ValueError
         order = choices[selection["order"]]
+        intent = PilotIntent(selection["intent"])
+        if intent not in intents:
+            raise ValueError
         validate_order(state, seat, order)
     except (KeyError, TypeError, ValueError):
-        raise PilotError("Luna returned an illegal order. Retry this seat.") from None
-    return order
+        raise PilotError(
+            "Luna returned an illegal order or public objective. Retry this seat."
+        ) from None
+    return PilotedOrder(order, intent)

@@ -16,6 +16,8 @@ from steel_onslaught.v2.rules import (
     Cell,
     Order,
     Round,
+    Seat,
+    goals_for,
     next_state,
     resolve_round,
     start_state,
@@ -45,6 +47,7 @@ def test_projected_public_observation_uses_the_seats_own_routes() -> None:
             "board",
             "activeGoal",
             "nextRoundGoal",
+            "relaySchedule",
             "routes",
         }
         assert observation["seat"] == seat
@@ -54,6 +57,34 @@ def test_projected_public_observation_uses_the_seats_own_routes() -> None:
             validate_order(
                 state, seat, Order.model_validate({"path": route["path"], "action": "Hold"})
             )
+
+
+@pytest.mark.parametrize("opening", ["red", "blue"])
+def test_public_relay_schedule_shows_current_scoring_window_and_next_activation(
+    opening: Seat,
+) -> None:
+    state = start_state(opening=opening)
+    choices = pilots._legal_choices(state, "red")
+    for number in range(1, ROUND_LIMIT + 1):
+        prompt = pilots._luna_prompt(number, state, "red", choices)
+        observation = json.loads(prompt.splitlines()[-1])
+        schedule = observation["relaySchedule"]
+        start = number if number % 2 else number - 1
+        end = start + 1
+        assert (schedule["scoresFromRound"], schedule["scoresThroughRound"]) == (start, end)
+        assert schedule["scoringRoundsLeftIncludingThisRound"] == end - number + 1
+        active = goals_for(number, opening)
+        west = any(x < 8 for x, _ in active)
+        assert schedule["activeRelay"] == ("West" if west else "East")
+        assert set(map(tuple, observation["activeGoal"])) == active
+        if end < ROUND_LIMIT:
+            upcoming = schedule["upcoming"]
+            assert upcoming["relay"] == ("East" if west else "West")
+            assert upcoming["activatesRound"] == end + 1
+            assert set(map(tuple, upcoming["cells"])) == goals_for(end + 1, opening)
+        else:
+            assert schedule["upcoming"] is None
+    assert observation["nextRoundGoal"] is None
 
 
 @pytest.mark.parametrize(
@@ -121,9 +152,13 @@ if obs["seat"] == "red":
     assert "CODEX_HOME" not in os.environ
 else:
     assert os.environ["CODEX_HOME"] == {str(injected_home)!r}
-answer = {{"order": obs["routes"][1]["holdChoice"]}}
+answer = {{"order": obs["routes"][1]["holdChoice"], "intent":"Use cover"}}
 schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
+assert sorted(schema["required"]) == ["intent", "order"]
+assert set(schema["properties"]) == set(schema["required"])
+assert schema["additionalProperties"] is False
 assert answer["order"] in schema["properties"]["order"]["enum"]
+assert set(schema["properties"]["intent"]["enum"]) == {set(i.value for i in pilots.PilotIntent)!r}
 Path(args[args.index("-o")+1]).write_text(json.dumps(answer))
 print("model: gpt-6-luna", file=sys.stderr)
 """,
@@ -131,23 +166,62 @@ print("model: gpt-6-luna", file=sys.stderr)
     assert pilots.luna_available()
     state = start_state()
     for seat in ("red", "blue"):
-        order = pilots.luna_order(
+        decision = pilots.luna_order(
             1, state, seat, codex_home=injected_home if seat == "blue" else None
         )
-        assert len(order.path) == 1
-        validate_order(state, seat, order)
+        assert decision.intent is pilots.PilotIntent.COVER
+        assert len(decision.order.path) == 1
+        validate_order(state, seat, decision.order)
     workdirs = seen.read_text().splitlines()
     assert len(set(workdirs)) == 2
     assert all(not Path(path).exists() for path in workdirs)
 
 
+@pytest.mark.parametrize("number", [10, 11, 12])
+def test_next_relay_objective_requires_an_upcoming_activation(
+    number: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    can_set_up = number == 10
+    _install_test_cli(
+        tmp_path,
+        monkeypatch,
+        f"""
+import json, sys
+from pathlib import Path
+args = sys.argv
+sys.stdin.read()
+schema = json.loads(Path(args[args.index("--output-schema")+1]).read_text())
+objectives = schema["properties"]["intent"]["enum"]
+assert ("Set up for the next relay" in objectives) == {can_set_up!r}
+assert "Capture the active relay" in objectives
+assert sorted(schema["required"]) == ["intent", "order"] and not schema["additionalProperties"]
+Path(args[args.index("-o")+1]).write_text(json.dumps({{
+    "order": "Hold STAY", "intent": "Set up for the next relay"
+}}))
+print("model: gpt-6-luna", file=sys.stderr)
+""",
+    )
+    if can_set_up:
+        assert pilots.luna_order(number, start_state(), "red").intent == pilots.PilotIntent.SET_UP
+    else:
+        with pytest.raises(pilots.PilotError, match="public objective"):
+            pilots.luna_order(number, start_state(), "red")
+
+
 @pytest.mark.parametrize(
     ("answer", "model", "message"),
     [
-        ('{"order":"Hold NN"}', "gpt-6-luna", "illegal order"),
-        ('{"order":"Attack STAY","detail":"internal"}', "gpt-6-luna", "illegal order"),
+        ('{"order":"Hold NN","intent":"Use cover"}', "gpt-6-luna", "illegal order"),
+        (
+            '{"order":"Hold STAY","intent":"Use cover","detail":"internal"}',
+            "gpt-6-luna",
+            "illegal order",
+        ),
+        ('{"order":"Attack STAY"}', "gpt-6-luna", "public objective"),
+        ('{"order":"Attack STAY","intent":"Some free text."}', "gpt-6-luna", "public objective"),
+        ('{"order":"Hold STAY","intent":["Use cover"]}', "gpt-6-luna", "public objective"),
         ("bad json", "gpt-6-luna", "illegal order"),
-        ('{"order":[]}', "gpt-6-luna", "illegal order"),
+        ('{"order":[],"intent":"Preserve hull"}', "gpt-6-luna", "illegal order"),
         ('{"path":[],"action":"Hold"}', "other-model", "did not confirm"),
     ],
 )

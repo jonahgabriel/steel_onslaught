@@ -13,7 +13,7 @@ from contextlib import closing
 from itertools import pairwise
 from pathlib import Path
 from threading import Barrier
-from typing import Any
+from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -21,6 +21,7 @@ import pytest
 from steel_onslaught.ledger.codec import dump_persisted_event, load_persisted_event
 from steel_onslaught.match.composition import build_event_factory
 from steel_onslaught.v2 import rules
+from steel_onslaught.v2.pilots import PilotIntent
 from steel_onslaught.v2.store import MatchStore
 
 pytestmark = pytest.mark.integration
@@ -30,6 +31,77 @@ _RED = rules.Order(action="Attack", path=((4, 8),))
 
 def _open_store(path: Path) -> MatchStore:
     return MatchStore(path, event_factory=build_event_factory())
+
+
+def test_private_pilot_intent_reveals_once_after_resolution_and_survives_restart(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "intent.sqlite3"
+    store = _open_store(path)
+    match = store.create("luna")
+    opening = store.view(match)
+    red = store.lock(match, "red", 1, "r1", _RED, pilot_intent=PilotIntent.COVER)
+    waiting = {**opening, "ready": {"red": True, "blue": False}}
+    reopened = _open_store(path)
+    assert reopened.view(match) == waiting
+    assert PilotIntent.COVER.value not in json.dumps([red, reopened.list_matches()])
+    assert reopened.lock(match, "red", 1, "r1", _RED, pilot_intent=PilotIntent.COVER) == red
+    for mismatch in (PilotIntent.CAPTURE, None):
+        with pytest.raises(ValueError, match="already used"):
+            reopened.lock(match, "red", 1, "r1", _RED, pilot_intent=mismatch)
+    with pytest.raises(ValueError):
+        reopened.lock(match, "blue", 1, "b1", _HOLD, pilot_intent=cast(PilotIntent, "free text"))
+    assert store.view(match) == waiting
+
+    reopened.lock(match, "blue", 1, "b1", _HOLD, pilot_intent=PilotIntent.CONSERVE)
+    assert store.view(match)["rounds"][0]["pilotIntents"] == {
+        "red": "Use cover",
+        "blue": "Conserve pressure",
+    }
+    assert reopened.lock(match, "red", 1, "r1", _RED, pilot_intent=PilotIntent.COVER) == red
+    # Ordinary/older pilot orders have no declared goal; mixed and legacy rounds preserve that.
+    for n in (2, 3):
+        store.lock(match, "red", n, f"r{n}", _HOLD)
+        store.lock(
+            match, "blue", n, f"b{n}", _HOLD, pilot_intent=PilotIntent.SURVIVE if n == 2 else None
+        )
+    recorded = store.view(match)["rounds"]
+    assert recorded[1]["pilotIntents"] == {"blue": "Preserve hull"}
+    assert "pilotIntents" not in recorded[2]
+    assert _open_store(path).view(match)["rounds"] == recorded
+
+    human = store.create("human")
+    for seat in ("red", "blue"):
+        with pytest.raises(ValueError, match="Only Luna"):
+            store.lock(human, seat, 1, "fake", _HOLD, pilot_intent=PilotIntent.ATTACK)
+    assert store.view(human)["ready"] == {"red": False, "blue": False}
+
+
+def test_no_new_next_relay_intent_during_the_last_scoring_window(tmp_path: Path) -> None:
+    path = tmp_path / "last-relay.sqlite3"
+    store = _open_store(path)
+    match = store.create("luna")
+    for seat, destination in (("red", (6, 8)), ("blue", (9, 7))):
+        store.lock(match, seat, 1, seat, rules.Order(path=(destination,), action="Hold"))
+    for number in range(2, 11):
+        for seat in ("red", "blue"):
+            store.lock(
+                match, seat, number, f"{seat}{number}", _HOLD, pilot_intent=PilotIntent.SET_UP
+            )
+
+    with pytest.raises(ValueError, match="unavailable"):
+        store.lock(match, "red", 11, "r11", _HOLD, pilot_intent=PilotIntent.SET_UP)
+    assert store.view(match)["ready"] == {"red": False, "blue": False}
+
+    # A previously released pilot allowed this declaration. Retain its receipt and archive.
+    with patch("steel_onslaught.v2.store.available_intents", return_value=tuple(PilotIntent)):
+        prior = store.lock(match, "red", 11, "r11", _HOLD, pilot_intent=PilotIntent.SET_UP)
+    replay = _open_store(path)
+    assert replay.lock(match, "red", 11, "r11", _HOLD, pilot_intent=PilotIntent.SET_UP) == prior
+    replay.lock(match, "blue", 11, "b11", _HOLD, pilot_intent=PilotIntent.CAPTURE)
+    assert replay.view(match)["rounds"][-1]["pilotIntents"]["red"] == PilotIntent.SET_UP.value
+    with pytest.raises(ValueError, match="unavailable"):
+        replay.lock(match, "blue", 12, "b12", _HOLD, pilot_intent=PilotIntent.SET_UP)
 
 
 def test_private_lock_restart_stable_receipt_and_reveal(tmp_path: Path) -> None:

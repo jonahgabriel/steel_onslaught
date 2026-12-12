@@ -25,10 +25,16 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from steel_onslaught.match.composition import build_event_factory
 from steel_onslaught.v2 import rules
-from steel_onslaught.v2.pilots import PilotError, luna_available, luna_order, scripted_order
+from steel_onslaught.v2.pilots import (
+    PilotedOrder,
+    PilotError,
+    luna_available,
+    luna_order,
+    scripted_order,
+)
 from steel_onslaught.v2.store import MatchStore
 
-Pilot = Callable[[int, rules.State, str], rules.Order]
+Pilot = Callable[[int, rules.State, str], rules.Order | PilotedOrder]
 _LOG = logging.getLogger(__name__)
 _ASSETS = {
     "/": ("index.html", "text/html"),
@@ -155,13 +161,17 @@ class Game:
                 if self.store.view(match_id)["status"] != "playing":
                     return
             pilot = self.pilot if snap.mode == "luna" else scripted_order
-            order = pilot(number, snap.current, seat)
+            selection = pilot(number, snap.current, seat)
+            if isinstance(selection, PilotedOrder):
+                order, intent = selection.order, selection.intent
+            else:
+                order, intent = selection, None
             with self._guard:
                 current = _Snapshot.model_validate(self.store.view(match_id))
                 if self._stopped.is_set() or current.status != "playing" or current.round != number:
                     return
                 cmd = uuid5(NAMESPACE_URL, f"steel-onslaught/v2/{match_id}/{number}/{seat}")
-                self.store.lock(match_id, seat, number, str(cmd), order)
+                self.store.lock(match_id, seat, number, str(cmd), order, pilot_intent=intent)
         except Exception as exc:
             message = (
                 str(exc) if isinstance(exc, PilotError) else "Pilot order failed. Retry this round."

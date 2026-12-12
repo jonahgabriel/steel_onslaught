@@ -18,7 +18,7 @@ from steel_onslaught.events.factory import EventFactory
 from steel_onslaught.immutable import thaw_json_mapping
 from steel_onslaught.ledger.codec import dump_persisted_event, load_persisted_event
 from steel_onslaught.v2 import rules
-from steel_onslaught.v2.pilots import LUNA_MODEL
+from steel_onslaught.v2.pilots import LUNA_MODEL, PilotIntent, available_intents
 
 _VERSION = "2.0.0"
 _APPLICATION_ID = 0x534F5632  # SOV2
@@ -132,6 +132,15 @@ class _Match:
                 for seat, lock in self.ready.items()
             ):
                 raise ValueError("V2 outcome differs from the locked orders")
+            # A pilot declares one public goal when locking. Reveal it only while folding
+            # a committed outcome. Historical and ordinary orders carry no declaration.
+            intents = {
+                seat: lock.payload["pilot_intent"]
+                for seat, lock in self.ready.items()
+                if "pilot_intent" in lock.payload
+            }
+            if intents:
+                outcome["pilotIntents"] = intents
             self.rounds.append(outcome)
             self.ready.clear()
             self.result = outcome["result"]
@@ -418,6 +427,8 @@ class MatchStore:
         number: int,
         command_id: str,
         order: rules.Order,
+        *,
+        pilot_intent: PilotIntent | None = None,
     ) -> dict[str, Any]:
         if seat not in ("red", "blue") or type(number) is not int or number < 1:
             raise ValueError("Invalid seat or round")
@@ -426,11 +437,15 @@ class MatchStore:
         order = rules.Order.model_validate(order.model_dump(mode="json"))
         with self._transaction(write=True) as db:
             match = self._read(db, match_id)
+            if pilot_intent is not None and match.mode != "luna":
+                raise ValueError("Only Luna seats may declare a pilot intent")
+            label = PilotIntent(pilot_intent).value if pilot_intent is not None else None
             existing = match.commands.get(command_id)
             if existing:
                 if (
                     existing.subject.player_id != seat
                     or existing.tick != number
+                    or existing.payload.get("pilot_intent") != label
                     or rules.Order.model_validate(existing.payload["order"]) != order
                 ):
                     raise ValueError("Command id was already used for a different order")
@@ -439,6 +454,8 @@ class MatchStore:
                 raise ValueError("Match is not accepting orders for this round")
             if seat in match.ready:
                 raise ValueError("Seat already locked an order")
+            if pilot_intent is not None and pilot_intent not in available_intents(number):
+                raise ValueError("Pilot intent is unavailable in this round")
             current = rules.State.model_validate(match.current)
             if not self._supports_rules(match, current):
                 raise ValueError("This active match requires its original rules to resume")
@@ -450,6 +467,7 @@ class MatchStore:
                 _LOCK,
                 {
                     "command_id": command_id,
+                    **({"pilot_intent": label} if label is not None else {}),
                     "order": order.model_dump(mode="json"),
                     "observation_id": match.observation.event_id,
                     "state_hash": _hash(match.current),

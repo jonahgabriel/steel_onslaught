@@ -12,6 +12,7 @@ import pytest
 from playwright.sync_api import Page, expect, sync_playwright
 
 from steel_onslaught.match.composition import build_event_factory
+from steel_onslaught.v2.pilots import PilotIntent
 from steel_onslaught.v2.rules import Matchup, Order, State
 from steel_onslaught.v2.server import make_server
 from steel_onslaught.v2.store import MatchStore
@@ -209,7 +210,7 @@ def test_finished_highlights_seek_and_release_the_timeline(
     expect(page.locator("#phase-label")).to_have_text("Fire")
     expect(page.locator("#map-caption")).to_contain_text("shot at range 4")
     expect(page.locator("#stats .red .fleet-name")).to_contain_text("E7")
-    expect(page.locator("#stats .red .score-line strong")).to_have_text("1 / 3")
+    expect(page.locator("#stats .red .score-line strong")).to_have_text("0 / 3")
     expect(page.locator("#pause")).to_have_text("Play")
     page.get_by_role("button", name="Relay denial · R2").click()
     expect(page.locator("#map-caption")).to_contain_text("Both tanks occupied it")
@@ -261,7 +262,7 @@ def test_human_can_choose_blue_opening_and_preview_its_score(
     expect(opening).to_have_value("red")
     opening.select_option("blue")
     page.get_by_role("button", name="Play a match").tap()
-    expect(page.locator("#mode-label")).to_contain_text("First relay · Blue side")
+    expect(page.locator("#mode-label")).to_contain_text("First relay · East")
     expect(page.locator("#board-mode")).to_contain_text("K8")
     expect(page.locator("#forecast-deltas")).to_contain_text("Blue · Hull 6 → 6 · Points 0 → 1")
 
@@ -279,13 +280,13 @@ def test_siding_trial_keeps_opening_and_loadouts_on_rematch(
     match = page.locator("#match")
     expect(match).to_have_attribute("data-status", "finished", timeout=20_000)
     first = match.get_attribute("data-id")
-    expect(page.locator("#mode-label")).to_contain_text("First relay · Blue side")
+    expect(page.locator("#mode-label")).to_contain_text("First relay · East")
     # Reopen via the archive with a fresh Red-side lobby. Rematch derives setup from the record.
     page.goto("/")
     expect(page.get_by_role("combobox", name="First relay")).to_have_value("red")
     page.get_by_role("button", name="Match archive").click()
     archived = page.locator(f'#match-list button[data-id="{first}"]')
-    expect(archived).to_contain_text("First relay · Blue side")
+    expect(archived).to_contain_text("First relay · East")
     archived.click()
     page.get_by_role("button", name="Start rematch").click()
     expect(match).not_to_have_attribute("data-id", str(first))
@@ -437,3 +438,167 @@ def test_wall_prevents_shot_before_smoke_in_archive(
     page.get_by_role("button", name="Blocked shot · R1").click()
     expect(page.locator("#map-caption")).to_contain_text("Cover at F7 stopped Blue")
     expect(page.get_by_role("button", name=re.compile("Smoke save"))).to_have_count(0)
+
+
+def test_pilot_intents_reveal_with_orders_and_effects_follow_the_replay_clock(
+    game: tuple[Page, ObservedPilots], tmp_path: Path
+) -> None:
+    page, pilots = game
+    store = MatchStore(tmp_path / "relay.sqlite3", event_factory=build_event_factory())
+    identity = store.create("luna")
+    unlocked_view = page.request.get(f"/api/matches/{identity}").json()
+    store.lock(
+        identity,
+        "red",
+        1,
+        "red-1",
+        Order(path=((5, 7), (4, 7)), action="Hold"),
+        pilot_intent=PilotIntent.CAPTURE,
+    )
+    page.goto(f"/#match={identity}")
+    expect(page.locator("#ready-list")).to_contain_text("Red locked")
+    expect(page.locator("#report")).to_be_hidden()
+    public = page.request.get(f"/api/matches/{identity}")
+    assert public.json() == {**unlocked_view, "ready": {"red": True, "blue": False}}
+
+    store.lock(
+        identity,
+        "blue",
+        1,
+        "blue-1",
+        Order(path=((9, 7),), action="Attack"),
+        pilot_intent=PilotIntent.ATTACK,
+    )
+    store.lock(
+        identity,
+        "red",
+        2,
+        "red-2",
+        Order(path=((5, 7), (6, 7), (7, 7)), action="Hold"),
+        pilot_intent=PilotIntent.CONTEST,
+    )
+    # Reconnect to a live game while one pilot has already committed its next order.
+    page.reload()
+    red = page.locator('#decisions [data-seat="red"]')
+    blue = page.locator('#decisions [data-seat="blue"]')
+    expect(page.locator("#report-no")).to_have_text("R01")
+    expect(red.locator(".pilot-objective")).to_contain_text(PilotIntent.CAPTURE.value)
+    expect(blue.locator(".pilot-objective")).to_contain_text(PilotIntent.ATTACK.value)
+    assert PilotIntent.CONTEST.value not in page.request.get(f"/api/matches/{identity}").text()
+
+    store.lock(
+        identity,
+        "blue",
+        2,
+        "blue-2",
+        Order(path=((8, 7), (7, 7), (6, 7)), action="Hold"),
+        pilot_intent=PilotIntent.COVER,
+    )
+    hold = Order(path=(), action="Hold")
+    for number in range(3, 7):
+        red_order = Order(path=((5, 7),), action="Hold") if number == 3 else hold
+        store.lock(identity, "red", number, f"red-{number}", red_order)
+        store.lock(identity, "blue", number, f"blue-{number}", hold)
+    assert store.view(identity)["status"] == "finished"
+
+    # Freeze at the opening frame so even the brief order reveal is inspected deterministically.
+    page.clock.install(time="2030-01-01T00:00:00Z")
+    page.clock.pause_at("2030-01-01T00:00:01Z")
+    page.goto(f"/?archive=1#match={identity}&round=1")
+    phase = page.locator("#phase-label")
+    events = page.locator("#events")
+    details = page.locator("#round-detail")
+    points = page.locator("#stats .red .score-line strong")
+    expect(phase).to_have_text("Orders")
+    expect(red.locator(".order-path")).to_contain_text("Hold fire · F9 → F8 → E8")
+    expect(blue.locator(".order-path")).to_contain_text("Attack · K8 → J8")
+    expect(red.locator(".pilot-objective")).to_contain_text(PilotIntent.CAPTURE.value)
+    expect(blue.locator(".pilot-objective")).to_contain_text(PilotIntent.ATTACK.value)
+    for current, advance in (("Orders", 700), ("Movement", 1100)):
+        expect(phase).to_have_text(current)
+        assert not re.search(
+            r"hits for 2|holds the objective alone and scores", events.inner_text()
+        )
+        expect(points).to_have_text("0 / 3")
+        expect(details).to_be_hidden()
+        page.clock.run_for(advance)
+    expect(phase).to_have_text("Fire")
+    expect(page.locator("#effects-title")).to_have_text("Fire result")
+    expect(events).to_contain_text("Blue hits for 2 hull")
+    expect(events).not_to_contain_text("holds the objective alone and scores")
+    expect(points).to_have_text("0 / 3")
+    expect(details).to_be_hidden()
+    page.clock.run_for(1000)
+    expect(phase).to_have_text("Outcome")
+    expect(page.locator("#effects-title")).to_have_text("Observed result")
+    expect(events).to_contain_text("Red holds the objective alone and scores")
+    expect(points).to_have_text("1 / 3")
+    expect(details).to_be_visible()
+
+    slider = page.get_by_role("slider", name="Replay round")
+    slider.press("ArrowRight")
+    expect(page.locator("#report-no")).to_have_text("R02")
+    expect(red.locator(".pilot-objective")).to_contain_text(PilotIntent.CONTEST.value)
+    expect(blue.locator(".pilot-objective")).to_contain_text(PilotIntent.COVER.value)
+    expect(red.locator(".order-path")).to_contain_text("E8 → F8 → G8 → H8")
+    expect(blue.locator(".order-path")).to_contain_text("J8 → I8 → H8 → G8")
+    expect(events).to_contain_text("swap", ignore_case=True)
+    expect(events).to_contain_text("Red stopped at G8, short of the ordered H8")
+    expect(events).to_contain_text("Blue stopped at H8, short of the ordered G8")
+    slider.press("Home")
+    expect(red.locator(".pilot-objective")).to_contain_text(PilotIntent.CAPTURE.value)
+    expect(events).not_to_contain_text("swap", ignore_case=True)
+    details.locator("summary").press("Enter")
+    expect(page.locator("#round-json")).to_contain_text(PilotIntent.CAPTURE.value)
+    page.get_by_role("button", name="Play round", exact=True).press("Enter")
+    expect(phase).to_have_text("Orders")
+    expect(details).to_be_hidden()
+    expect(page.locator("#round-json")).to_have_text("")
+    assert not pilots.calls
+
+
+@pytest.mark.parametrize(
+    ("mode", "red_intent", "blue_intent"),
+    [
+        ("luna", None, None),
+        ("luna", PilotIntent.CONSERVE, None),
+        ("luna", None, PilotIntent.SET_UP),
+        ("human", None, None),
+    ],
+    ids=["legacy-luna", "red-only", "blue-only", "human-and-scripted"],
+)
+def test_archived_objectives_only_attribute_recorded_seats(
+    game: tuple[Page, ObservedPilots],
+    tmp_path: Path,
+    mode: str,
+    red_intent: PilotIntent | None,
+    blue_intent: PilotIntent | None,
+) -> None:
+    page, pilots = game
+    store = MatchStore(tmp_path / "relay.sqlite3", event_factory=build_event_factory())
+    identity = store.create(mode)
+    hold = Order(path=(), action="Hold")
+    for seat, intent in (("red", red_intent), ("blue", blue_intent)):
+        store.lock(identity, seat, 1, f"{seat}-1", hold, pilot_intent=intent)
+    store.abort(identity)
+    page.goto(f"/#match={identity}&round=1")
+    report = page.locator("#report")
+    expect(report).to_be_visible()
+    note = page.locator("#intent-note")
+    missing = re.compile(r"^Objective not recorded\.?$")
+    expect(report.locator(".order-path")).to_have_count(2)
+    if mode == "human":
+        expect(report.locator(".pilot-objective:visible")).to_have_count(0)
+        expect(note).to_be_hidden()
+    elif not red_intent and not blue_intent:
+        expect(note).to_have_text("Pilot objectives were not recorded for this round.")
+        expect(report.get_by_text(missing)).to_have_count(0)
+    else:
+        expect(note).to_be_hidden()
+        for seat, intent in (("red", red_intent), ("blue", blue_intent)):
+            row = report.locator(f'[data-seat="{seat}"]')
+            if intent:
+                expect(row.locator(".pilot-objective")).to_contain_text(intent.value)
+            else:
+                expect(row.get_by_text(missing)).to_be_visible()
+    assert not pilots.calls

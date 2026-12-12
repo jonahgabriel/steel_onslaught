@@ -61,7 +61,8 @@ class Arena {
     const positions = state ? ` Red ${this.label(this.xy(state.red))}. Blue ${this.label(this.xy(state.blue))}.` : "";
     const places = p && state ? [
       ...((this.scene.board?.walls || []).some(c => this.same(c,p)) ? ["solid cover"] : []),
-      ...((this.scene.goals || []).some(c => this.same(c,p)) ? ["active relay"] : []),
+      ...((this.scene.goals || []).some(c => this.same(c,p)) ? [this.scene.zone + " scoring relay"] : []),
+      ...((this.scene.nextGoals || []).some(c => this.same(c,p)) ? [this.scene.nextZone + " upcoming relay"] : []),
       ...((this.scene.options || []).some(o => this.same(o.end,p)) ? ["reachable"] : [])
     ] : [];
     const name = p ? ` Cursor ${this.label(p)}${places.length ? ", " + places.join(", ") : ""}.` : "";
@@ -164,17 +165,22 @@ class Arena {
     for(let i=0;i<4;i++) this.line(ctx,[[-.19+i*.10,.32],[-.13+i*.10,.25]],"#c7ac76",.035);
     ctx.restore();
   }
-  flag(ctx,p,upcoming) {
+  flag(ctx,p,upcoming,marker) {
     const [x,y]=this.at(p), u=this.layout.unit;
     ctx.save(); ctx.translate(x,y); ctx.scale(u,u);
-    ctx.fillStyle=upcoming?"#cebd8610":"#bd89242b";ctx.fillRect(-.47,-.47,.94,.94);
+    ctx.fillStyle=upcoming?"#becbce10":"#edac4260";ctx.fillRect(-.47,-.47,.94,.94);
     if(upcoming) {
-      ctx.setLineDash([.10,.10]);ctx.strokeStyle="#8e8967";ctx.lineWidth=.025;
+      ctx.setLineDash([.10,.09]);ctx.strokeStyle="#a1b5bb";ctx.lineWidth=.034;
       ctx.strokeRect(-.41,-.41,.82,.82);
     } else {
       for(const a of [-1,1]) for(const b of [-1,1])
         this.line(ctx,[[a*.23,b*.42],[a*.42,b*.42],[a*.42,b*.23]],"#f3b960",.046);
       for(let i=0;i<4;i++) this.line(ctx,[[-.16+i*.085,.34],[-.11+i*.085,.27]],"#b99555",.029);
+    }
+    if(marker) {
+      ctx.fillStyle=upcoming?"#b6c7cc":"#ffe2a5";
+      ctx.font="bold .32px ui-monospace,Menlo,monospace";
+      ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(marker,0,0);
     }
     ctx.restore();
   }
@@ -184,9 +190,7 @@ class Arena {
     ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);
   }
   floorImage(w,h,dpr) {
-    const {board,goals,nextGoals,record}=this.scene;
-    const active=record?.goals ?? goals ?? board.goals ?? [];
-    const upcoming=record?.nextGoals ?? nextGoals ?? [];
+    const {board,goals:active,nextGoals:upcoming,zone,nextZone}=this.scene;
     const {x,y,unit:u,left,top,cols,rows}=this.layout;
     const key=JSON.stringify([w,h,dpr,left,top,cols,rows,board.walls,active,upcoming]);
     if(key===this.floorKey) return;
@@ -209,8 +213,8 @@ class Arena {
     }
     for(let i=0;i<=cols;i++) if((left+i)%4===0) this.line(ctx,[[x+i*u,y],[x+i*u,y+spanY]],"#67777f55",.9);
     for(let j=0;j<=rows;j++) if((top+j)%4===0) this.line(ctx,[[x,y+j*u],[x+spanX,y+j*u]],"#67777f55",.9);
-    for(const p of upcoming) if(!active.some(q=>this.same(p,q))) this.flag(ctx,p,true);
-    for(const p of active) this.flag(ctx,p,false);
+    for(const p of upcoming) if(!active.some(q=>this.same(p,q))) this.flag(ctx,p,true,nextZone[0]);
+    for(const p of active) this.flag(ctx,p,false,zone[0]);
     for(const p of board.walls || []) this.wall(ctx,p);
     const fs=Math.max(8,Math.min(11,u*.45));
     ctx.fillStyle="#aebdc2";ctx.font=`600 ${fs}px ui-monospace, Menlo, monospace`;
@@ -257,8 +261,7 @@ class Arena {
     // to the whole round, so the camera never jumps ahead of a moving tank.
     if(scene.fullBoard) return {left:0,top:0,cols:size,rows:size};
     const r=scene.record;
-    const cells=[...(scene.board.walls || []), ...(r?.goals || scene.goals || []),
-      ...(r?.nextGoals || scene.nextGoals || [])];
+    const cells=[...(scene.board.walls || []), ...scene.goals, ...scene.nextGoals];
     if(r) {
       for(const seat of ["red","blue"]) cells.push(r.start[seat],r.end[seat],...(r.orders[seat].path || []));
     } else {
@@ -605,7 +608,7 @@ class Arena {
     sync(); schedulePoll();
     document.title = (view.mode === "luna" ? "Luna vs Luna" : "Your match") + " · Steel Onslaught";
   }
-  function firstRelay(opening) { return "First relay · " + (opening === "blue" ? "Blue side" : "Red side"); }
+  function firstRelay(opening) { return "First relay · " + (opening === "blue" ? "East" : "West"); }
   function lobbySetup() {
     return {matchup:el("matchup").value, arena:el("arena").value,
       opening:el("opening").value, cards:el("cards").value};
@@ -782,29 +785,36 @@ class Arena {
     let state = session.current;
     if (record) {
       const phase = stage();
-      state = phase === "Outcome" || playback.highlight ? record.end : record.start;
-      if (phase === "Fire" && !playback.highlight) {
+      state = phase === "Outcome" ? record.end : record.start;
+      if (phase === "Fire") {
         state = {...record.start, red:record.end.red, blue:record.end.blue,
           redPressure:record.end.redPressure, bluePressure:record.end.bluePressure,
           redSmoke:record.end.redSmoke, blueSmoke:record.end.blueSmoke};
       }
     }
-    return {record, state,
-      number:record?.number ?? session.round, goals:record?.goals ?? session.phaseGoals,
-      nextGoals:record?.nextGoals ?? session.nextGoals};
+    return {record,state,number:record?.number ?? session.round};
   }
-  function upcoming(goals, nextGoals) {
-    const cycle = session.board.goalCycle;
-    if (!cycle?.length || !goals?.length) return nextGoals;
-    const key = group => group.map(String).sort().join("|");
-    const index = cycle.findIndex(group => key(group) === key(goals));
-    return index < 0 ? nextGoals : cycle[(index + 1) % cycle.length];
+  function relayWindow({record,number}) {
+    const board=session.board,interval=board.goalInterval;
+    const first=number-(number-1)%interval, shift=first+interval;
+    const cycle=board.goalCycle;
+    const goals=record?.goals ?? session.phaseGoals ?? board.goals;
+    const sameGroup=(a,b)=>a.length===b.length && a.every(([x,y])=>b.some(p=>p[0]===x && p[1]===y));
+    const index=cycle.findIndex(group=>sameGroup(group,goals));
+    const terminal=session.status!=="playing" && (!record ||
+      (record.result && record.number===session.round && stage()==="Outcome"));
+    const end=Math.min(shift-1,board.roundLimit,terminal?number:Infinity);
+    const candidate=index<0 ? (record?.nextGoals ?? session.nextGoals) : cycle[(index+1)%cycle.length];
+    const nextGoals=!terminal && shift<=board.roundLimit && candidate && !sameGroup(candidate,goals) ? candidate : [];
+    const name=group=>group.reduce((sum,p)=>sum+p[0],0)/group.length < (board.size-1)/2 ? "West" : "East";
+    return {goals,nextGoals,zone:name(goals),nextZone:nextGoals.length?name(nextGoals):"",first,end,shift,terminal};
   }
   function renderBoard() {
     if (!session) return;
-    const {record,state,goals,nextGoals} = head();
+    const view=head();
+    const {record,state}=view;
     const plot = planning() && draft;
-    arena.set({board:session.board, state, goals, nextGoals:upcoming(goals,nextGoals),
+    arena.set({board:session.board, state, ...relayWindow(view),
       options:plot ? session.options : [], selected:plot ? (draft.path.at(-1) || state.red) : null,
       path:plot ? draft.path : [], action:plot ? draft.action : null, preview:plot ? draft.forecast : null, draw:plot && draft.draw,
       sightVisible:el("sight-toggle").checked, record, progress:playback.progress});
@@ -913,7 +923,7 @@ class Arena {
       if (r.smokeStops?.[seat]) {
         const scored = r.end[other + "Score"] > r.start[other + "Score"];
         moments.push({label:"Smoke save", progress:.74, priority:Number(scored),
-          caption:smokeSave(r,seat) + " " + title(other) + " kept " + r.end[other + "Hull"] + " hull" + (scored ? " and scored." : ".")});
+          caption:smokeSave(r,seat)});
       } else if (r.orders[seat].action === "Attack" && !r.hits[seat] && wall &&
           r.sight.distance >= (session.board.weapons?.[seat]?.minimum ?? 1) &&
           r.sight.distance <= (session.board.weapons?.[seat]?.maximum ?? session.board.attackRange)) {
@@ -923,7 +933,7 @@ class Arena {
         const destination = moved ? title(other) + " moved to " + cell(r.end[other]) + ". " : "";
         moments.push({label:"Blocked shot", progress:.74, priority:Number(scored) * 2 + Number(moved),
           caption:destination + cover + " stopped " + title(seat) + "’s shot at range " + r.sight.distance +
-            ". " + title(other) + " kept " + r.end[other + "Hull"] + " hull" + (scored ? " and scored." : ".")});
+            "."});
       }
       if (!onRelay(r.end[other]) || r.end[other + "Score"] !== r.start[other + "Score"]) continue;
       const points = r.end[other + "Score"];
@@ -975,22 +985,69 @@ class Arena {
     el("next").disabled = n >= rounds;
     visible("live", playback.kind === "replay" && session.status === "playing");
   }
-  function renderReport(record) {
-    visible("report",Boolean(record)); if (!record) return;
+  function actionLabel(action) { return action === "Hold" ? "Hold fire" : action; }
+  function renderOrders(record) {
+    const objectives = session.mode === "luna" ? record.pilotIntents : null;
+    const recorded = Boolean(objectives?.red || objectives?.blue);
+    setText("report-title",recorded ? "Pilot objectives & orders" : "Revealed orders");
+    visible("intent-note",session.mode === "luna" && !recorded);
+    const relay = relayWindow({record,number:record.number});
+    el("decisions").replaceChildren(...["red","blue"].map(seat => {
+      const order = record.orders[seat], row = make("div",undefined,"decision");
+      row.dataset.seat = seat;
+      row.append(make("h3",title(seat)));
+      if (recorded) {
+        const objective = objectives[seat];
+        row.append(make("p",objective || "Objective not recorded","pilot-objective"));
+        if (objective === "Capture the active relay" || objective === "Contest the active relay") {
+          row.append(make("p",relay.zone,"objective-zone"));
+        } else if (objective === "Set up for the next relay" && relay.nextZone) {
+          row.append(make("p",relay.nextZone + " · opens R" + relay.shift,"objective-zone"));
+        }
+      }
+      const route = order.path.length ? [record.start[seat],...order.path].map(cell).join(" → ")
+        : "Stay at " + cell(record.start[seat]);
+      row.append(make("p",actionLabel(order.action) + " · " + route,"order-path"));
+      return row;
+    }));
+  }
+  function renderReport(record, phase) {
+    visible("report",Boolean(record));
+    const complete = Boolean(record) && phase === "Outcome";
+    visible("round-detail",complete);
+    if (!complete) el("round-detail").open = false;
+    setText("round-json",complete && el("round-detail").open ? JSON.stringify(record,null,2) : "");
+    if (!record) {
+      el("decisions").replaceChildren(); el("events").replaceChildren();
+      delete el("report").dataset.frame;
+      return;
+    }
+    const key = session.id + "/" + record.number + "/" + phase;
+    if (el("report").dataset.frame === key) return;
+    el("report").dataset.frame = key;
     setText("report-no","R" + String(record.number).padStart(2,"0"));
-    const actions = ["red","blue"].map(seat => {
-      const order = record.orders[seat], from = cell(record.start[seat]), to = cell(record.end[seat]);
-      return title(seat) + " " + from + " → " + to + " · " + order.action;
-    }).join("  /  ");
+    renderOrders(record);
+    visible("effects",complete || phase === "Fire");
+    el("events").replaceChildren();
+    if (!complete && phase !== "Fire") return;
+    setText("effects-title",complete ? "Observed result" : "Fire result");
     const list = make("ul");
+    if (complete) {
+      for (const seat of ["red","blue"]) {
+        const planned = record.orders[seat].path.at(-1);
+        if (planned && cell(planned) !== cell(record.end[seat])) {
+          list.append(make("li",title(seat) + " stopped at " + cell(record.end[seat]) + ", short of the ordered " + cell(planned) + "."));
+        }
+      }
+    }
     const profiled = (session.board.weapons || record.smokeStops) && profileShots(record);
     for (const event of record.events) {
+      if (!complete && !/shot|hits? |hold fire|line of fire|distance|deploys smoke/i.test(event)) continue;
       if (profiled?.length && /shot|hits? |line of fire|distance/i.test(event)) continue;
       list.append(make("li",notation(event)));
     }
     if (profiled?.length) list.prepend(...profiled.map(shot => make("li",shot)));
-    if (el("round-detail").open) setText("round-json",JSON.stringify(record,null,2));
-    el("events").replaceChildren(make("strong",actions),list);
+    el("events").replaceChildren(list);
   }
   function smokeSave(record, shooter) {
     const target = shooter === "red" ? "blue" : "red";
@@ -1021,7 +1078,14 @@ class Arena {
         : "Select a reachable cell, then choose " + (session.current.redSmoke ? "Hold, Attack or Smoke." : "Hold or Attack.")];
       return ["Planning","Orders stay hidden until both seats lock."];
     }
-    if (name === "Orders") return [name,"Red chose " + record.orders.red.action + ". Blue chose " + record.orders.blue.action + "."];
+    if (name === "Orders") {
+      const summary = ["red","blue"].map(seat => {
+        const order = record.orders[seat];
+        const route = order.path.length ? "to " + cell(order.path.at(-1)) : "at " + cell(record.start[seat]);
+        return title(seat) + " " + route + " · " + actionLabel(order.action);
+      });
+      return [name,summary.join("  /  ")];
+    }
     if (name === "Movement") {
       const interrupted = record.events.find(event => /^(swap blocked between|both claim|(?:red|blue) stops before the occupied cell) /i.test(event));
       return [name,interrupted ? notation(interrupted) : "Both routes resolve together, one step at a time."];
@@ -1038,7 +1102,8 @@ class Arena {
   function sync() {
     if (!session) return;
     if (planning()) newDraft();
-    const {record,state,number,goals} = head();
+    const view = head();
+    const {record,state,number} = view;
     const mode = session.mode === "luna" ? "Luna vs Luna" : "You vs local pilot";
     el("match").dataset.id = session.id; el("match").dataset.status = session.status;
     setText("match-title",session.board.name || "Relay arena");
@@ -1046,19 +1111,28 @@ class Arena {
     const loadouts = Object.entries(session.board.weapons || {}).map(([seat,gun]) => seat + " " + gun.name + " (" + gun.damage + " hull at " + gun.minimum + "–" + gun.maximum + ")");
     setText("mode-label",[mode,...loadouts,firstRelay(session.board.opening),...(session.board.cards === "smoke" ? ["Smoke cards"] : [])].join(" · ") + (playback.kind === "replay" ? " · Replay" : ""));
     setText("round-no",String(number).padStart(2,"0"));
-    const n = session.board.goalInterval;
-    const shift = number + n - (number - 1) % n;
-    const goalLabel = goals?.length ? goals.map(cell).join(" / ") : "";
-    setText("board-mode",goalLabel + (shift <= session.board.roundLimit ? " · shifts R" + shift : " · final relay"));
+    const relay=relayWindow(view);
+    const rounds="R"+relay.first+(relay.first===relay.end?"":"–"+relay.end);
+    const handoff=number===relay.first && number>1;
+    setText("relay-active",relay.zone+(handoff?" now scores · ":" scores · ")+rounds);
+    setText("relay-next",relay.terminal?"Closed R"+number:relay.nextZone?relay.nextZone+" opens R"+relay.shift:"Final window");
+    setText("relay-cells","Scoring cells "+relay.goals.map(cell).join(", ")+".");
+    visible("next-relay-key",Boolean(relay.nextZone));
     renderStats(state);
     visible("jump-order",planning());
-    visible("order-panel",planning()); visible("spectator",!planning());
+    visible("order-panel",planning());
+    visible("spectator",!planning() && (!record || session.mode === "luna" || session.status !== "playing"));
     visible("sight-key",planning());
     if (planning()) renderPlanner();
     const isFinal = session.status !== "playing" && (!record || playback.index === session.rounds.length - 1 && stage() === "Outcome");
     if (!planning()) {
-      setText("spectator-title",isFinal ? (session.status === "aborted" ? "Match aborted" : "Match complete") : record ? (playback.kind === "replay" ? "Replay" : "Round resolution") : session.mode === "luna" ? "Luna pilots" : "Order locked");
-      setText("spectator-text",isFinal ? session.result || "Match closed." : record ? "Round " + number + " · Red " + record.orders.red.action + " / Blue " + record.orders.blue.action + "."
+      const aborted = session.status === "aborted";
+      const terminalTitle = aborted ? "Aborted during round " + session.round + " planning" : "Match complete";
+      const finalText = aborted ? (session.rounds.length ? "Round " + session.rounds.at(-1).number + " was the last resolved round." : "No rounds resolved.")
+        : session.result || "Match closed.";
+      setText("spectator-title",isFinal ? terminalTitle : record ? (playback.kind === "replay" ? "Replay" : "Round resolution") : session.mode === "luna" ? "Luna pilots" : "Order locked");
+      visible("spectator-text",isFinal || !record);
+      setText("spectator-text",isFinal ? finalText : record ? ""
         : session.pilotError ? "The match will resume when the pilot returns." : session.mode === "luna" ? "Two independent Luna pilots are choosing orders from this round’s board." : "Waiting for Blue. Your order is sealed.");
       setText("ready-list",!record && session.status === "playing" ? ["red","blue"].map(s => title(s) + (session.ready[s] ? " locked" : " planning")).join("   ·   ") : "");
       visible("ready-list",!record && session.status === "playing");
@@ -1069,8 +1143,12 @@ class Arena {
     if (session.pilotError) setText("pilot-message",session.pilotError);
     const [phase,caption] = phaseCaption(record);
     setText("phase-label",phase); setText("map-caption",playback.highlight || caption);
-    const report = record && !["Fire","Outcome"].includes(stage()) ? session.rounds[playback.index - 1] : record || session.rounds.at(-1);
-    renderReport(playback.highlight ? record : report); renderHighlights(); updateTransport(); renderBoard(); lastScreen = stage();
+    const showDecisions = Boolean(record) || (session.status !== "playing" && session.rounds.length > 0);
+    el("match").dataset.revealed = String(showDecisions);
+    visible("jump-report",showDecisions);
+    renderReport(record || session.rounds.at(-1),record ? stage() : "Outcome");
+    visible("highlights",isFinal || playback.kind === "replay");
+    renderHighlights(); updateTransport(); renderBoard(); lastScreen = stage();
   }
   async function pilotControl(action) {
     if (!session) return;
@@ -1107,6 +1185,7 @@ class Arena {
   }
   el("round-detail").ontoggle = () => { if(el("round-detail").open && session) sync(); };
   el("jump-order").onclick = () => el("destination").focus();
+  el("jump-report").onclick = () => el("report-title").focus();
   el("jump-map").onclick = () => el("board").focus();
   el("skip").onclick = () => {
     delete playback.highlight;

@@ -20,11 +20,11 @@ from click.testing import CliRunner
 
 from steel_onslaught.cli.v2 import v2_command
 from steel_onslaught.v2 import rules
-from steel_onslaught.v2.server import make_server
+from steel_onslaught.v2.pilots import PilotedOrder, PilotIntent
+from steel_onslaught.v2.server import Pilot, make_server
 
 pytestmark = pytest.mark.integration
 
-type Pilot = Callable[[int, rules.State, str], rules.Order]
 type Snapshot = dict[str, Any]
 
 
@@ -90,6 +90,9 @@ def test_human_round_matches_declared_handler_and_receipt_survives_restart(tmp_p
         assert _post(client, url + "/preview", draft) == forecast
         assert client.get(url).json()["ready"] == waiting["ready"]
         submission = {**draft, "commandId": str(uuid4())}
+        for forged in ("intent", "pilotIntents"):
+            response = client.post(url + "/order", json={**submission, forged: "Use cover"})
+            assert response.status_code == 400
         receipt = _post(client, url + "/order", submission)
         outcome = _until(client, url, lambda view: len(view["rounds"]) == 1)["rounds"][0]
         assert outcome["orders"]["red"] == {"path": [[4, 8]], "action": "Hold"}
@@ -202,10 +205,10 @@ def test_only_one_dispatcher_owns_a_save_directory_and_failed_bind_releases_it(
 
 
 def test_saved_pilot_failure_waits_for_retry_after_server_restart(tmp_path: Path) -> None:
-    def fail_blue(number: int, state: rules.State, seat: str) -> rules.Order:
+    def fail_blue(number: int, state: rules.State, seat: str) -> PilotedOrder:
         if seat == "blue":
             raise RuntimeError("Provider unavailable")
-        return _hold(number, state, seat)
+        return PilotedOrder(_hold(number, state, seat), PilotIntent.COVER)
 
     with _playing(tmp_path, fail_blue) as first:
         match = _post(first, "/api/matches", {"mode": "luna"})
@@ -215,23 +218,28 @@ def test_saved_pilot_failure_waits_for_retry_after_server_restart(tmp_path: Path
     called = Event()
     first_round_calls: list[str] = []
 
-    def resumed_pilot(number: int, state: rules.State, seat: str) -> rules.Order:
+    def resumed_pilot(number: int, state: rules.State, seat: str) -> PilotedOrder:
         called.set()
         if number == 1:
             first_round_calls.append(seat)
-        return _hold(number, state, seat)
+        return PilotedOrder(_hold(number, state, seat), PilotIntent.CONSERVE)
 
     with _playing(tmp_path, resumed_pilot) as restarted:
         recovered = restarted.get(url).json()
         assert recovered["pilotError"] == paused["pilotError"]
         assert recovered["ready"] == {"red": True, "blue": False}
         assert recovered["rounds"] == []
+        assert PilotIntent.COVER.value not in str(recovered)
         assert not called.wait(0.1)
         _post(restarted, url + "/retry", {})
         resumed = _until(restarted, url, lambda view: bool(view["rounds"]))
         assert resumed["pilotError"] is None
         assert first_round_calls == ["blue"]
         assert resumed["rounds"][0]["number"] == 1
+        assert resumed["rounds"][0]["pilotIntents"] == {
+            "red": "Use cover",
+            "blue": "Conserve pressure",
+        }
 
 
 def test_launcher_opens_existing_game_at_its_assigned_port(

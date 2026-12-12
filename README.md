@@ -17,10 +17,10 @@ The launcher opens a local browser window. First launch installs the locked depe
 Keep the launcher running while playing or watching.
 
 - **Play a match** puts you in the red tank against the offline blue pilot. Choose a destination or draw up to four steps. The preview assumes Blue holds still. Lock your order to reveal both routes, cover, damage and relay points.
-- **Watch Luna vs Luna** starts two fresh, independent pilots using the installed Codex CLI and its signed-in account with access to `gpt-6-luna`. Each pilot submits a new order every round. Provider delays show as pending orders. A failed pilot can be retried from the match.
+- **Watch Luna vs Luna** starts two fresh, independent pilots using the installed Codex CLI and its signed-in account with access to `gpt-6-luna`. Each pilot sees the board, scoring windows and legal orders, then submits an order and a short public objective. For example, a pilot can submit `{"order":"Smoke STAY","intent":"Capture the active relay"}`. After both orders lock, the round shows each pilot’s declaration alongside the outcome. Older replays contain only the orders and outcomes. Provider delays show as pending orders. A failed pilot can be retried from the match.
 - **Match archive** reopens a match by ID. A finished match can be replayed round by round, including its movement, blocked shots and score changes. Saved matches live in `~/.steel-onslaught/v2/`. Use `--data-dir` to select another directory.
 
-The active relay switches sides every two rounds. End a round alone on its marked tiles to score. Three points or a surviving tank after an elimination wins.
+The active relay switches sides every two rounds. With the east relay first, East scores in rounds 1–2 and West in rounds 3–4. The map marks the current scoring tiles and shows when the other relay opens. Either tank can score by ending the round alone on the active relay. Three points or a surviving tank after an elimination wins.
 
 ### Compare arenas and loadouts
 
