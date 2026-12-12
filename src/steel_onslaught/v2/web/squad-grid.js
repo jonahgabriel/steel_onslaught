@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   const el = id => document.getElementById(id);
+  const recorded = location.pathname === "/squad-replay";
   const make = (tag, text) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -277,18 +278,20 @@
     el("map-scroll").scrollTo(0,0);
     showHud(); resize();
   }
-  async function runTrial(size, saveLocation) {
+  async function loadBattle(size, saveLocation) {
     pending?.abort();
     const request = new AbortController();
     pending = request;
     running=true; stop(); if(battle) showHud(); el("run").disabled=true;
-    el("status").textContent="Running one "+size+" × "+size+" scripted trial…";
+    el("retry-replay").hidden=true;
+    el("status").textContent=recorded ? "Loading the recorded Luna match…" : "Running one "+size+" × "+size+" scripted trial…";
     try {
-      const response=await fetch("/api/squad-grid?size="+size,{cache:"no-store",signal:request.signal});
+      const source=recorded ? "/api/squad-replay" : "/api/squad-grid?size="+size;
+      const response=await fetch(source,{cache:"no-store",signal:request.signal});
       const data=await response.json();
       if(request!==pending) return;
-      if(!response.ok) throw Error(data.error || "The trial could not finish.");
-      if(data.board.size!==size || !data.rounds.length) throw Error("The trial returned an incomplete battle.");
+      if(!response.ok) throw Error(data.error || "The battle is unavailable.");
+      if(!data.rounds.length || (!recorded && data.board.size!==size)) throw Error("The battle record is incomplete.");
       showBattle(data);
       const url = new URL(location.href);
       const currentSizes = url.searchParams.getAll("size");
@@ -296,16 +299,20 @@
         url.searchParams.set("size", String(size)); history.pushState(null,"",url);
       }
     } catch(error) {
-      if(request===pending) el("status").textContent="Could not load the trial. "+error.message;
+      if(request===pending) {
+        el("status").textContent=(recorded ? "Could not load the recording. " : "Could not load the trial. ")+error.message;
+        el("retry-replay").hidden=!recorded;
+      }
     } finally {
       if(request===pending) { pending=null; running=false; el("run").disabled=false; }
     }
   }
   function openLocation() {
+    if(recorded) { loadBattle(null,false); return; }
     const values = new URLSearchParams(location.search).getAll("size");
     const size = Number(values[0]);
     if(values.length===1 && /^\d+$/.test(values[0]) && size>=20 && size<=64) {
-      el("size").value=String(size); runTrial(size,false); return;
+      el("size").value=String(size); loadBattle(size,false); return;
     }
     pending?.abort(); pending=null; running=false; el("run").disabled=false;
     stop(); battle=null; layout=null; el("size").value="20";
@@ -314,7 +321,7 @@
   }
   el("setup").addEventListener("submit",e=>{
     e.preventDefault();
-    if(!running && el("setup").reportValidity()) runTrial(el("size").valueAsNumber,true);
+    if(!recorded && !running && el("setup").reportValidity()) loadBattle(el("size").valueAsNumber,true);
   });
   el("prev").onclick=()=>seek(index-1); el("next").onclick=()=>seek(index+1);
   el("timeline").oninput=e=>seek(Number(e.target.value));
@@ -323,5 +330,17 @@
   new ResizeObserver(resize).observe(el("map-scroll").parentElement);
   window.addEventListener("resize",resize);
   window.addEventListener("popstate",openLocation);
+  el("setup").hidden=recorded;
+  el("kicker").textContent=recorded ? "2v2 · Recorded Luna match" : "2v2 · Scripted grid trial";
+  el("match-intro").textContent=recorded
+    ? "Red and Blue were both piloted by gpt-6-luna in this recorded 40 × 40 match. Each squad fielded a Brawler and a Sniper. Press Play to watch."
+    : "Red and Blue each field a Brawler and a Sniper. Both squads use the same deterministic pilot.";
+  const modeLink=el("squad-mode-link");
+  modeLink.href=recorded ? "/squad-grid" : "/squad-replay";
+  modeLink.textContent=recorded ? "2v2 grid trial" : "Watch 2v2 Luna replay";
+  modeLink.hidden=false;
+  el("trial").setAttribute("aria-label",recorded ? "Recorded Luna battle playback" : "Scripted battle playback");
+  if(recorded) document.title="Recorded 2v2 Luna match · Freight Exchange";
+  el("retry-replay").onclick=()=>loadBattle(null,false);
   openLocation();
 })();

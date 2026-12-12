@@ -172,4 +172,7 @@ dialog h2 {font-size:33px;line-height:1;margin:7px 0 12px}dialog p,dialog dd {fo
 .match-settings select {min-height:40px;padding:6px 10px;border:1px solid #8c998a;font-size:14px;background:#f0f1e6;color:var(--ink);border-radius:3px}
 .match-settings + .launch-actions {margin-top:14px}
 
-#lobby .grid-trial-link {color:inherit;text-underline-offset:.16em}
+.squad-links {display:flex;align-items:center;flex-wrap:wrap;gap:7px 15px;margin-top:14px}
+#lobby .grid-trial-link {color:#e2d185;font:12px var(--mono);text-underline-offset:.16em}
+.featured-replay {display:inline-flex;align-items:center;gap:10px;color:#fbebbc;font-size:14px;font-weight:700;text-underline-offset:.2em;padding:6px 0}
+.featured-replay:focus-visible,.grid-trial-link:focus-visible {outline:2px solid var(--accent);outline-offset:3px}

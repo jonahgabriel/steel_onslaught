@@ -189,3 +189,58 @@ def test_duplicate_size_link_can_be_repaired_by_running_the_visible_size(
     page.reload()
     expect(page.locator("#geometry")).to_have_text("20 \u00d7 20 cells")
     assert requests == ["20", "20"]
+
+
+def test_lobby_plays_recorded_luna_match_then_opens_scripted_trial(
+    game: tuple[Page, ObservedPilots],
+) -> None:
+    page, pilots = game
+    replay = page.get_by_role("link", name="Watch 2v2 Luna replay")
+    expect(replay).to_have_attribute("href", "/squad-replay")
+    page.wait_for_load_state("networkidle")
+    origin = page.url.rstrip("/")
+    requests: list[tuple[str, str]] = []
+
+    def track_fetch(request: Request) -> None:
+        if request.resource_type in ("xhr", "fetch"):
+            requests.append((request.method, request.url.removeprefix(origin)))
+
+    page.on("request", track_fetch)
+    replay.click()
+    expect(page).to_have_url(f"{origin}/squad-replay")
+    expect(page.locator(".kicker")).to_contain_text("Recorded Luna match", ignore_case=True)
+    expect(page.locator(".trial-head")).to_contain_text("gpt-6-luna", ignore_case=True)
+    expect(page.get_by_role("spinbutton", name="Grid size")).to_be_hidden()
+    expect(page.get_by_role("button", name="Run trial")).to_be_hidden()
+    expect(page.locator("#geometry")).to_have_text("40 \u00d7 40 cells")
+    timeline = page.get_by_role("slider", name="Replay round")
+    expect(timeline).to_have_value("0")
+    expect(timeline).to_have_attribute("max", "11")
+    outcome = page.locator("#outcome")
+    expect(outcome).to_be_hidden()
+
+    page.get_by_label("Speed").select_option("4")
+    page.get_by_role("button", name="Play", exact=True).click()
+    expect(page.get_by_role("button", name="Replay", exact=True)).to_be_visible(timeout=30_000)
+    expect(page.locator("#round-label")).to_have_text("Round 11")
+    expect(page.locator("#score")).to_have_text("Red 0 · Blue 0")
+    expect(outcome.get_by_role("heading")).to_have_text("Blue wins")
+    expect(outcome).to_have_attribute("data-reason", "elimination")
+    for tank in ("red-1", "red-2"):
+        expect(page.locator(f'#roster [data-id="{tank}"]')).to_contain_text("Destroyed")
+
+    timeline.press("Home")
+    expect(page.locator("#round-label")).to_have_text("Deployment")
+    expect(outcome).to_be_hidden()
+    timeline.press("End")
+    expect(outcome.get_by_role("heading")).to_have_text("Blue wins")
+    assert requests == [("GET", "/api/squad-replay")]
+    assert not pilots.calls
+
+    page.get_by_role("link", name="2v2 grid trial").click()
+    expect(page).to_have_url(f"{origin}/squad-grid")
+    expect(page.get_by_role("spinbutton", name="Grid size")).to_be_visible()
+    page.get_by_role("button", name="Run trial").click()
+    expect(page.locator("#geometry")).to_have_text("20 \u00d7 20 cells", timeout=30_000)
+    assert requests == [("GET", "/api/squad-replay"), ("GET", "/api/squad-grid?size=20")]
+    assert not pilots.calls

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterator
 from threading import Thread
@@ -87,3 +88,43 @@ def test_grid_viewer_assets_are_available_without_a_session(local_grid: httpx.Cl
         response.raise_for_status()
         assert response.headers["Content-Type"].startswith(mime)
         assert len(response.content) > 0
+
+
+def test_featured_luna_replays_its_original_public_frames(
+    local_grid: httpx.Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Original-rules recording at ae63fae, with gpt-6-luna piloting both teams.
+    # The digest covers the source archive's five public fields, including every event.
+    expected = "a2f7f7475672d199ced6f3cddbb704621b61d627b74f1ec8531a727cd056734e"
+    assert local_grid.get("/squad-replay").content == local_grid.get("/squad-grid").content
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        pytest.fail("A recorded match attempted to run a referee or a pilot")
+
+    with monkeypatch.context() as frozen:
+        frozen.setattr(squad_rules, "resolve_round", unexpected)
+        frozen.setattr("steel_onslaught.v2.server._grid_replay", unexpected)
+        frozen.setattr("steel_onslaught.v2.pilots.request_luna_json", unexpected)
+        response = local_grid.get("/api/squad-replay")
+    response.raise_for_status()
+    assert response.headers["Content-Type"].startswith("application/json")
+    public = response.json()
+    assert set(public) == {"board", "initial", "rounds", "winner", "reason"}
+    canonical = json.dumps(public, sort_keys=True, separators=(",", ":")).encode()
+    assert hashlib.sha256(canonical).hexdigest() == expected
+    assert local_grid.get("/api/matches").json() == {"matches": []}
+
+    state = squad_rules.State.model_validate(public["initial"])
+    assert state.size == 40 and len(public["rounds"]) == 11
+    assert public["board"] == json.loads(json.dumps(squad_rules.board(state.mirrored, size=40)))
+    for recorded in public["rounds"]:
+        round_ = squad_rules.Round.model_validate(recorded)
+        computed = squad_rules.resolve_round(state, round_.orders)
+        assert computed.model_dump(mode="json") == recorded
+        state = computed.state
+    assert (
+        (public["winner"], public["reason"])
+        == (state.winner, state.reason)
+        == ("blue", "elimination")
+    )
+    assert state.living == ("blue-2",) and state.tanks["blue-2"].hull == 3

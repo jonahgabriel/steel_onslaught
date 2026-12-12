@@ -2,6 +2,8 @@
 .back {color:#e4e8de;font-weight:650;font-size:14px;padding:9px 0}
 .back:hover,.back:focus-visible {color:var(--accent)}
 .trial-head {display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-bottom:1px solid var(--border);padding-bottom:18px}
+.trial-head #squad-mode-link {display:inline-block;margin-top:6px;color:var(--ink);font-size:14px;font-weight:700;text-underline-offset:.2em}
+.trial-head #squad-mode-link:focus-visible {outline:2px solid #26758a;outline-offset:3px}
 .trial-head h1 {font:900 clamp(40px,5vw,62px)/1.03 "Arial Narrow","Avenir Next Condensed",Arial,sans-serif;letter-spacing:-.065em;margin:6px 0}
 .trial-head p:not(.kicker),#brief p {font-size:14px;color:var(--muted);max-width:540px}
 #setup {min-width:230px}

@@ -43,6 +43,8 @@ _ASSETS = {
     "/app.js": ("app.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
     "/squad-grid": ("squad-grid.html", "text/html"),
+    "/squad-replay": ("squad-grid.html", "text/html"),
+    "/api/squad-replay": ("freight-exchange-luna-control.json", "application/json"),
     "/squad-grid.js": ("squad-grid.js", "text/javascript"),
     "/squad-grid.css": ("squad-grid.css", "text/css"),
 }
