@@ -22,6 +22,12 @@ Keep the launcher running while playing or watching.
 
 The active relay switches sides every two rounds. End a round alone on its marked tiles to score. Three points or a surviving tank after an elimination wins.
 
+### Compare arenas and loadouts
+
+Select **Siding** in the lobby to try an exposed shortcut and a longer route behind cover. The **Brawler** deals three hull damage at distances 1–3. The **Sniper** deals two at distances 4–8. Both spend three pressure per attack. The loadout selector lists Red first and lets you swap sides.
+
+In a finished replay, **Blocked shot** jumps to a wall that stopped an attack within the firing tank's range. **Relay denial** jumps to a contested relay entry or a knockout that prevented a point. These buttons appear when the match contains the corresponding event.
+
 ## Play the original game
 
 One command. No flags. A person can clone this repo and watch two visibly

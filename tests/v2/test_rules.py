@@ -13,6 +13,7 @@ from steel_onslaught.v2.rules import (
     EAST,
     WEST,
     Cell,
+    Matchup,
     Order,
     Orders,
     Round,
@@ -240,3 +241,39 @@ def test_planning_limits_and_validation() -> None:
         state((0, 0), (0, 0))
     with pytest.raises(ValueError):
         state((5, 5), (0, 0))
+
+
+@pytest.mark.parametrize("matchup", ["brawler-v-sniper", "sniper-v-brawler"])
+@pytest.mark.parametrize("distance", [1, 3, 4, 5, 8, 9])
+def test_duel_weapon_bands_and_private_forecasts(matchup: Matchup, distance: int) -> None:
+    initial = start_state(matchup).model_copy(update={"red": (0, 0), "blue": (distance, 0)})
+    result = resolve_round(1, initial, ATTACK, ATTACK)
+    for seat in ("red", "blue"):
+        brawler = (seat == "red") == (matchup == "brawler-v-sniper")
+        hit = distance <= 3 if brawler else 4 <= distance <= 8
+        shot = preview(1, initial, seat, ATTACK)
+        assert shot["canHit"] is hit
+        assert getattr(result.hits, seat) is hit
+        assert shot["spent"] == 3
+        hull = result.end.blueHull if seat == "red" else result.end.redHull
+        assert hull == 6 - ((3 if brawler else 2) if hit else 0)
+    assert next_state(result.end).matchup == matchup
+
+
+@pytest.mark.parametrize(
+    ("red", "blue", "expected"),
+    [
+        ((4, 5), (7, 5), ("is blocked by the wall at (5, 5)", "misses (range 4-8)")),
+        ((3, 5), (7, 5), ("misses (range 1-3)", "is blocked by the wall at (6, 5)")),
+        ((3, 0), (7, 0), ("misses (range 1-3)", "hits for 2 hull")),
+    ],
+)
+def test_specialized_shot_reports_check_range_before_cover(
+    red: Cell, blue: Cell, expected: tuple[str, str]
+) -> None:
+    start = start_state("brawler-v-sniper").model_copy(update={"red": red, "blue": blue})
+    outcome = resolve_round(1, start, ATTACK, ATTACK)
+    assert outcome.events[:2] == (
+        f"Red Brawler {expected[0]} at distance {outcome.sight.distance}.",
+        f"Blue Sniper {expected[1]} at distance {outcome.sight.distance}.",
+    )

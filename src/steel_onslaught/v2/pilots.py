@@ -14,9 +14,7 @@ from typing import Final
 
 from .rules import (
     ATTACK_COST,
-    DAMAGE,
     MAX_STEPS,
-    RANGE,
     Action,
     Cell,
     Order,
@@ -26,12 +24,24 @@ from .rules import (
     options,
     preview,
     validate_order,
+    weapon,
 )
 
 LUNA_MODEL: Final = "gpt-6-luna"
 _TIMEOUT_SECONDS: Final = 90
 _PUBLIC_STATE_FIELDS: Final = frozenset(
-    {"red", "blue", "redHull", "blueHull", "redPressure", "bluePressure", "redScore", "blueScore"}
+    {
+        "arena",
+        "matchup",
+        "red",
+        "blue",
+        "redHull",
+        "blueHull",
+        "redPressure",
+        "bluePressure",
+        "redScore",
+        "blueScore",
+    }
 )
 
 _DIRECTIONS: Final = (("N", 0, -1), ("E", 1, 0), ("S", 0, 1), ("W", -1, 0))
@@ -71,6 +81,8 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
     hull = state.redHull if seat == "red" else state.blueHull
     enemy_hull = state.blueHull if seat == "red" else state.redHull
     points = state.redScore - state.blueScore if seat == "red" else state.blueScore - state.redScore
+    gun = weapon(state.matchup, seat)
+    rival = weapon(state.matchup, "blue" if seat == "red" else "red")
     goals, next_goals = goals_for(number), goals_for(number + 1)
     best = Order(path=(), action="Hold")
     high_score = float("-inf")
@@ -80,8 +92,8 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
         hold = Order.model_validate({"path": route["path"], "action": "Hold"})
         end = hold.path[-1] if hold.path else start
         view = preview(number, state, seat, hold)
-        exposed = view["canHit"] is True
-        shoot = exposed and len(hold.path) + ATTACK_COST <= pressure
+        exposed = view["blocker"] is None and rival.reaches(_distance(end, enemy))
+        shoot = view["canHit"] is True and len(hold.path) + ATTACK_COST <= pressure
         action: Action = "Attack" if shoot else "Hold"
         score = -3.0 * min(_distance(end, goal) for goal in goals) - len(hold.path) * 0.35
         if end in goals:
@@ -89,15 +101,15 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
         if goals != next_goals:
             score -= 0.8 * min(_distance(end, goal) for goal in next_goals)
         if shoot:
-            score += 5 if enemy_hull > DAMAGE else 20
+            score += 5 if enemy_hull > gun.damage else 20
         if exposed and enemy_pressure >= ATTACK_COST:
-            if hull <= DAMAGE and not (shoot and enemy_hull <= DAMAGE and points >= 0):
+            if hull <= rival.damage and not (shoot and enemy_hull <= gun.damage and points >= 0):
                 score -= 100
             elif not shoot:
                 score -= 18
             else:
                 score -= 3
-        if view["blocker"] is not None and _distance(end, enemy) <= RANGE + 1:
+        if view["blocker"] is not None and _distance(end, enemy) <= rival.maximum + 1:
             score += 1.5
         if score > high_score:
             high_score = score
@@ -153,7 +165,7 @@ def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]
         "seat": seat,
         "round": number,
         "state": state.model_dump(include=set(_PUBLIC_STATE_FIELDS)),
-        "board": board(),
+        "board": board(state.matchup, state.arena),
         "activeGoal": sorted(goals_for(number)),
         "nextRoundGoal": sorted(goals_for(number + 1)),
         "routes": destinations,

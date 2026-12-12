@@ -99,7 +99,15 @@ def test_dual_writers_racing_and_retries(tmp_path: Path) -> None:
     assert view["roster"]["red"]["model"] == view["roster"]["blue"]["model"] == "gpt-6-luna"
     assert len(view["rounds"]) == 1
     assert store.list_matches() == [
-        {"id": match, "mode": "luna", "status": "playing", "round": 2, "result": None}
+        {
+            "id": match,
+            "mode": "luna",
+            "status": "playing",
+            "round": 2,
+            "result": None,
+            "arena": "Switchyard Relay",
+            "loadouts": {"red": "Standard", "blue": "Standard"},
+        }
     ]
 
     def competing(command: str) -> str:
@@ -114,6 +122,35 @@ def test_dual_writers_racing_and_retries(tmp_path: Path) -> None:
             "Seat already locked an order",
             "accepted",
         ]
+
+
+def test_archive_uses_recorded_arena_and_weapon_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _open_store(tmp_path / "archive-labels.sqlite3")
+    standard = store.create("human")
+    # A historical trial can use names and weapon assignments absent from today's catalog.
+    make_board = rules.board
+
+    def historical_board(matchup: rules.Matchup, arena: rules.Arena) -> dict[str, object]:
+        return {
+            **make_board(matchup, arena),
+            "name": "Old Foundry",
+            "weapons": {"red": {"name": "Longbeam"}, "blue": {"name": "Hammer"}},
+        }
+
+    with monkeypatch.context() as history:
+        history.setattr(rules, "board", historical_board)
+        historical = store.create("luna", "sniper-v-brawler", "siding")
+    siding = store.create("luna", "brawler-v-sniper", "siding")
+    store.abort(historical)
+
+    listings = {row["id"]: (row["arena"], row["loadouts"]) for row in store.list_matches()}
+    assert listings == {
+        standard: ("Switchyard Relay", {"red": "Standard", "blue": "Standard"}),
+        historical: ("Old Foundry", {"red": "Longbeam", "blue": "Hammer"}),
+        siding: ("Switchyard Relay · Siding", {"red": "Brawler", "blue": "Sniper"}),
+    }
 
 
 def test_failed_outcome_rolls_back_only_the_second_submission(tmp_path: Path) -> None:

@@ -52,6 +52,14 @@ WALLS: Final[frozenset[Cell]] = frozenset(
         (10, 10),
     }
 )
+Arena = Literal["switchyard", "siding"]
+SIDING_WALLS: Final = (WALLS - {(5, 9), (10, 6)}) | {(6, 7), (9, 8)}
+
+
+def walls_for(arena: Arena) -> frozenset[Cell]:
+    return SIDING_WALLS if arena == "siding" else WALLS
+
+
 WEST: Final[frozenset[Cell]] = frozenset({(4, 6), (4, 7), (5, 7), (5, 8)})
 EAST: Final[frozenset[Cell]] = frozenset((SIZE - 1 - x, SIZE - 1 - y) for x, y in WEST)
 GOAL_CYCLE: Final = (WEST, EAST)
@@ -61,6 +69,30 @@ BLUE_START: Final[Cell] = (10, 7)
 
 class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+Matchup = Literal["standard", "brawler-v-sniper", "sniper-v-brawler"]
+
+
+class Weapon(_Frozen):
+    name: str
+    minimum: int
+    maximum: int
+    damage: int
+
+    def reaches(self, distance: int) -> bool:
+        return self.minimum <= distance <= self.maximum
+
+
+_STANDARD = Weapon(name="Standard", minimum=1, maximum=RANGE, damage=DAMAGE)
+_BRAWLER = Weapon(name="Brawler", minimum=1, maximum=3, damage=3)
+_SNIPER = Weapon(name="Sniper", minimum=4, maximum=8, damage=2)
+
+
+def weapon(matchup: Matchup, seat: str) -> Weapon:
+    if matchup == "standard":
+        return _STANDARD
+    return _BRAWLER if (seat == "red") == (matchup == "brawler-v-sniper") else _SNIPER
 
 
 class Order(_Frozen):
@@ -75,6 +107,8 @@ class Order(_Frozen):
 
 
 class State(_Frozen):
+    arena: Arena = Field(default="switchyard", exclude_if=lambda value: value == "switchyard")
+    matchup: Matchup = Field(default="standard", exclude_if=lambda value: value == "standard")
     red: Cell
     blue: Cell
     redHull: Hull  # noqa: N815 - replay wire field
@@ -86,7 +120,8 @@ class State(_Frozen):
 
     @model_validator(mode="after")
     def _valid_positions(self) -> Self:
-        if self.red == self.blue or self.red in WALLS or self.blue in WALLS:
+        walls = walls_for(self.arena)
+        if self.red == self.blue or self.red in walls or self.blue in walls:
             raise ValueError("Each tank needs a separate open cell.")
         return self
 
@@ -106,7 +141,13 @@ class Blockers(_Frozen):
     blue: Cell | None
 
 
+class Hits(_Frozen):
+    red: StrictBool
+    blue: StrictBool
+
+
 class Sight(_Frozen):
+    seatReach: Hits | None = Field(default=None, exclude_if=lambda value: value is None)  # noqa: N815
     distance: Annotated[int, Field(strict=True, ge=0, le=2 * (SIZE - 1))]
     blocker: Cell | None
     canHit: StrictBool  # noqa: N815 - replay wire field
@@ -115,11 +156,6 @@ class Sight(_Frozen):
 
     def first_wall(self, seat: Seat) -> Cell | None:
         return self.blockers.blue if seat == "blue" and self.blockers is not None else self.blocker
-
-
-class Hits(_Frozen):
-    red: StrictBool
-    blue: StrictBool
 
 
 class Round(_Frozen):
@@ -142,8 +178,10 @@ class RoundRequest(_Frozen):
     orders: Orders
 
 
-def start_state() -> State:
+def start_state(matchup: Matchup = "standard", arena: Arena = "switchyard") -> State:
     return State(
+        matchup=matchup,
+        arena=arena,
         red=RED_START,
         blue=BLUE_START,
         redHull=MAX_HULL,
@@ -175,13 +213,14 @@ def _cells(cells: frozenset[Cell]) -> list[list[int]]:
     return [list(cell) for cell in sorted(cells)]
 
 
-def board() -> dict[str, object]:
+def board(matchup: Matchup = "standard", arena: Arena = "switchyard") -> dict[str, object]:
     """Return a fresh JSON-ready snapshot for each new match's durable opening."""
     return {
-        "name": "Switchyard Relay",
+        "name": "Switchyard Relay · Siding" if arena == "siding" else "Switchyard Relay",
+        **({"arena": arena} if arena == "siding" else {}),
         "rulesVersion": RULES_VERSION,
         "size": SIZE,
-        "walls": _cells(WALLS),
+        "walls": _cells(walls_for(arena)),
         "goals": _cells(WEST),
         "goalCycle": [_cells(goal) for goal in GOAL_CYCLE],
         "goalInterval": GOAL_INTERVAL,
@@ -189,8 +228,14 @@ def board() -> dict[str, object]:
         "maxSteps": MAX_STEPS,
         "maxHull": MAX_HULL,
         "attackCost": ATTACK_COST,
-        "attackDamage": DAMAGE,
-        "attackRange": RANGE,
+        **(
+            {"attackDamage": DAMAGE, "attackRange": RANGE}
+            if matchup == "standard"
+            else {
+                "matchup": matchup,
+                "weapons": {seat: weapon(matchup, seat).model_dump() for seat in ("red", "blue")},
+            }
+        ),
         "maxPressure": MAX_PRESSURE,
         "regeneration": REGEN,
         "roundLimit": ROUND_LIMIT,
@@ -214,14 +259,14 @@ def _distance(a: Cell, b: Cell) -> int:
     return abs(a[0] - b[0]) + abs(a[1] - b[1])
 
 
-def _first_blocker(a: Cell, b: Cell) -> Cell | None:
+def _first_blocker(a: Cell, b: Cell, walls: frozenset[Cell]) -> Cell | None:
     """Clip the segment against each *closed* wall square, including exact corner touches."""
     # If two walls share the entry corner, order their cells along the ray's
     # axes so a rotated play highlights the rotated blocker as well.
     x_sign = 1 if b[0] >= a[0] else -1
     y_sign = 1 if b[1] >= a[1] else -1
     intersections: list[tuple[Fraction, int, int, Cell]] = []
-    for wall in WALLS:
+    for wall in walls:
         lo, hi = Fraction(0), Fraction(1)
         for start, end, center in zip(a, b, wall, strict=True):
             delta = end - start
@@ -238,9 +283,10 @@ def _first_blocker(a: Cell, b: Cell) -> Cell | None:
     return min(intersections)[-1] if intersections else None
 
 
-def _sight(red: Cell, blue: Cell) -> Sight:
-    gap, blocker = _distance(red, blue), _first_blocker(red, blue)
-    blockers = Blockers(red=blocker, blue=_first_blocker(blue, red) if blocker else None)
+def _sight(red: Cell, blue: Cell, arena: Arena) -> Sight:
+    walls = walls_for(arena)
+    gap, blocker = _distance(red, blue), _first_blocker(red, blue, walls)
+    blockers = Blockers(red=blocker, blue=_first_blocker(blue, red, walls) if blocker else None)
     return Sight(
         distance=gap, blocker=blocker, canHit=gap <= RANGE and blocker is None, blockers=blockers
     )
@@ -258,9 +304,10 @@ def validate_order(start: State, seat: str, order: Order) -> None:
     here, _, pressure = _seat(start, seat)
     if order.cost > pressure:
         raise ValueError(f"{seat.title()} needs {order.cost} pressure and has {pressure}.")
+    walls = walls_for(start.arena)
     used = {here}
     for step in order.path:
-        if step in WALLS:
+        if step in walls:
             raise ValueError(f"A wall blocks {step}.")
         if step in used or _distance(step, here) != 1:
             raise ValueError(f"{step} is repeated or is not one orthogonal step from {here}.")
@@ -300,6 +347,7 @@ def options(number: int, state: State, seat: str) -> list[dict[str, object]]:
     sign = 1 if seat == "red" else -1
     steps = ((sign, 0), (0, -sign), (-sign, 0), (0, sign))
     frontier: deque[tuple[Cell, tuple[Cell, ...]]] = deque([(start, ())])
+    walls = walls_for(state.arena)
     seen = {start}
     routes: list[dict[str, object]] = []
     while frontier:
@@ -312,7 +360,7 @@ def options(number: int, state: State, seat: str) -> list[dict[str, object]]:
         for dx, dy in steps:
             neighbor = (cell[0] + dx, cell[1] + dy)
             x, y = neighbor
-            if not (0 <= x < SIZE and 0 <= y < SIZE) or neighbor in WALLS or neighbor in seen:
+            if not (0 <= x < SIZE and 0 <= y < SIZE) or neighbor in walls or neighbor in seen:
                 continue
             seen.add(neighbor)
             frontier.append((neighbor, (*path, neighbor)))
@@ -332,6 +380,9 @@ def preview(number: int, state: State, seat: str, order: Order) -> dict[str, obj
     end = route[-1] if route else position
     output: dict[str, object] = outcome.sight.model_dump(mode="json", exclude={"blockers"})
     blocker = outcome.sight.first_wall("red" if seat == "red" else "blue")
+    output["canHit"] = blocker is None and weapon(state.matchup, seat).reaches(
+        outcome.sight.distance
+    )
     output["blocker"] = list(blocker) if blocker is not None else None
     output.update(
         cost=order.cost,
@@ -401,14 +452,35 @@ class RelayRoundCompute:
         paths = _walk(start, orders, events)
         red = paths.red[-1] if paths.red else start.red
         blue = paths.blue[-1] if paths.blue else start.blue
-        view = _sight(red, blue)
-        hits = Hits(
-            red=orders.red.action == "Attack" and view.canHit,
-            blue=orders.blue.action == "Attack" and view.canHit,
+        view = _sight(red, blue, start.arena)
+        red_weapon, blue_weapon = weapon(start.matchup, "red"), weapon(start.matchup, "blue")
+        reach = Hits(
+            red=view.blocker is None and red_weapon.reaches(view.distance),
+            blue=view.blocker is None and blue_weapon.reaches(view.distance),
         )
-        events.append(_shot_report(orders, hits, view))
-        red_hull = max(0, start.redHull - (DAMAGE if hits.blue else 0))
-        blue_hull = max(0, start.blueHull - (DAMAGE if hits.red else 0))
+        if start.matchup != "standard":
+            view = view.model_copy(update={"seatReach": reach, "canHit": reach.red})
+        hits = Hits(
+            red=orders.red.action == "Attack" and reach.red,
+            blue=orders.blue.action == "Attack" and reach.blue,
+        )
+        if start.matchup == "standard" or orders.red.action == orders.blue.action == "Hold":
+            events.append(_shot_report(orders, hits, view))
+        else:
+            for seat, gun, blocker, order in (
+                ("Red", red_weapon, view.first_wall("red"), orders.red),
+                ("Blue", blue_weapon, view.first_wall("blue"), orders.blue),
+            ):
+                if order.action == "Attack":
+                    if not gun.reaches(view.distance):
+                        detail = f"misses (range {gun.minimum}-{gun.maximum})"
+                    elif blocker is not None:
+                        detail = f"is blocked by the wall at {blocker}"
+                    else:
+                        detail = f"hits for {gun.damage} hull"
+                    events.append(f"{seat} {gun.name} {detail} at distance {view.distance}.")
+        red_hull = max(0, start.redHull - (blue_weapon.damage if hits.blue else 0))
+        blue_hull = max(0, start.blueHull - (red_weapon.damage if hits.red else 0))
         goals = goals_for(number)
         red_score, blue_score = start.redScore, start.blueScore
         if min(red_hull, blue_hull) > 0:
@@ -424,6 +496,8 @@ class RelayRoundCompute:
                     "The objective is contested." if red_in else "The objective is empty."
                 )
         end = State(
+            matchup=start.matchup,
+            arena=start.arena,
             red=red,
             blue=blue,
             redHull=red_hull,

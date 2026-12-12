@@ -43,6 +43,8 @@ class _Request(BaseModel):
 
 
 class _Create(_Request):
+    matchup: rules.Matchup = "standard"
+    arena: rules.Arena = "switchyard"
     mode: Literal["human", "luna"]
 
 
@@ -92,12 +94,17 @@ class Game:
             if match["status"] == "playing":
                 self._schedule(str(match["id"]))
 
-    def create(self, mode: Literal["human", "luna"]) -> dict[str, object]:
+    def create(
+        self,
+        mode: Literal["human", "luna"],
+        matchup: rules.Matchup = "standard",
+        arena: rules.Arena = "switchyard",
+    ) -> dict[str, object]:
         if mode == "luna" and not self.available():
             raise _RequestError(
                 HTTPStatus.SERVICE_UNAVAILABLE, "Sign in to Codex to start Luna pilots."
             )
-        match_id = self.store.create(mode)
+        match_id = self.store.create(mode, matchup, arena)
         self._schedule(match_id)
         return self.view(match_id)
 
@@ -304,7 +311,9 @@ class _Handler(BaseHTTPRequestHandler):
             value: object = {"token": game.token, "lunaAvailable": game.available()}
         elif path == "/api/matches":
             value = (
-                game.create(_Create.model_validate(body).mode)
+                game.create(
+                    (request := _Create.model_validate(body)).mode, request.matchup, request.arena
+                )
                 if post
                 else {"matches": game.store.list_matches()}
             )

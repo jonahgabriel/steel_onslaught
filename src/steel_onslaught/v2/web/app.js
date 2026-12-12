@@ -340,16 +340,22 @@ class Arena {
     }
     if(preview && sightVisible!==false) {
       const source=preview.end || dest || start;
-      this.trace(ctx,source,target,preview,false,1,1);
+      this.trace(ctx,source,target,preview,false,1,1,this.scene.board.weapons?.red);
     }
     for(const [seat,p,q] of [["red",start,target],["blue",target,start]]) {
       const a=this.bearing(p,q,seat==="red"?0:Math.PI);
       this.tank(ctx,...this.at(p),u*1.02,seat,seat==="red"?0:Math.PI,a);
     }
   }
-  trace(ctx,from,to,sight,firing,intensity,reach) {
+  trace(ctx,from,to,sight,firing,intensity,reach,gun) {
     const a=this.at(from),b=this.at(to),u=this.layout.unit;
     if(this.same(from,to)) return;
+    // An out-of-band order has no impact. Mark its origin when the target is too close
+    // or a wall would make the disabled shot look like a cover interaction.
+    if (gun && (sight.distance < gun.minimum || (sight.distance > gun.maximum && sight.blocker))) {
+      this.circle(ctx,...a,u*.46,null,"#98774a",Math.max(1.5,u*.05));
+      return;
+    }
     let fraction=1;
     const blocker=sight?.blocker;
     if(blocker) {
@@ -366,8 +372,8 @@ class Arena {
       ctx.save();ctx.strokeStyle="#ad711e";ctx.lineWidth=Math.max(1.4,u*.06);
       ctx.strokeRect(mid[0]-u*.44,mid[1]-u*.44,u*.88,u*.88);ctx.restore();
     }
-    const range=this.scene.board.attackRange;
-    const reachLimit=firing && Number.isFinite(range) && sight.distance>0 ? Math.min(1,range/sight.distance) : 1;
+    const range=gun?.maximum ?? this.scene.board.attackRange;
+    const reachLimit=(firing || gun) && Number.isFinite(range) && sight.distance>0 ? Math.min(1,range/sight.distance) : 1;
     const reachesBlocker=fraction<=reachLimit;
     const end=a.map((v,i)=>v+(b[i]-v)*Math.min(fraction,reachLimit));
     const displayEnd=a.map((v,i)=>v+(end[i]-v)*reach);
@@ -415,7 +421,8 @@ class Arena {
         if(String(r.orders?.[seat]?.action).toLowerCase()!=="attack") continue;
         const intensity=this.reduceMotion.matches?1:Math.min(1,(1-fire)*2.2);
         const sight = r.sight.blockers ? {...r.sight, blocker:r.sight.blockers[seat]} : r.sight;
-        this.trace(ctx,end[seat],end[other],sight,true,intensity,Math.min(1,fire*3));
+        const gun = this.scene.board.weapons?.[seat];
+        this.trace(ctx,end[seat],end[other],{...sight,canHit:r.hits[seat]},true,intensity,Math.min(1,fire*3),gun);
         if(r.hits?.[seat] && fire>.31) {
           const [x,y]=this.at(end[other]);
           ctx.save();ctx.globalAlpha=.82*(1-fire);
@@ -531,12 +538,12 @@ class Arena {
     sync(); schedulePoll();
     document.title = (view.mode === "luna" ? "Luna vs Luna" : "Your match") + " · Steel Onslaught";
   }
-  async function createMatch(mode) {
+  async function createMatch(mode, matchup = el("matchup").value, arena = el("arena").value) {
     if (creating || !token) return;
     creating = true; const nav = epoch;
     updateLaunch(); el("rematch").disabled = true;
     try {
-      const view = await api("/api/matches", {mode});
+      const view = await api("/api/matches", {mode, matchup, arena});
       if (nav !== epoch) return;
       setLocation(view.id); show(view);
       el("match-title").focus({preventScroll:true});
@@ -698,8 +705,16 @@ class Arena {
   }
   function head() {
     const record = playingRecord() ? session.rounds[playback.index] : null;
-    const finished = !record || stage() === "Outcome";
-    return {record, state:record ? (finished ? record.end : record.start) : session.current,
+    let state = session.current;
+    if (record) {
+      const phase = stage();
+      state = phase === "Outcome" || playback.highlight ? record.end : record.start;
+      if (phase === "Fire" && !playback.highlight) {
+        state = {...record.start, red:record.end.red, blue:record.end.blue,
+          redPressure:record.end.redPressure, bluePressure:record.end.bluePressure};
+      }
+    }
+    return {record, state,
       number:record?.number ?? session.round, goals:record?.goals ?? session.phaseGoals,
       nextGoals:record?.nextGoals ?? session.nextGoals};
   }
@@ -772,9 +787,13 @@ class Arena {
     if (!forecast) {
       setText("forecast-text",draft.error || "Checking the route…"); setText("forecast-deltas",""); return;
     }
-    const sight = forecast.blocker ? "Wall at " + cell(forecast.blocker) + " blocks the shot."
+    const gun = session.board.weapons?.red;
+    const band = gun ? gun.minimum + "–" + gun.maximum : "1–" + session.board.attackRange;
+    const outOfBand = gun && (forecast.distance < gun.minimum || forecast.distance > gun.maximum);
+    const sight = outOfBand ? gun.name + " cannot hit at range " + forecast.distance + " (weapon band " + band + ")."
+      : forecast.blocker ? "Wall at " + cell(forecast.blocker) + " blocks the shot."
       : forecast.canHit ? "Clear shot at range " + forecast.distance + "."
-      : "Out of range (" + forecast.distance + " / " + session.board.attackRange + ").";
+      : "Out of range (" + forecast.distance + ", weapon band " + band + ").";
     const stopped = forecast.stop ? " " + notation(forecast.stop) : "";
     setText("forecast-text","If Blue holds at " + cell(state.blue) + ": " + sight + stopped);
     const end = forecast.forecast;
@@ -789,6 +808,61 @@ class Arena {
     }
     if (spent !== forecast.cost) rows.push(make("span",spent + " pressure spent if stopped."));
     el("forecast-deltas").replaceChildren(...rows);
+  }
+  function roundHighlights(r) {
+    const moments = [];
+    const onRelay = pos => r.goals.some(goal => goal[0] === pos[0] && goal[1] === pos[1]);
+    for (const seat of ["red", "blue"]) {
+      const other = seat === "red" ? "blue" : "red";
+      const wall = r.sight.blockers ? r.sight.blockers[seat] : r.sight.blocker;
+      if (r.orders[seat].action === "Attack" && !r.hits[seat] && wall &&
+          r.sight.distance >= (session.board.weapons?.[seat]?.minimum ?? 1) &&
+          r.sight.distance <= (session.board.weapons?.[seat]?.maximum ?? session.board.attackRange)) {
+        const cover = r.sight.blockers || seat === "red" ? "Cover at " + cell(wall) : "Cover";
+        const scored = r.end[other + "Score"] > r.start[other + "Score"];
+        const moved = r.paths[other].length > 0;
+        const destination = moved ? title(other) + " moved to " + cell(r.end[other]) + ". " : "";
+        moments.push({label:"Blocked shot", progress:.74, priority:Number(scored) * 2 + Number(moved),
+          caption:destination + cover + " stopped " + title(seat) + "’s shot at range " + r.sight.distance +
+            ". " + title(other) + " kept " + r.end[other + "Hull"] + " hull" + (scored ? " and scored." : ".")});
+      }
+      if (!onRelay(r.end[other]) || r.end[other + "Score"] !== r.start[other + "Score"]) continue;
+      const points = r.end[other + "Score"];
+      const score = title(other) + " stayed at " + points + (points === 1 ? " point." : " points.");
+      if (!onRelay(r.end[seat]) && r.hits[seat] && r.end[other + "Hull"] === 0 && r.end[seat + "Hull"] > 0) {
+        moments.push({label:"Relay denial", progress:1, priority:2,
+          caption:title(seat) + " eliminated " + title(other) + " on the relay before scoring. " + score});
+      } else if (!onRelay(r.start[seat]) && onRelay(r.end[seat]) && r.end.redHull && r.end.blueHull) {
+        moments.push({label:"Relay denial", progress:1, priority:1,
+          caption:title(seat) + " entered the active relay at " + cell(r.end[seat]) + ". Both tanks occupied it, so " + score});
+      }
+    }
+    return moments;
+  }
+  function renderHighlights() {
+    const box = el("highlights");
+    if (box.dataset.match === session.id && box.dataset.status === session.status) return;
+    box.dataset.match = session.id; box.dataset.status = session.status;
+    box.replaceChildren();
+    if (session.status !== "finished") return;
+    const highlights = new Map();
+    session.rounds.forEach((round, index) => {
+      for (const moment of roundHighlights(round)) {
+        const previous = highlights.get(moment.label);
+        if (!previous || moment.priority > previous.priority) highlights.set(moment.label, {...moment, index});
+      }
+    });
+    for (const moment of highlights.values()) {
+      const round = session.rounds[moment.index];
+      const button = make("button", moment.label + " · R" + round.number + " ↗");
+      button.onclick = () => {
+        startPlayback(moment.index, "replay", false);
+        playback.progress = moment.progress;
+        playback.highlight = moment.caption;
+        sync();
+      };
+      box.append(button);
+    }
   }
   function updateTransport() {
     const rounds = session.rounds.length, record = playingRecord();
@@ -810,9 +884,30 @@ class Arena {
       return title(seat) + " " + from + " → " + to + " · " + order.action;
     }).join("  /  ");
     const list = make("ul");
-    for (const event of record.events) list.append(make("li",notation(event)));
+    const profiled = session.board.weapons && profileShots(record);
+    for (const event of record.events) {
+      if (profiled?.length && /shot|hits? |line of fire|distance/i.test(event)) continue;
+      list.append(make("li",notation(event)));
+    }
+    if (profiled?.length) list.prepend(...profiled.map(shot => make("li",shot)));
     if (el("round-detail").open) setText("round-json",JSON.stringify(record,null,2));
     el("events").replaceChildren(make("strong",actions),list);
+  }
+  function profileShots(r) {
+    const shots = [];
+    for (const seat of ["red","blue"]) {
+      if (r.orders[seat].action !== "Attack") continue;
+      const gun = session.board.weapons[seat], d = r.sight.distance;
+      const actor = title(seat) + " " + gun.name;
+      if (r.hits[seat]) shots.push(actor + " hit for " + gun.damage + " damage.");
+      else if (d < gun.minimum) shots.push(actor + " missed at range " + d + " (minimum " + gun.minimum + ").");
+      else if (d > gun.maximum) shots.push(actor + " missed at range " + d + " (maximum " + gun.maximum + ").");
+      else {
+        const wall = r.sight.blockers?.[seat];
+        shots.push(actor + " fired into cover" + (wall ? " at " + cell(wall) : "") + ".");
+      }
+    }
+    return shots;
   }
   function phaseCaption(record) {
     const name = stage();
@@ -826,6 +921,7 @@ class Arena {
       const interrupted = record.events.find(e => /stop|claim|swap/i.test(e));
       return [name,interrupted ? notation(interrupted) : "Both routes resolve together, one step at a time."];
     }
+    if (name === "Fire" && session.board.weapons) return [name,profileShots(record).join(" ") || "Both tanks held fire."];
     if (name === "Fire") return [name,notation(record.events.find(e => /shot|hit|hold fire|line of fire|distance/i.test(e)) || "Actions resolve from the final positions.")];
     return [name,notation(record.result || record.events.at(-1))];
   }
@@ -837,7 +933,8 @@ class Arena {
     el("match").dataset.id = session.id; el("match").dataset.status = session.status;
     setText("match-title",session.board.name || "Relay arena");
     setText("round-limit","/ " + session.board.roundLimit); setText("score-target",String(session.board.scoreTarget));
-    setText("mode-label",mode + (playback.kind === "replay" ? " · Replay" : ""));
+    const loadouts = Object.entries(session.board.weapons || {}).map(([seat,gun]) => seat + " " + gun.name + " (" + gun.damage + " hull at " + gun.minimum + "–" + gun.maximum + ")");
+    setText("mode-label",[mode,...loadouts].join(" · ") + (playback.kind === "replay" ? " · Replay" : ""));
     setText("round-no",String(number).padStart(2,"0"));
     const n = session.board.goalInterval;
     const shift = number + n - (number - 1) % n;
@@ -861,9 +958,9 @@ class Arena {
     visible("pilot-error",Boolean(session.pilotError) && session.status === "playing");
     if (session.pilotError) setText("pilot-message",session.pilotError);
     const [phase,caption] = phaseCaption(record);
-    setText("phase-label",phase); setText("map-caption",caption);
-    const report = record && stage() !== "Outcome" ? session.rounds[playback.index - 1] : record || session.rounds.at(-1);
-    renderReport(report); updateTransport(); renderBoard(); lastScreen = stage();
+    setText("phase-label",phase); setText("map-caption",playback.highlight || caption);
+    const report = record && !["Fire","Outcome"].includes(stage()) ? session.rounds[playback.index - 1] : record || session.rounds.at(-1);
+    renderReport(playback.highlight ? record : report); renderHighlights(); updateTransport(); renderBoard(); lastScreen = stage();
   }
   async function pilotControl(action) {
     if (!session) return;
@@ -884,8 +981,12 @@ class Arena {
       const buttons = listing.matches.map(match => {
         const button = make("button",undefined,"match-line"), stack = make("span");
         button.dataset.id = match.id;
-        stack.append(make("strong",match.mode === "luna" ? "Luna vs Luna" : "You vs local pilot"),
-          make("small", "Round " + match.round + " · " + (match.result || "Active") + " · " + match.id.slice(-6)));
+        const pilots = match.mode === "luna" ? "Luna vs Luna" : "You vs local pilot";
+        stack.append(make("strong",match.arena || pilots));
+        if (match.loadouts) {
+          stack.append(make("small",pilots + " · Red " + match.loadouts.red + " / Blue " + match.loadouts.blue));
+        }
+        stack.append(make("small","Round " + match.round + " · " + (match.result || "Active") + " · " + match.id.slice(-6)));
         button.append(stack,make("span",match.status === "playing" ? "Resume →" : "Replay ↺"));
         button.onclick = () => { el("history-dialog").close(); setLocation(match.id); openMatch(match.id); };
         return button;
@@ -897,6 +998,7 @@ class Arena {
   el("jump-order").onclick = () => el("destination").focus();
   el("jump-map").onclick = () => el("board").focus();
   el("skip").onclick = () => {
+    delete playback.highlight;
     cancelAnimationFrame(frame);
     if (playback.kind === "live" && playback.index + 1 === session.rounds.length) returnLive();
     else if (playback.kind === "live") { startPlayback(playback.index + 1, "live", true); sync(); }
@@ -905,6 +1007,11 @@ class Arena {
   el("home").onclick = () => { setLocation(null); lobby(); };
   el("play-human").onclick = () => createMatch("human");
   el("watch-luna").onclick = () => createMatch("luna");
+  const preset = new URLSearchParams(location.search);
+  for (const name of ["arena", "matchup"]) {
+    const field = el(name), value = preset.get(name);
+    if ([...field.options].some(option => option.value === value)) field.value = value;
+  }
   el("archive").onclick = showArchive;
   el("rules").onclick = () => el("rules-dialog").showModal();
   document.querySelectorAll(".close-dialog").forEach(button => button.onclick = () => button.closest("dialog").close());
@@ -924,9 +1031,10 @@ class Arena {
   el("retry").onclick = () => pilotControl("retry");
   el("abort").onclick = () => pilotControl("abort");
   el("replay").onclick = () => playRound(0,true);
-  el("rematch").onclick = () => createMatch(session.mode);
+  el("rematch").onclick = () => createMatch(session.mode, session.board.matchup || "standard", session.board.arena || "switchyard");
   el("pause").onclick = () => {
     if (!playingRecord() || playback.progress >= 1) { playRound(playingRecord() ? playback.index : session.rounds.length-1,true); return; }
+    delete playback.highlight;
     playback.playing = !playback.playing; lastTime = null;
     cancelAnimationFrame(frame);
     if (playback.playing) frame = requestAnimationFrame(tick);

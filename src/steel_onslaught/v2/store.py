@@ -256,13 +256,17 @@ class MatchStore:
         )
         return event
 
-    def create(self, mode: str) -> str:
+    def create(
+        self, mode: str, matchup: rules.Matchup = "standard", arena: rules.Arena = "switchyard"
+    ) -> str:
         if mode not in ("human", "luna"):
             raise ValueError("Match mode must be human or luna")
         if mode == "human":
             roster = {"red": {"type": "human"}, "blue": {"type": "scripted", "policy": "relay.v1"}}
         else:
             roster = {seat: {"type": "codex", "model": LUNA_MODEL} for seat in ("red", "blue")}
+        initial = rules.start_state(matchup, arena)
+        content = {**self._content, "board": rules.board(matchup, arena)}
         match_id = self._factory.identities.new_match_id()
         with self._transaction(write=True) as db:
             self._append(
@@ -273,9 +277,9 @@ class MatchStore:
                 {
                     "mode": mode,
                     "roster": roster,
-                    "content": self._content,
-                    "content_hash": self._content_hash,
-                    "start": rules.start_state().model_dump(mode="json"),
+                    "content": content,
+                    "content_hash": _hash(content),
+                    "start": initial.model_dump(mode="json"),
                 },
             )
         return match_id
@@ -315,6 +319,10 @@ class MatchStore:
         with self._transaction() as db:
             rows = db.execute("""
                 SELECT start.match_id, json_extract(start.record,'$.payload.mode'),
+                       json_extract(start.record,'$.payload.content.board.name'),
+                       json_extract(start.record,'$.payload.content.board.weapons.red.name'),
+                       json_extract(start.record,'$.payload.content.board.weapons.blue.name'),
+                       json_extract(start.record,'$.payload.content.board.attackRange'),
                        recent.kind, recent.tick,
                        CASE WHEN recent.kind='match_ended'
                             THEN json_extract(recent.record,'$.payload.result')
@@ -330,13 +338,19 @@ class MatchStore:
                 {
                     "id": match_id,
                     "mode": mode,
+                    "arena": arena or "Unnamed arena",
+                    # The original board stored one shared Standard weapon by range and damage.
+                    "loadouts": {
+                        "red": red or ("Standard" if shared_range is not None else "Unrecorded"),
+                        "blue": blue or ("Standard" if shared_range is not None else "Unrecorded"),
+                    },
                     "status": "aborted"
                     if kind == _ABORT
                     else ("finished" if result else "playing"),
                     "result": result,
                     "round": tick if result else tick + 1,
                 }
-                for match_id, mode, kind, tick, result in rows
+                for match_id, mode, arena, red, blue, shared_range, kind, tick, result in rows
             ]
 
     def lock(
@@ -367,9 +381,19 @@ class MatchStore:
                 raise ValueError("Match is not accepting orders for this round")
             if seat in match.ready:
                 raise ValueError("Seat already locked an order")
-            if match.content_hash != self._content_hash:
-                raise ValueError("This active match requires its original rules to resume")
             current = rules.State.model_validate(match.current)
+            matchup, arena = current.matchup, current.arena
+            original_board = matchup == "standard" and arena == "switchyard"
+            supported = {
+                self._content_hash
+                if original_board
+                else _hash({**self._content, "board": rules.board(matchup, arena)})
+            }
+            if original_board and match.board == self._content["board"]:
+                # Exact original Switchyard source and board from revision 4f8233b.
+                supported.add("5ba13adcdda0d6495b772bb117a637e555ce1645b9c49ebfcebcb27e6431fd83")
+            if match.content_hash not in supported:
+                raise ValueError("This active match requires its original rules to resume")
             rules.validate_order(current, seat, order)
             event = self._append(
                 db,

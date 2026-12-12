@@ -11,8 +11,10 @@ from threading import Event, Lock, Thread
 import pytest
 from playwright.sync_api import Page, expect, sync_playwright
 
+from steel_onslaught.match.composition import build_event_factory
 from steel_onslaught.v2.rules import Order, State
 from steel_onslaught.v2.server import make_server
+from steel_onslaught.v2.store import MatchStore
 
 pytestmark = pytest.mark.integration
 
@@ -131,6 +133,7 @@ def test_fresh_spectator_match_and_archived_replay(game: tuple[Page, ObservedPil
     page.locator(f'#match-list button[data-id="{identity}"]').click()
     expect(match).to_have_attribute("data-id", identity)
     expect(page.locator("#transport")).to_be_visible()
+    expect(page.locator("#highlights button")).to_have_count(0)
     page.get_by_role("slider", name="Replay round").focus()
     page.keyboard.press("End")
     expect(page.locator("#timeline")).to_have_value("5")
@@ -175,3 +178,99 @@ def test_touch_draw_undo_and_lock_alternate_route(game: tuple[Page, ObservedPilo
     expect(page.locator("#round-no")).to_have_text(re.compile(r"^0?2$"), timeout=15_000)
     view = page.request.get(f"/api/matches/{identity}").json()
     assert view["rounds"][0]["orders"]["red"]["path"] == [[4, 8], [4, 7]]
+
+
+def test_finished_highlights_seek_and_release_the_timeline(
+    game: tuple[Page, ObservedPilots],
+) -> None:
+    page, _ = game
+    page.get_by_role("button", name="Play a match").click()
+    page.locator("#destination").select_option("4,6")
+    for number in range(1, 13):
+        page.get_by_role("button", name="Lock order").click()
+        page.wait_for_function(
+            """n => document.querySelector('#match').dataset.status === 'finished' ||
+                 Number(document.querySelector('#round-no').textContent) > n""",
+            arg=number,
+        )
+        if page.locator("#match").get_attribute("data-status") == "finished":
+            break
+    page.get_by_role("button", name="Blocked shot · R1").click()
+    expect(page.locator("#phase-label")).to_have_text("Fire")
+    expect(page.locator("#map-caption")).to_contain_text("shot at range 4")
+    expect(page.locator("#stats .red .fleet-name")).to_contain_text("E7")
+    expect(page.locator("#stats .red .score-line strong")).to_have_text("1 / 3")
+    expect(page.locator("#pause")).to_have_text("Play")
+    page.get_by_role("button", name="Relay denial · R2").click()
+    expect(page.locator("#map-caption")).to_contain_text("Both tanks occupied it")
+    page.get_by_role("slider", name="Replay round").press("Home")
+    expect(page.locator("#timeline")).to_have_value("1")
+    expect(page.locator("#map-caption")).not_to_contain_text("Both tanks occupied it")
+
+
+def test_role_archive_uses_each_weapons_range(
+    game: tuple[Page, ObservedPilots], tmp_path: Path
+) -> None:
+    page, _ = game
+    store = MatchStore(tmp_path / "relay.sqlite3", event_factory=build_event_factory())
+    identity = store.create("human", "brawler-v-sniper")
+    hold = Order(path=(), action="Hold")
+    attack = Order(path=(), action="Attack")
+    rounds = [
+        (
+            Order(path=((5, 7), (4, 7), (4, 6)), action="Hold"),
+            Order(path=((9, 7), (8, 7), (7, 7)), action="Hold"),
+        ),
+        (hold, Order(path=((6, 7), (5, 7)), action="Attack")),
+        (hold, Order(path=((6, 7), (7, 7)), action="Hold")),
+        (hold, attack),
+        (Order(path=((4, 7),), action="Attack"), attack),
+        (hold, hold),
+    ]
+    for n, orders in enumerate(rounds, 1):
+        for seat, order in zip(("red", "blue"), orders, strict=True):
+            store.lock(identity, seat, n, f"{seat}-{n}", order)
+    assert store.view(identity)["status"] == "finished"
+    page.goto(f"/#match={identity}")
+    page.get_by_role("button", name="Blocked shot · R4").click()
+    expect(page.locator("#map-caption")).to_contain_text("shot at range 4")
+    page.get_by_role("button", name="Next round").click()
+    expect(page.locator("#events")).to_contain_text("Red Brawler hit for 3 damage.")
+    expect(page.locator("#events")).to_contain_text("Blue Sniper missed at range 3 (minimum 4).")
+    page.get_by_role("button", name="Play round", exact=True).click()
+    expect(page.locator("#phase-label")).to_have_text("Fire")
+    expect(page.locator("#map-caption")).to_contain_text("Blue Sniper missed at range 3")
+
+
+def test_siding_role_trial_keeps_both_choices_on_rematch(game: tuple[Page, ObservedPilots]) -> None:
+    page, pilots = game
+    page.goto("/?arena=siding&matchup=brawler-v-sniper")
+    expect(page.locator("#arena")).to_have_value("siding")
+    expect(page.locator("#matchup")).to_have_value("brawler-v-sniper")
+    page.get_by_role("button", name="Watch Luna vs Luna").click()
+    pilots.release.set()
+    match = page.locator("#match")
+    expect(match).to_have_attribute("data-status", "finished", timeout=20_000)
+    first = match.get_attribute("data-id")
+    page.get_by_role("button", name="Start rematch").click()
+    expect(match).not_to_have_attribute("data-id", str(first))
+    for identity in (first, match.get_attribute("data-id")):
+        board = page.request.get(f"/api/matches/{identity}").json()["board"]
+        assert board["arena"] == "siding"
+        assert board["matchup"] == "brawler-v-sniper"
+
+
+def test_sniper_preview_explains_minimum_before_cover(
+    game: tuple[Page, ObservedPilots], tmp_path: Path
+) -> None:
+    page, _ = game
+    store = MatchStore(tmp_path / "relay.sqlite3", event_factory=build_event_factory())
+    identity = store.create("human", "sniper-v-brawler")
+    hold = Order(path=(), action="Hold")
+    store.lock(identity, "red", 1, "red-1", Order(path=((5, 7), (4, 7), (4, 6)), action="Hold"))
+    store.lock(identity, "blue", 1, "blue-1", Order(path=((9, 7), (8, 7), (7, 7)), action="Hold"))
+    store.lock(identity, "red", 2, "red-2", hold)
+    store.lock(identity, "blue", 2, "blue-2", Order(path=((6, 7), (5, 7)), action="Hold"))
+    page.goto(f"/#match={identity}")
+    expect(page.locator("#forecast-text")).to_contain_text("Sniper cannot hit at range 2")
+    expect(page.locator("#forecast-text")).not_to_contain_text("blocks the shot")
