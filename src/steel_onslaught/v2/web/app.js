@@ -10,7 +10,7 @@ class Arena {
     this.floor = document.createElement("canvas");
     this.floorKey = "";
     this.reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    this.colors = {red:"#b4462c", blue:"#296f88"};
+    this.colors = {red:"#ff9478", blue:"#81dfdb"};
     this.observer = new ResizeObserver(() => this.paint());
     this.observer.observe(canvas);
     if (!onCell) return;
@@ -106,12 +106,17 @@ class Arena {
   // Aligned hull plates, articulated tracks and a traversing turret share a 100-unit drawing.
   tank(ctx, x, y, extent, side, heading, aim, opacity = 1) {
     const red = side === "red";
-    const armor = red ? "#c65b3b" : "#54889b";
-    const trim = red ? "#e7a780" : "#aacbd1";
-    const shade = red ? "#7d392c" : "#365b67";
-    const ink = "#303633";
+    const model = this.scene.board?.weapons?.[side]?.name || "Standard";
+    const sniper = model === "Sniper";
+    const brawler = model === "Brawler";
+    const armor = red ? "#d65e49" : "#46a2ad";
+    const trim = red ? "#ffb49a" : "#a2f1e5";
+    const shade = red ? "#833e39" : "#285463";
+    const ink = "#172429";
     ctx.save(); ctx.translate(x, y); ctx.scale(extent / 100, extent / 100);
     ctx.rotate(heading); ctx.globalAlpha *= opacity;
+    ctx.save();
+    ctx.scale(sniper ? 1.04 : 1, sniper ? .77 : brawler ? 1.1 : 1);
     for (const s of [-1,1]) {
       ctx.save(); ctx.scale(1,s);
       this.poly(ctx,[[-42,17],[-36,12],[30,12],[42,21],[42,28],[34,34],[-34,34],[-42,28]],ink);
@@ -127,10 +132,12 @@ class Arena {
     this.poly(ctx,[[-35,-11],[-19,-11],[-16,-6],[-16,8],[-35,8]],ink);
     for(let j=-7;j<8;j+=4) this.line(ctx,[[-32,j],[-20,j]],"#a4a393",1.8);
     this.line(ctx,[[-34,-14],[-20,-14]],trim,2);
+    ctx.restore();
     ctx.rotate(aim - heading);
-    this.poly(ctx,[[4,-4],[42,-4],[42,3],[4,3]],"#62665b",ink,2.1);
-    this.poly(ctx,[[37,-5.5],[48,-5.5],[48,4.5],[37,4.5]],ink);
-    this.line(ctx,[[39,-3.5],[46,-3.5]],trim,2);
+    const muzzle = sniper ? 55 : brawler ? 37 : 47;
+    this.poly(ctx,[[4,-4],[muzzle,-4],[muzzle,3],[4,3]],"#62665b",ink,2.1);
+    this.poly(ctx,[[muzzle-8,-6],[muzzle+2,-6],[muzzle+2,5],[muzzle-8,5]],ink);
+    this.line(ctx,[[muzzle-6,-3.5],[muzzle,-3.5]],trim,2);
     this.poly(ctx,[[-17,-13],[2,-15],[14,-9],[18,-1],[11,10],[-7,14],[-18,8],[-21,-2]],armor,ink,2.7);
     this.poly(ctx,[[-17,4],[-6,9],[9,6],[15,-1],[12,8],[-7,13],[-17,8]],shade);
     this.line(ctx,[[-14,-11],[0,-13],[10,-8]],trim,2.8);
@@ -147,37 +154,34 @@ class Arena {
   wall(ctx,p) {
     const [x,y] = this.at(p), unit=this.layout.unit;
     ctx.save(); ctx.translate(x,y); ctx.scale(unit,unit);
-    this.poly(ctx,[[-.44,-.33],[-.35,-.43],[.34,-.43],[.44,-.33],[.44,.34],[.34,.45],[-.35,.45],[-.44,.36]],"#383f3b");
-    this.poly(ctx,[[-.41,-.34],[-.33,-.40],[.34,-.40],[.39,-.34],[.39,.19],[.31,.29],[-.31,.29],[-.41,.20]],"#727b6f","#4b554e",.025);
-    this.line(ctx,[[-.36,-.32],[-.29,-.35],[.32,-.35]],"#a6ad99",.035);
-    this.line(ctx,[[-.33,.31],[.31,.31],[.40,.23]],"#a0a58e",.025);
-    ctx.save(); ctx.beginPath(); ctx.rect(-.24,-.21,.48,.32); ctx.clip();
-    for(let k=-.5; k<.52; k+=.11) this.line(ctx,[[k,.23],[k+.38,-.29]],"#525e55",.031);
-    ctx.restore();
-    this.circle(ctx,-.32,-.25,.035,"#c3c5ab"); this.circle(ctx,.30,.17,.035,"#c3c5ab");
+    ctx.fillStyle="#121d23";ctx.fillRect(-.40,-.38,.89,.86);
+    ctx.fillStyle="#717e82";ctx.fillRect(-.45,-.45,.89,.82);
+    ctx.fillStyle="#34454d";ctx.fillRect(-.42,-.42,.83,.72);
+    ctx.fillStyle="#53636a";ctx.fillRect(-.38,-.38,.75,.61);
+    this.line(ctx,[[-.36,-.35],[.34,-.35]],"#8a999d",.025);
+    this.line(ctx,[[-.18,-.04],[.18,-.04]],"#758489",.022);
+    for(const x of [-.28,.28]) for(const y of [-.26,.13]) this.circle(ctx,x,y,.028,"#2a383f");
+    for(let i=0;i<4;i++) this.line(ctx,[[-.19+i*.10,.32],[-.13+i*.10,.25]],"#c7ac76",.035);
     ctx.restore();
   }
   flag(ctx,p,upcoming) {
     const [x,y]=this.at(p), u=this.layout.unit;
     ctx.save(); ctx.translate(x,y); ctx.scale(u,u);
-    ctx.fillStyle=upcoming?"#d3c99e":"#e9c565"; ctx.globalAlpha=upcoming?.41:.82;
-    ctx.fillRect(-.48,-.48,.96,.96); ctx.globalAlpha=1;
-    ctx.strokeStyle=upcoming?"#958353":"#916c27";ctx.lineWidth=.036;
-    ctx.setLineDash(upcoming?[.10,.09]:[]);ctx.strokeRect(-.43,-.43,.86,.86);
-    this.line(ctx,[[-.13,.22],[-.13,-.25]],upcoming?"#8c8260":"#67582f",.054);
-    this.poly(ctx,[[-.1,-.24],[.24,-.24],[.14,-.12],[.24,-.02],[-.1,-.02]],upcoming?"#a3976b":"#6d562a");
+    ctx.fillStyle=upcoming?"#cebd8610":"#bd89242b";ctx.fillRect(-.47,-.47,.94,.94);
+    if(upcoming) {
+      ctx.setLineDash([.10,.10]);ctx.strokeStyle="#8e8967";ctx.lineWidth=.025;
+      ctx.strokeRect(-.41,-.41,.82,.82);
+    } else {
+      for(const a of [-1,1]) for(const b of [-1,1])
+        this.line(ctx,[[a*.23,b*.42],[a*.42,b*.42],[a*.42,b*.23]],"#f3b960",.046);
+      for(let i=0;i<4;i++) this.line(ctx,[[-.16+i*.085,.34],[-.11+i*.085,.27]],"#b99555",.029);
+    }
     ctx.restore();
   }
-  paper(ctx,w,h) {
+  base(ctx,w,h) {
     const wash=ctx.createLinearGradient(0,0,w,h);
-    wash.addColorStop(0,"#ece9d9");wash.addColorStop(.5,"#e2e2d1");wash.addColorStop(1,"#d7dbcb");
+    wash.addColorStop(0,"#18242b");wash.addColorStop(1,"#10191f");
     ctx.fillStyle=wash;ctx.fillRect(0,0,w,h);
-    // Printed stipple and tiny registration scratches, stable across redraws.
-    ctx.fillStyle="#404b3f10";
-    for(let i=1;i<Math.round(w*h/230);i++) {
-      const x=(i*149.83 % w),y=(i*67.39+i*i*.037)%h;
-      ctx.fillRect(x,y,i%8===0?2.4:.8,.7);
-    }
   }
   floorImage(w,h,dpr) {
     const {board,goals,nextGoals,record}=this.scene;
@@ -189,27 +193,27 @@ class Arena {
     this.floorKey=key;
     this.floor.width=this.canvas.width; this.floor.height=this.canvas.height;
     const ctx=this.floor.getContext("2d");
-    ctx.setTransform(dpr,0,0,dpr,0,0); this.paper(ctx,w,h);
+    ctx.setTransform(dpr,0,0,dpr,0,0); this.base(ctx,w,h);
     const spanX=cols*u, spanY=rows*u;
-    ctx.fillStyle="#68705811";ctx.fillRect(x-2,y-2,spanX+4,spanY+4);
+    ctx.fillStyle="#38474f";ctx.fillRect(x-2,y-2,spanX+4,spanY+4);
     for(let j=top;j<top+rows;j++) for(let i=left;i<left+cols;i++) {
       const [cx,cy]=this.at([i,j]), tileX=cx-u/2,tileY=cy-u/2;
-      ctx.fillStyle=(i*7+j*11+i*j)%5===0?"#e1e3d3":(i+j)%2===0?"#e8e8d9":"#e5e6d7";
+      ctx.fillStyle=(i*7+j*11+i*j)%5===0?"#29383f":(i+j)%2===0?"#26343c":"#27353d";
       ctx.fillRect(tileX+.55,tileY+.55,u-1.1,u-1.1);
       if((i*5+j*17)%11===0) {
-        this.line(ctx,[[tileX+u*.2,tileY+u*.72],[tileX+u*.29,tileY+u*.76],[tileX+u*.42,tileY+u*.71]],"#89918030",.8);
+        this.line(ctx,[[tileX+u*.2,tileY+u*.72],[tileX+u*.29,tileY+u*.76],[tileX+u*.42,tileY+u*.71]],"#83919933",.8);
       }
       if((i+j)%3===0) {
-        ctx.fillStyle="#929b823b";ctx.fillRect(tileX+u*.21,tileY+u*.25,.8,.8);
+        ctx.fillStyle="#97a6a744";ctx.fillRect(tileX+u*.21,tileY+u*.25,.8,.8);
       }
     }
-    for(let i=0;i<=cols;i++) if((left+i)%4===0) this.line(ctx,[[x+i*u,y],[x+i*u,y+spanY]],"#79837044",.9);
-    for(let j=0;j<=rows;j++) if((top+j)%4===0) this.line(ctx,[[x,y+j*u],[x+spanX,y+j*u]],"#79837044",.9);
+    for(let i=0;i<=cols;i++) if((left+i)%4===0) this.line(ctx,[[x+i*u,y],[x+i*u,y+spanY]],"#67777f55",.9);
+    for(let j=0;j<=rows;j++) if((top+j)%4===0) this.line(ctx,[[x,y+j*u],[x+spanX,y+j*u]],"#67777f55",.9);
     for(const p of upcoming) if(!active.some(q=>this.same(p,q))) this.flag(ctx,p,true);
     for(const p of active) this.flag(ctx,p,false);
     for(const p of board.walls || []) this.wall(ctx,p);
     const fs=Math.max(8,Math.min(11,u*.45));
-    ctx.fillStyle="#566154";ctx.font=`600 ${fs}px ui-monospace, Menlo, monospace`;
+    ctx.fillStyle="#aebdc2";ctx.font=`600 ${fs}px ui-monospace, Menlo, monospace`;
     ctx.textBaseline="middle";ctx.textAlign="center";
     for(let i=0;i<cols;i++) {
       const px=x+(i+.5)*u, label=String.fromCharCode(65+left+i);
@@ -223,11 +227,11 @@ class Arena {
     }
     for(const dx of [0,spanX]) for(const dy of [0,spanY]) {
       const hx=x+dx,hy=y+dy;
-      this.line(ctx,[[hx+(dx===0?5:-5),hy],[hx,hy],[hx,hy+(dy===0?5:-5)]],"#616953",1.8);
+      this.line(ctx,[[hx+(dx===0?5:-5),hy],[hx,hy],[hx,hy+(dy===0?5:-5)]],"#83959b",1.8);
     }
   }
   titleImage(ctx,w,h) {
-    this.paper(ctx,w,h);
+    this.base(ctx,w,h);
     const u=Math.min(w,h)/7.2;
     ctx.save();
     for(let x=w*.5 % u;x<w;x+=u) this.line(ctx,[[x,0],[x,h]],"#74826d28",.8);
@@ -308,8 +312,9 @@ class Arena {
     if(points.length<2)return;
     const u=this.layout.unit;
     const pts=points.map(p=>this.at(p));
-    this.line(ctx,pts,actual?"#e7e8dcbb":"#ffffefbf",Math.max(2.8,u*.12));
-    this.line(ctx,pts,color,Math.max(1.6,u*(actual?.083:.058)),actual?[]:[Math.max(3,u*.16),Math.max(2,u*.11)]);
+    this.line(ctx,pts,"#1020299c",Math.max(2.7,u*.11));
+    this.line(ctx,pts,color,Math.max(1.6,u*(actual?.073:.055)),
+      actual?[u*.09,u*.105]:[Math.max(3,u*.19),Math.max(2,u*.12)]);
     if(actual) return;
     for(const [x,y] of pts.slice(1,-1)) this.circle(ctx,x,y,Math.max(1.8,u*.07),color,"#f6f1e2",1);
   }
@@ -321,8 +326,8 @@ class Arena {
     const {state,selected,path,options,preview,sightVisible}=this.scene,u=this.layout.unit;
     for(const option of options||[]) {
       const [x,y]=this.at(option.end);
-      ctx.fillStyle="#a14e2a10";ctx.fillRect(x-u*.46,y-u*.46,u*.92,u*.92);
-      this.circle(ctx,x,y,Math.max(1.2,u*.045),"#9a705282");
+      ctx.fillStyle="#e18d551c";ctx.fillRect(x-u*.46,y-u*.46,u*.92,u*.92);
+      this.circle(ctx,x,y,Math.max(1.2,u*.045),"#f4b68ca8");
     }
     const steps=path || [], dest=selected || steps.at(-1);
     const start=state.red, target=state.blue;
@@ -330,13 +335,13 @@ class Arena {
     if(dest && !this.same(dest,start)) {
       const [x,y]=this.at(dest);
       ctx.save();ctx.translate(x,y);ctx.scale(u,u);
-      this.poly(ctx,[[0,-.36],[.36,0],[0,.36],[-.36,0]],"#e6b39a9c","#a64a2a",.054);ctx.restore();
+      this.poly(ctx,[[0,-.36],[.36,0],[0,.36],[-.36,0]],"#e6b39a55","#a64a2a",.054);ctx.restore();
       this.tank(ctx,x,y,u*.8,"red",this.bearing(steps.at(-2)||start,dest),this.bearing(dest,target),.48);
     }
     if(preview?.stop && preview.end) {
       const [x,y]=this.at(preview.end),v=u*.15;
-      this.line(ctx,[[x-v,y-v],[x+v,y+v]],"#8f3b26",Math.max(2,u*.09));
-      this.line(ctx,[[x-v,y+v],[x+v,y-v]],"#8f3b26",Math.max(2,u*.09));
+      this.line(ctx,[[x-v,y-v],[x+v,y+v]],"#ff997b",Math.max(2,u*.09));
+      this.line(ctx,[[x-v,y+v],[x+v,y-v]],"#ff997b",Math.max(2,u*.09));
     }
     if(preview && sightVisible!==false) {
       const source=preview.end || dest || start;
@@ -352,7 +357,9 @@ class Arena {
     if(this.same(from,to)) return;
     // An out-of-band order has no impact. Mark its origin when the target is too close
     // or a wall would make the disabled shot look like a cover interaction.
-    if (gun && (sight.distance < gun.minimum || (sight.distance > gun.maximum && sight.blocker))) {
+    const range=gun?.maximum ?? this.scene.board.attackRange;
+    const inRange=sight.distance >= (gun?.minimum ?? 1) && sight.distance <= (range ?? Infinity);
+    if (!inRange && (sight.distance < (gun?.minimum ?? 1) || sight.blocker)) {
       this.circle(ctx,...a,u*.46,null,"#98774a",Math.max(1.5,u*.05));
       return;
     }
@@ -369,27 +376,46 @@ class Arena {
         fraction=Math.max(fraction,entry);
       }
       fraction=Math.max(0,Math.min(1,fraction));
-      ctx.save();ctx.strokeStyle="#ad711e";ctx.lineWidth=Math.max(1.4,u*.06);
-      ctx.strokeRect(mid[0]-u*.44,mid[1]-u*.44,u*.88,u*.88);ctx.restore();
+      if(!firing) {ctx.save();ctx.strokeStyle="#d5a14f";ctx.lineWidth=Math.max(1.4,u*.06);
+      ctx.strokeRect(mid[0]-u*.44,mid[1]-u*.44,u*.88,u*.88);ctx.restore();}
     }
-    const range=gun?.maximum ?? this.scene.board.attackRange;
     const reachLimit=(firing || gun) && Number.isFinite(range) && sight.distance>0 ? Math.min(1,range/sight.distance) : 1;
     const reachesBlocker=fraction<=reachLimit;
     const end=a.map((v,i)=>v+(b[i]-v)*Math.min(fraction,reachLimit));
     const displayEnd=a.map((v,i)=>v+(end[i]-v)*reach);
-    const ink=blocker?"#a56520":sight?.canHit?"#954432":"#687967";
+    const ink=blocker?"#f5bd67":sight?.canHit?"#ffb69c":"#a3b6bc";
     ctx.save();ctx.globalAlpha*=intensity;
     if(firing) {
-      this.line(ctx,[a,displayEnd],"#e8842d8c",Math.max(3.8,u*.19));
-      this.line(ctx,[a,displayEnd],"#f6dd83",Math.max(1.6,u*.07));
-      this.circle(ctx,...displayEnd,u*.11,"#fbedae","#9f663c",1);
+      const span=Math.hypot(end[0]-a[0],end[1]-a[1]);
+      const barrel=gun?.name==="Sniper"?.56:gun?.name==="Brawler"?.39:.49;
+      const muzzle=a.map((v,i)=>v+(end[i]-v)*Math.min(.88,u*barrel/(span || 1)));
+      const shot=muzzle.map((v,i)=>v+(end[i]-v)*reach);
+      this.line(ctx,[muzzle,shot],"#f0b45877",Math.max(3,u*.14));
+      this.line(ctx,[muzzle,shot],"#fff1b5",Math.max(1.5,u*.052));
+      this.circle(ctx,...shot,Math.max(1.5,u*.064),"#fff5ce");
     } else {
       this.line(ctx,[a,displayEnd],ink,Math.max(1.4,u*.06),[2,Math.max(3,u*.13)]);
     }
-    if(blocker && reachesBlocker && reach>=.96) {
-      const [x,y]=end,v=u*.12;
-      this.line(ctx,[[x-v,y-v],[x+v,y+v]],ink,2.5);
-      this.line(ctx,[[x-v,y+v],[x+v,y-v]],ink,2.5);
+    if(blocker && inRange && reachesBlocker && reach>=1 && firing) {
+      const [x,y]=end,[cx,cy]=this.at(blocker);
+      const dx=x-cx,dy=y-cy;
+      // A corner contact lights both incident faces. A face contact lights only that face.
+      ctx.shadowColor="#ffab49";ctx.shadowBlur=Math.min(5,u*.12);
+      for(const axis of [0,1]) {
+        const offset=axis===0?dx:dy;
+        if(Math.abs(offset)<u*.49) continue;
+        const edge=Math.sign(offset)*u*.44;
+        const pts=axis===0?[[cx+edge,cy-u*.37],[cx+edge,cy+u*.37]]:
+          [[cx-u*.38,cy+edge],[cx+u*.38,cy+edge]];
+        this.line(ctx,pts,"#ffc36c",Math.max(1.6,u*.045));
+      }
+      ctx.shadowBlur=0;
+      const away=Math.atan2(a[1]-y,a[0]-x);
+      for(const spread of [-1.1,-.62,0,.71,1.22]) {
+        const angle=away+spread,len=u*(.18+.09*Math.abs(spread));
+        this.line(ctx,[[x,y],[x+len*Math.cos(angle),y+len*Math.sin(angle)]],"#ffe8ab",Math.max(1,u*.028));
+      }
+      this.circle(ctx,x,y,Math.max(1.4,u*.06),"#fff6cf");
     }
     ctx.restore();
   }
@@ -407,7 +433,7 @@ class Arena {
       const fallback=seat==="red"?0:Math.PI;
       headings[seat]=next!==at?this.bearing(path[at],path[next],fallback):at?this.bearing(path[at-1],path[at],fallback):fallback;
       if(t<.76) this.route(ctx,[path[0],...(r.orders?.[seat]?.path || [])],this.colors[seat]+"88");
-      if(t<.93) this.route(ctx,[...path.slice(0,at+1),positions[seat]],this.colors[seat],true);
+      this.route(ctx,[...path.slice(0,at+1),positions[seat]],this.colors[seat]+(t<.84?"df":"99"),true);
     }
     for(const seat of seats) {
       const other=seat==="red"?"blue":"red";
@@ -420,6 +446,13 @@ class Arena {
         const other=seat==="red"?"blue":"red";
         if(String(r.orders?.[seat]?.action).toLowerCase()!=="attack") continue;
         const intensity=this.reduceMotion.matches?1:Math.min(1,(1-fire)*2.2);
+        // Older standard records store only Red's directional blocker. Blue's
+        // blocked discharge can be shown at source without guessing a wall.
+        if(seat==="blue" && !r.sight.blockers && r.sight.blocker) {
+          const [x,y]=this.at(end[seat]);
+          this.circle(ctx,x,y,u*.45,null,"#b7a175",Math.max(1,u*.038));
+          continue;
+        }
         const sight = r.sight.blockers ? {...r.sight, blocker:r.sight.blockers[seat]} : r.sight;
         const gun = this.scene.board.weapons?.[seat];
         this.trace(ctx,end[seat],end[other],{...sight,canHit:r.hits[seat]},true,intensity,Math.min(1,fire*3),gun);
@@ -437,6 +470,8 @@ class Arena {
       const [x,y]=this.at(end[seat]),fs=Math.max(9,Math.min(15,u*.41));
       ctx.save();ctx.font=`bold ${fs}px ui-monospace,Menlo,monospace`;
       ctx.textBaseline="middle";ctx.textAlign="center";
+      const pulse=this.reduceMotion.matches ? 1 : Math.min(1,(t-.84)/.14);
+      this.circle(ctx,x,y,u*(.41+.065*pulse),undefined,"#ffc473",Math.max(1.6,u*.047));
       const ly=y-u*.46,tag="+"+delta;
       ctx.fillStyle="#e9c05e";ctx.fillRect(x-fs,ly-fs*.65,fs*2,fs*1.3);
       ctx.fillStyle="#4b422d";ctx.fillText(tag,x,ly);ctx.restore();
@@ -531,19 +566,22 @@ class Arena {
     visible("lobby", false); visible("match", true);
     session = view; seen = view.rounds.length;
     if (fromHistory && view.rounds.length && view.status !== "playing") {
-      startPlayback(0, "replay", true);
+      const round = new URLSearchParams(location.hash.slice(1)).get("round");
+      const index = view.rounds.findIndex(record => String(record.number) === round);
+      startPlayback(index < 0 ? 0 : index, "replay", true, index >= 0);
     } else if (view.mode === "luna" && view.rounds.length) {
       startPlayback(view.rounds.length - 1, "live", true);
     }
     sync(); schedulePoll();
     document.title = (view.mode === "luna" ? "Luna vs Luna" : "Your match") + " · Steel Onslaught";
   }
-  async function createMatch(mode, matchup = el("matchup").value, arena = el("arena").value) {
+  function firstRelay(opening) { return "First relay · " + (opening === "blue" ? "Blue side" : "Red side"); }
+  async function createMatch(mode, setup = {matchup:el("matchup").value, arena:el("arena").value, opening:el("opening").value}) {
     if (creating || !token) return;
     creating = true; const nav = epoch;
     updateLaunch(); el("rematch").disabled = true;
     try {
-      const view = await api("/api/matches", {mode, matchup, arena});
+      const view = await api("/api/matches", {mode, matchup:setup.matchup || "standard", arena:setup.arena || "switchyard", opening:setup.opening || "red"});
       if (nav !== epoch) return;
       setLocation(view.id); show(view);
       el("match-title").focus({preventScroll:true});
@@ -661,9 +699,9 @@ class Arena {
       }
     }
   }
-  function startPlayback(index, kind, playing) {
+  function startPlayback(index, kind, playing, singleRound = false) {
     if (!session?.rounds[index]) return;
-    playback = {index, kind, playing, progress:0};
+    playback = {index, kind, playing, progress:0, singleRound};
     lastScreen = ""; lastTime = null;
     cancelAnimationFrame(frame);
     if (playing) frame = requestAnimationFrame(tick);
@@ -687,7 +725,7 @@ class Arena {
     playback.progress = Math.min(1, playback.progress + elapsed * Number(el("speed").value) / duration);
     if (playback.progress >= 1) {
       seen = Math.max(seen, playback.index + 1);
-      if (playback.index + 1 < session.rounds.length) {
+      if (!playback.singleRound && playback.index + 1 < session.rounds.length) {
         startPlayback(playback.index + 1, playback.kind, true); sync(); return;
       }
       if (playback.kind === "live") { returnLive(); return; }
@@ -934,7 +972,7 @@ class Arena {
     setText("match-title",session.board.name || "Relay arena");
     setText("round-limit","/ " + session.board.roundLimit); setText("score-target",String(session.board.scoreTarget));
     const loadouts = Object.entries(session.board.weapons || {}).map(([seat,gun]) => seat + " " + gun.name + " (" + gun.damage + " hull at " + gun.minimum + "–" + gun.maximum + ")");
-    setText("mode-label",[mode,...loadouts].join(" · ") + (playback.kind === "replay" ? " · Replay" : ""));
+    setText("mode-label",[mode,...loadouts,firstRelay(session.board.opening)].join(" · ") + (playback.kind === "replay" ? " · Replay" : ""));
     setText("round-no",String(number).padStart(2,"0"));
     const n = session.board.goalInterval;
     const shift = number + n - (number - 1) % n;
@@ -986,6 +1024,7 @@ class Arena {
         if (match.loadouts) {
           stack.append(make("small",pilots + " · Red " + match.loadouts.red + " / Blue " + match.loadouts.blue));
         }
+        stack.append(make("small",firstRelay(match.opening)));
         stack.append(make("small","Round " + match.round + " · " + (match.result || "Active") + " · " + match.id.slice(-6)));
         button.append(stack,make("span",match.status === "playing" ? "Resume →" : "Replay ↺"));
         button.onclick = () => { el("history-dialog").close(); setLocation(match.id); openMatch(match.id); };
@@ -1008,7 +1047,7 @@ class Arena {
   el("play-human").onclick = () => createMatch("human");
   el("watch-luna").onclick = () => createMatch("luna");
   const preset = new URLSearchParams(location.search);
-  for (const name of ["arena", "matchup"]) {
+  for (const name of ["arena", "matchup", "opening"]) {
     const field = el(name), value = preset.get(name);
     if ([...field.options].some(option => option.value === value)) field.value = value;
   }
@@ -1031,8 +1070,11 @@ class Arena {
   el("retry").onclick = () => pilotControl("retry");
   el("abort").onclick = () => pilotControl("abort");
   el("replay").onclick = () => playRound(0,true);
-  el("rematch").onclick = () => createMatch(session.mode, session.board.matchup || "standard", session.board.arena || "switchyard");
+  el("rematch").onclick = () => createMatch(session.mode, session.board);
   el("pause").onclick = () => {
+    if (playback.singleRound && playback.progress >= 1) {
+      startPlayback(playback.index, "replay", true, true); sync(); return;
+    }
     if (!playingRecord() || playback.progress >= 1) { playRound(playingRecord() ? playback.index : session.rounds.length-1,true); return; }
     delete playback.highlight;
     playback.playing = !playback.playing; lastTime = null;

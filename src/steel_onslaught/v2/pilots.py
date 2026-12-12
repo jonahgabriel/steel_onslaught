@@ -31,6 +31,7 @@ LUNA_MODEL: Final = "gpt-6-luna"
 _TIMEOUT_SECONDS: Final = 90
 _PUBLIC_STATE_FIELDS: Final = frozenset(
     {
+        "opening",
         "arena",
         "matchup",
         "red",
@@ -83,7 +84,7 @@ def scripted_order(number: int, state: State, seat: str) -> Order:
     points = state.redScore - state.blueScore if seat == "red" else state.blueScore - state.redScore
     gun = weapon(state.matchup, seat)
     rival = weapon(state.matchup, "blue" if seat == "red" else "red")
-    goals, next_goals = goals_for(number), goals_for(number + 1)
+    goals, next_goals = goals_for(number, state.opening), goals_for(number + 1, state.opening)
     best = Order(path=(), action="Hold")
     high_score = float("-inf")
     for route in routes:
@@ -165,9 +166,9 @@ def _luna_prompt(number: int, state: State, seat: str, choices: dict[str, Order]
         "seat": seat,
         "round": number,
         "state": state.model_dump(include=set(_PUBLIC_STATE_FIELDS)),
-        "board": board(state.matchup, state.arena),
-        "activeGoal": sorted(goals_for(number)),
-        "nextRoundGoal": sorted(goals_for(number + 1)),
+        "board": board(state.matchup, state.arena, state.opening),
+        "activeGoal": sorted(goals_for(number, state.opening)),
+        "nextRoundGoal": sorted(goals_for(number + 1, state.opening)),
         "routes": destinations,
     }
     return (

@@ -143,6 +143,16 @@ def test_fresh_spectator_match_and_archived_replay(game: tuple[Page, ObservedPil
     assert page.request.get(f"/api/matches/{identity}").json()["rounds"] == view["rounds"]
     assert pilots.calls == calls
 
+    # A link to one tactical choice plays just that round and keeps the result in view.
+    page.goto(f"/#match={identity}&round=3")
+    expect(page.locator("#timeline")).to_have_value("3")
+    page.locator("#speed").select_option("4")
+    expect(page.locator("#pause")).to_have_text("Play round")
+    expect(page.locator("#timeline")).to_have_value("3")
+    page.locator("#pause").click()
+    expect(page.locator("#pause")).to_have_text("Play round")
+    expect(page.locator("#timeline")).to_have_value("3")
+
     page.get_by_role("button", name="Steel Onslaught home").click()
     watch.click()
     expect(match).to_be_visible()
@@ -242,9 +252,26 @@ def test_role_archive_uses_each_weapons_range(
     expect(page.locator("#map-caption")).to_contain_text("Blue Sniper missed at range 3")
 
 
-def test_siding_role_trial_keeps_both_choices_on_rematch(game: tuple[Page, ObservedPilots]) -> None:
+def test_human_can_choose_blue_opening_and_preview_its_score(
+    game: tuple[Page, ObservedPilots],
+) -> None:
+    page, _ = game
+    page.set_viewport_size({"width": 390, "height": 844})
+    opening = page.get_by_role("combobox", name="First relay")
+    expect(opening).to_have_value("red")
+    opening.select_option("blue")
+    page.get_by_role("button", name="Play a match").tap()
+    expect(page.locator("#mode-label")).to_contain_text("First relay · Blue side")
+    expect(page.locator("#board-mode")).to_contain_text("K8")
+    expect(page.locator("#forecast-deltas")).to_contain_text("Blue · Hull 6 → 6 · Points 0 → 1")
+
+
+def test_siding_trial_keeps_opening_and_loadouts_on_rematch(
+    game: tuple[Page, ObservedPilots],
+) -> None:
     page, pilots = game
-    page.goto("/?arena=siding&matchup=brawler-v-sniper")
+    page.goto("/?arena=siding&matchup=brawler-v-sniper&opening=blue")
+    expect(page.get_by_role("combobox", name="First relay")).to_have_value("blue")
     expect(page.locator("#arena")).to_have_value("siding")
     expect(page.locator("#matchup")).to_have_value("brawler-v-sniper")
     page.get_by_role("button", name="Watch Luna vs Luna").click()
@@ -252,12 +279,21 @@ def test_siding_role_trial_keeps_both_choices_on_rematch(game: tuple[Page, Obser
     match = page.locator("#match")
     expect(match).to_have_attribute("data-status", "finished", timeout=20_000)
     first = match.get_attribute("data-id")
+    expect(page.locator("#mode-label")).to_contain_text("First relay · Blue side")
+    # Reopen via the archive with a fresh Red-side lobby. Rematch derives setup from the record.
+    page.goto("/")
+    expect(page.get_by_role("combobox", name="First relay")).to_have_value("red")
+    page.get_by_role("button", name="Match archive").click()
+    archived = page.locator(f'#match-list button[data-id="{first}"]')
+    expect(archived).to_contain_text("First relay · Blue side")
+    archived.click()
     page.get_by_role("button", name="Start rematch").click()
     expect(match).not_to_have_attribute("data-id", str(first))
     for identity in (first, match.get_attribute("data-id")):
         board = page.request.get(f"/api/matches/{identity}").json()["board"]
         assert board["arena"] == "siding"
         assert board["matchup"] == "brawler-v-sniper"
+        assert board["opening"] == "blue"
 
 
 def test_sniper_preview_explains_minimum_before_cover(

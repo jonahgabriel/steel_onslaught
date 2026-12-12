@@ -37,6 +37,12 @@
                 <option value="sniper-v-brawler">Sniper / Brawler</option>
               </select>
             </label>
+            <label>First relay
+              <select id="opening">
+                <option value="red">Red side</option>
+                <option value="blue">Blue side</option>
+              </select>
+            </label>
           </div>
           <div class="launch-actions">
             <button id="play-human" class="cta yellow">Play a match <span aria-hidden="true">↗</span></button>
@@ -49,7 +55,7 @@
       <div class="brief-strip"><div><span><strong>Plot movement</strong>Choose up to four steps.</span></div><div><span><strong>Commit together</strong>Spend pressure to move or fire.</span></div><div><span><strong>Control the relay</strong>Score three points or break the enemy hull.</span></div></div>
     </section>
     <section id="match" hidden aria-label="Current match">
-      <div class="match-head"><div><div class="kicker" id="mode-label"></div><h1 id="match-title" tabindex="-1">Switchyard Relay</h1></div><div class="round-indicator"><span>Round</span><strong id="round-no">01</strong><small id="round-limit">/ 12</small></div></div>
+      <div class="match-head"><div><div class="kicker" id="mode-label"></div><h1 id="match-title" tabindex="-1" aria-describedby="mode-label">Switchyard Relay</h1></div><div class="round-indicator"><span>Round</span><strong id="round-no">01</strong><small id="round-limit">/ 12</small></div></div>
       <div class="deck">
         <section class="map-panel" aria-label="Tactical map">
           <div class="map-bar"><strong><i class="cross" aria-hidden="true"></i> Tactical map</strong><span id="board-mode"></span></div>

@@ -107,6 +107,7 @@ class Order(_Frozen):
 
 
 class State(_Frozen):
+    opening: Seat = Field(default="red", exclude_if=lambda value: value == "red")
     arena: Arena = Field(default="switchyard", exclude_if=lambda value: value == "switchyard")
     matchup: Matchup = Field(default="standard", exclude_if=lambda value: value == "standard")
     red: Cell
@@ -178,10 +179,13 @@ class RoundRequest(_Frozen):
     orders: Orders
 
 
-def start_state(matchup: Matchup = "standard", arena: Arena = "switchyard") -> State:
+def start_state(
+    matchup: Matchup = "standard", arena: Arena = "switchyard", opening: Seat = "red"
+) -> State:
     return State(
         matchup=matchup,
         arena=arena,
+        opening=opening,
         red=RED_START,
         blue=BLUE_START,
         redHull=MAX_HULL,
@@ -203,17 +207,20 @@ def next_state(end: State) -> State:
     )
 
 
-def goals_for(number: int) -> frozenset[Cell]:
+def goals_for(number: int, opening: Seat = "red") -> frozenset[Cell]:
     if type(number) is not int or number < 1:
         raise ValueError("Relay round numbers start at one.")
-    return GOAL_CYCLE[((number - 1) // GOAL_INTERVAL) % len(GOAL_CYCLE)]
+    phase = (number - 1) // GOAL_INTERVAL + (opening == "blue")
+    return GOAL_CYCLE[phase % len(GOAL_CYCLE)]
 
 
 def _cells(cells: frozenset[Cell]) -> list[list[int]]:
     return [list(cell) for cell in sorted(cells)]
 
 
-def board(matchup: Matchup = "standard", arena: Arena = "switchyard") -> dict[str, object]:
+def board(
+    matchup: Matchup = "standard", arena: Arena = "switchyard", opening: Seat = "red"
+) -> dict[str, object]:
     """Return a fresh JSON-ready snapshot for each new match's durable opening."""
     return {
         "name": "Switchyard Relay · Siding" if arena == "siding" else "Switchyard Relay",
@@ -221,8 +228,9 @@ def board(matchup: Matchup = "standard", arena: Arena = "switchyard") -> dict[st
         "rulesVersion": RULES_VERSION,
         "size": SIZE,
         "walls": _cells(walls_for(arena)),
-        "goals": _cells(WEST),
-        "goalCycle": [_cells(goal) for goal in GOAL_CYCLE],
+        **({"opening": opening} if opening == "blue" else {}),
+        "goals": _cells(goals_for(1, opening)),
+        "goalCycle": [_cells(goals_for(n, opening)) for n in (1, 1 + GOAL_INTERVAL)],
         "goalInterval": GOAL_INTERVAL,
         "spawns": {"red": list(RED_START), "blue": list(BLUE_START)},
         "maxSteps": MAX_STEPS,
@@ -342,7 +350,7 @@ def _walk(start: State, orders: Orders, events: list[str]) -> Paths:
 
 def options(number: int, state: State, seat: str) -> list[dict[str, object]]:
     """BFS with seat-relative tie order. An enemy can vacate any contested route cell."""
-    goals_for(number)
+    goals_for(number, state.opening)
     start, enemy, pressure = _seat(state, seat)
     sign = 1 if seat == "red" else -1
     steps = ((sign, 0), (0, -sign), (-sign, 0), (0, sign))
@@ -368,7 +376,7 @@ def options(number: int, state: State, seat: str) -> list[dict[str, object]]:
 
 
 def preview(number: int, state: State, seat: str, order: Order) -> dict[str, object]:
-    goals_for(number)
+    goals_for(number, state.opening)
     validate_order(state, seat, order)
     position, enemy, _ = _seat(state, seat)
     stationary = Order(path=(), action="Hold")
@@ -481,7 +489,7 @@ class RelayRoundCompute:
                     events.append(f"{seat} {gun.name} {detail} at distance {view.distance}.")
         red_hull = max(0, start.redHull - (blue_weapon.damage if hits.blue else 0))
         blue_hull = max(0, start.blueHull - (red_weapon.damage if hits.red else 0))
-        goals = goals_for(number)
+        goals = goals_for(number, start.opening)
         red_score, blue_score = start.redScore, start.blueScore
         if min(red_hull, blue_hull) > 0:
             red_in, blue_in = red in goals, blue in goals
@@ -498,6 +506,7 @@ class RelayRoundCompute:
         end = State(
             matchup=start.matchup,
             arena=start.arena,
+            opening=start.opening,
             red=red,
             blue=blue,
             redHull=red_hull,
@@ -523,7 +532,7 @@ class RelayRoundCompute:
             hits=hits,
             end=end,
             goals=tuple(sorted(goals)),
-            nextGoals=tuple(sorted(goals_for(number + 1))),
+            nextGoals=tuple(sorted(goals_for(number + 1, start.opening))),
             events=tuple(events),
             result=result,
         )

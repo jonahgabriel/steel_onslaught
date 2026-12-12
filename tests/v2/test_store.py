@@ -106,6 +106,7 @@ def test_dual_writers_racing_and_retries(tmp_path: Path) -> None:
             "round": 2,
             "result": None,
             "arena": "Switchyard Relay",
+            "opening": "red",
             "loadouts": {"red": "Standard", "blue": "Standard"},
         }
     ]
@@ -132,9 +133,11 @@ def test_archive_uses_recorded_arena_and_weapon_names(
     # A historical trial can use names and weapon assignments absent from today's catalog.
     make_board = rules.board
 
-    def historical_board(matchup: rules.Matchup, arena: rules.Arena) -> dict[str, object]:
+    def historical_board(
+        matchup: rules.Matchup, arena: rules.Arena, opening: rules.Seat
+    ) -> dict[str, object]:
         return {
-            **make_board(matchup, arena),
+            **make_board(matchup, arena, opening),
             "name": "Old Foundry",
             "weapons": {"red": {"name": "Longbeam"}, "blue": {"name": "Hammer"}},
         }
