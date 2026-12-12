@@ -291,7 +291,8 @@
       if(data.board.size!==size || !data.rounds.length) throw Error("The trial returned an incomplete battle.");
       showBattle(data);
       const url = new URL(location.href);
-      if(saveLocation && url.searchParams.get("size")!==String(size)) {
+      const currentSizes = url.searchParams.getAll("size");
+      if(saveLocation && (currentSizes.length !== 1 || currentSizes[0] !== String(size))) {
         url.searchParams.set("size", String(size)); history.pushState(null,"",url);
       }
     } catch(error) {

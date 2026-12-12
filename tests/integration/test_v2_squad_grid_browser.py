@@ -171,3 +171,21 @@ def test_shared_grid_url_runs_once_and_restores_browser_history(
     expect(size).to_have_value("20")
     expect(geometry).to_contain_text("20 \u00d7 20 cells")
     assert requests[before_reload:] == ["20"]
+
+
+def test_duplicate_size_link_can_be_repaired_by_running_the_visible_size(
+    game: tuple[Page, ObservedPilots],
+) -> None:
+    page, _ = game
+    requests = _requests_for_trial(page)
+    page.goto("/squad-grid?size=20&size=40")
+    expect(page.get_by_role("status")).to_contain_text("20 through 64")
+    expect(page.get_by_role("spinbutton", name="Grid size")).to_have_value("20")
+    assert requests == []
+
+    page.get_by_role("button", name="Run trial").click()
+    expect(page.locator("#geometry")).to_have_text("20 \u00d7 20 cells")
+    assert urlsplit(page.url).query == "size=20"
+    page.reload()
+    expect(page.locator("#geometry")).to_have_text("20 \u00d7 20 cells")
+    assert requests == ["20", "20"]
