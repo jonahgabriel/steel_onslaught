@@ -26,3 +26,15 @@ Each built site includes `case.json` with the complete planning observations and
 uv run --frozen python examples/search-arena/build_view.py --case saved-match.json --out build/saved-replay
 uv run --frozen python -m http.server 8790 --bind 127.0.0.1 --directory build/saved-replay
 ```
+
+### Let a pilot revise its successor’s prompt
+
+After a Luna match, use its complete `case.json` as the predecessor. This example asks Red’s pilot model to write one short tactics instruction and gives it to Blue in a fresh match.
+
+```sh
+uv run --frozen python examples/search-arena/build_site.py --luna \
+  --inherit-from build/search-luna/case.json --mentor-seat red --recipient-seat blue \
+  --output build/search-successor
+```
+
+The author receives its original seat’s observations and decisions and the public match result in a fresh Luna call. The recipient receives the instruction with each order request. The referee still enforces legal orders. Open the successor replay to read **Pilot handoff**. Its `case.json` includes the exact instruction, author model, seats, predecessor ID and result digest. To play the original prompt again, run `--luna` without a predecessor.

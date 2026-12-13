@@ -169,6 +169,12 @@
     const record = await json(human ? "/api/matches/" + encodeURIComponent(human) + "/replay" : item.file);
     if (generation !== token) return;
     replay=record;
+    const handoff = record.result.handoff;
+    el("handoff").hidden = !handoff;
+    if (handoff) {
+      el("handoff-seats").textContent = `${title(handoff.sourceSeat)} in ${handoff.sourceMatch} wrote this for ${title(handoff.recipientSeat)}.`;
+      el("handoff-instruction").textContent = handoff.instruction;
+    }
     frame = at === "final" ? record.result.rounds.length+1 : Math.min(record.result.rounds.length+1,Math.max(1,Number.parseInt(at,10) || 1));
     el("status").hidden=true; el("replay").hidden=false; render();
   }

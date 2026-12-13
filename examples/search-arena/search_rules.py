@@ -161,7 +161,7 @@ def select_orders(observation: Json, answer: Mapping[str, object]) -> dict[str, 
     return orders
 
 
-def model_prompt(observation: Json) -> tuple[str, Json]:
+def model_prompt(observation: Json, *, instruction: str | None = None) -> tuple[str, Json]:
     menus = legal_orders(observation)
     schema = {
         "type": "object",
@@ -186,4 +186,6 @@ def model_prompt(observation: Json) -> tuple[str, Json]:
         "no defender. Win on elimination or the relay target. At the round limit, points and "
         "then remaining hull decide the winner. Use the board and your own judgment.\n"
     )
+    if instruction is not None:
+        message += f"Optional tactics instruction from your predecessor: {instruction}\n"
     return message + json.dumps(observation, separators=(",", ":")), schema
