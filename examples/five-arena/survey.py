@@ -110,6 +110,7 @@ def from_runs(dirs, seed, play_url=None):
     """Rebuild both branches from native evidence. Never dispatch fresh orders."""
     rows = []
     reference = {}
+    seen = {"runId": set(), "correlationId": set()}
     for i, directory in enumerate(dirs):
         trial.prepare(directory, None, False)
         if seed not in draft.CFG["matchSeeds"]:
@@ -121,6 +122,13 @@ def from_runs(dirs, seed, play_url=None):
         layout = dict(id=f"{style}-{n}" if i else "classic", style=style, seed=n)
         draws = [draft.league_draw(seed, veil) for veil in (True, False)]
         report = matches.run(draws, False, 1)
+        # Shop choices may be held fixed, but every team lock needs its own decision.
+        for receipt in report["receipts"]:
+            if receipt["stage"].startswith("round-"):
+                for key, used in seen.items():
+                    if receipt[key] in used:
+                        raise ValueError(f"Reused turn {key} across boards")
+                    used.add(receipt[key])
         batch = []
         for g in report["games"]:
             veil = g["draw"]["veil"]

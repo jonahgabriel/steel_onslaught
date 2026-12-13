@@ -137,6 +137,16 @@ def test_both_locks_replay_from_native_envelopes(tmp_path, monkeypatch):
     assert compared["maps"][1]["id"] == "scatter-18"
     with pytest.raises(ValueError, match="classic run"):
         survey.from_runs([destination, destination], 42)
+    for key in ("runId", "correlationId"):
+        altered = deepcopy(second)
+        old = next(r for r in first["receipts"] if r["stage"].startswith("round-"))
+        duplicate = next(r for r in altered["receipts"] if r["stage"].startswith("round-"))
+        duplicate[key] = old[key]
+        with monkeypatch.context() as setup:
+            reports = iter((first, altered))
+            setup.setattr(survey.matches, "run", lambda *_, reports=reports: next(reports))
+            with pytest.raises(ValueError, match=f"Reused turn {key}"):
+                survey.from_runs([destination, rematch], 42)
     pilot.write(destination / "private/s42-veil/terminal.json", {})
     with pytest.raises(ValueError, match="Saved match differs"):
         trial.run(destination)
