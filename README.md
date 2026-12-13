@@ -4,6 +4,9 @@ Steampunk tactical mech battle — event-bus-native, replayable, contract-driven
 
 Built on OmniNode primitives: event-sourced workflows, reducer-owned state, effect-node UI projections, deterministic replay.
 
+Try [Freight Exchange 5v5](examples/five-arena/README.md) for a local match against
+a scripted opponent or matched ONEX captain trials with Cloak, Radar and seeded squads.
+
 ## Play Switchyard Relay (V2)
 
 On macOS, double-click **Play Steel Onslaught V2.command** in this checkout.

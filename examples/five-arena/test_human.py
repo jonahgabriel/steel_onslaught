@@ -1,0 +1,258 @@
+"""Local captain tests. No browser, server or model required."""
+
+import json
+
+import arena
+import pytest
+from draft import CFG, SIDES, spec
+from human import Games
+
+pytestmark = pytest.mark.unit
+BLUE = dict(seed=20261213, side="blue", veil=True, kit="Radar")
+
+
+def post(games, command, **args):
+    result = games.handle("/api/" + command, args)
+    return json.loads(json.dumps(result))
+
+
+def test_offer_can_be_redrawn_and_hides_shop_pick():
+    games = Games()
+    result = post(games, "draw", side="red", veil=False)
+    assert 0 <= result["seed"] < 2**32
+    assert post(games, "draw", side="red", seed=result["seed"], veil=False) == result
+    assert set(result["options"]) == set(CFG["kits"])
+    assert all("kits" not in s for s in result["teams"].values())
+
+
+def test_radar_reveals_covered_hunter_without_exposing_orders():
+    games = Games()
+    scan = post(games, "start", **BLUE)
+    blind = post(games, "start", **(BLUE | {"kit": "Plating"}))
+    assert scan["draw"] == blind["draw"]
+    hunter = next(k for k, v in scan["draw"]["teams"]["red"]["units"].items() if v["cloak"])
+    assert hunter in scan["sight"]["radar"]
+    assert hunter not in blind["sight"]["contacts"]
+    assert hunter not in blind["sight"]["memory"]
+    assert not any(hunter in label for menu in blind["actions"].values() for label in menu)
+    assert hunter not in blind["own"]
+
+
+@pytest.mark.parametrize("side", SIDES)
+@pytest.mark.parametrize("kit", CFG["kits"])
+def test_play_with_sealed_orders_until_register_reopens_for_replay(side, kit):
+    games = Games()
+    start = BLUE | dict(side=side, kit=kit)
+    turn = post(games, "start", **start)
+    key = turn["id"]
+    count = 0
+    while not turn["winner"]:
+        assert count < CFG["roundLimit"]
+        assert not {"rounds", "kits", "views", "orders", "events"} & turn.keys()
+        assert "starts" not in turn["board"]
+        assert set(turn["actions"]) == set(turn["suggested"]) == set(turn["own"])
+        assert set(turn["sight"]["visible"]) == set(turn["sight"]["contacts"])
+        opponents = turn["draw"]["teams"]["blue" if side == "red" else "red"]["units"]
+        for hidden in set(opponents) - set(turn["sight"]["visible"]):
+            assert all(hidden not in line for line in turn["last"])
+        for k, actions in turn["actions"].items():
+            assert k.startswith(side + "-")
+            assert turn["suggested"][k] in actions
+            assert all(o["target"] in (None, *turn["sight"]["visible"]) for o in actions.values())
+        data = dict(id=key, turn=turn["turn"], orders=turn["suggested"])
+        turn = post(games, "lock", **data)
+        assert post(games, "lock", **data) == turn
+        assert post(games, "current", id=key) == turn
+        count += 1
+    assert len(turn["rounds"]) == count
+    assert turn["kits"][side] == kit
+    draw = spec(start["seed"], True)
+    _, state = arena.opening(draw, turn["kits"])
+    previous = None
+    for r in turn["rounds"]:
+        locks = {s: {k: v for k, v in r["choices"].items() if k.startswith(s + "-")} for s in SIDES}
+        prepared = arena.prepare(state, draw, turn["kits"], previous)
+        state, previous = arena.advance(state, draw, turn["kits"], prepared, locks)
+        assert json.loads(json.dumps(previous)) == r
+    assert turn["winner"] == state.winner
+    fresh = post(games, "start", **start)
+    assert fresh["id"] != key
+    assert fresh["turn"] == 1 and not fresh["winner"]
+    assert post(games, "current", id=key) == turn
+
+
+def test_invalid_order_and_stale_turn_do_not_advance():
+    games = Games()
+    with pytest.raises(ValueError):
+        post(games, "start", **(BLUE | {"kit": "Bogus"}))
+    turn = post(games, "start", **BLUE)
+    key = turn["id"]
+    for invalid in [
+        {},
+        turn["suggested"] | {"blue-1": "Press 999,999"},
+        {"red-2": False},
+    ]:
+        with pytest.raises(ValueError):
+            post(games, "lock", id=key, turn=1, orders=invalid)
+    assert post(games, "current", id=key) == turn
+    wait = {
+        k: next(label for label in choices if label.startswith("Wait "))
+        for k, choices in turn["actions"].items()
+    }
+    after = post(games, "lock", id=key, turn=1, orders=wait)
+    assert after["turn"] == 2
+    with pytest.raises(ValueError):
+        post(games, "lock", id=key, turn=1, orders=turn["suggested"])
+    assert post(games, "current", id=key) == after
+
+
+def browser_check():
+    """Run this file directly for a loopback-only browser check with screenshots."""
+    import os
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+
+    from human import Handler
+    from playwright.sync_api import sync_playwright
+
+    errors = []
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.games = Games()
+        url = f"http://127.0.0.1:{server.server_port}/"
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(
+                    headless=True, executable_path=os.getenv("CHROMIUM_EXECUTABLE")
+                )
+                for width, height, side, kit in (
+                    (1380, 900, "blue", "Radar"),
+                    (390, 844, "blue", "Plating"),
+                    (320, 700, "red", "Capacitor"),
+                ):
+                    page = browser.new_page(
+                        viewport=dict(width=width, height=height),
+                        has_touch=width < 500,
+                        is_mobile=width < 500,
+                    )
+                    page.set_default_timeout(4000)
+                    page.on("pageerror", lambda err: errors.append(str(err)))
+                    page.goto(url)
+                    page.wait_for_selector(".kit")
+                    page.fill("#seed", "20261213")
+                    with page.expect_response(url + "api/draw"):
+                        page.select_option("#side", side) if side == "blue" else page.click(
+                            "button[type=submit]"
+                        )
+                    page.wait_for_function("offer.seed===20261213")
+                    page.locator(".kit").filter(has_text=kit).click()
+                    if width != 320:
+                        page.screenshot(path=f"human-lobby-{width}.png", full_page=True)
+                    with page.expect_response(url + "api/start") as initial:
+                        page.click("#start")
+                    page.wait_for_selector("#suggest")
+                    view = initial.value.json()
+                    assert (
+                        "rounds" not in view
+                        and "kits" not in view
+                        and "starts" not in view["board"]
+                    )
+                    if side == "blue":
+                        assert ("red-2" in view["sight"]["radar"]) == (kit == "Radar")
+                        assert ("R2" in page.inner_text("#contacts")) == (kit == "Radar")
+                    assert page.is_disabled("#lock")
+                    assert page.locator(".unit").count() == 5
+                    page.click("#zoom")
+                    page.click("#zoom")
+                    page.click("#wait")
+                    assert not page.is_disabled("#lock")
+                    page.reload()
+                    page.wait_for_selector("#suggest")
+                    assert page.is_disabled("#lock")
+                    turn = 0
+                    while not view["winner"]:
+                        turn += 1
+                        assert turn <= CFG["roundLimit"]
+                        assert view["turn"] == turn
+                        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                        assert not page.is_visible("#result")
+                        assert "undefined" not in page.inner_text("#match")
+                        assert set(view["actions"]) == set(view["own"])
+                        for k, labels in view["actions"].items():
+                            assert k.startswith(side + "-")
+                            assert all(
+                                x["target"] is None or x["target"] in view["sight"]["visible"]
+                                for x in labels.values()
+                            )
+                        if turn == 1:
+                            page.locator(".unit").nth(1).click()
+                            assert (
+                                page.locator(".unit").nth(1).get_attribute("aria-pressed") == "true"
+                            )
+                            if width < 500:
+                                assert page.is_visible("#inspectMap")
+                                page.click("#inspectMap")
+                                assert page.evaluate(
+                                    "document.getElementById('board').getBoundingClientRect()"
+                                    ".top < innerHeight"
+                                )
+                            command = page.locator("#choices button").first
+                            command.click()
+                            assert "1 / 5" in page.inner_text("#ready")
+                            if width == 390:
+                                page.screenshot(path=f"human-orders-{width}.png", full_page=True)
+                        page.click("#suggest")
+                        if turn == 1 and width != 320:
+                            page.evaluate("scrollTo(0,0)")
+                            page.screenshot(path=f"human-match-{width}.png", full_page=True)
+                        with page.expect_response(url + "api/lock") as response:
+                            page.click("#lock")
+                        view = response.value.json()
+                        page.wait_for_function("n=>game.turn>n||game.winner", arg=turn)
+                        if not view["winner"]:
+                            assert not {"rounds", "kits", "orders", "events", "views"} & view.keys()
+                    page.wait_for_selector("#save")
+                    assert page.input_value("#seek") == str(turn)
+                    if width != 320:
+                        page.screenshot(path=f"human-replay-{width}.png", full_page=True)
+                    page.click("#prev")
+                    assert page.input_value("#seek") == str(turn - 1)
+                    page.click("#next")
+                    page.click("#play")
+                    page.wait_for_function("Number(document.getElementById('seek').value)===1")
+                    page.click("#play")
+                    assert page.inner_text("#play") == "Play"
+                    for i in range(turn + 1):
+                        page.evaluate(
+                            "i=>{const s=document.getElementById('seek');s.value=i;"
+                            "s.dispatchEvent(new Event('input'))}",
+                            i,
+                        )
+                        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                        assert "undefined" not in page.inner_text("#match")
+                    with page.expect_download() as download:
+                        page.click("#save")
+                    data = json.loads(download.value.path().read_text())
+                    assert data["rounds"] == view["rounds"] and "id" not in data
+                    page.click("#new")
+                    page.wait_for_function("offer && !busy")
+                    page.click("#back")
+                    assert page.is_visible("#replay")
+                    page.click("#new")
+                    page.wait_for_function("!busy")
+                    page.locator(".kit").first.click()
+                    page.click("#start")
+                    page.wait_for_selector("#suggest")
+                    assert page.evaluate("game.turn===1&&!game.winner")
+                    assert not errors, errors
+                    page.close()
+                    print(width, kit, turn, view["winner"], view["reason"], flush=True)
+                browser.close()
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+if __name__ == "__main__":
+    browser_check()

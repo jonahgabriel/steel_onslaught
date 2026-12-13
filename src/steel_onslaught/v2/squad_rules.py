@@ -1,4 +1,4 @@
-"""Four-pilot, simultaneous-order squad experiment on the Freight Exchange board."""
+"""Simultaneous-order squads on the Freight Exchange board."""
 
 from __future__ import annotations
 
@@ -35,7 +35,6 @@ MAX_GUILD_TIER: Final = 2
 MAX_PRESSURE: Final = duel.MAX_PRESSURE
 REGEN: Final = duel.REGEN
 RULES_VERSION: Final = "freight-exchange.squad.v1"
-TANK_IDS: Final = ("red-1", "red-2", "blue-1", "blue-2")
 TEAMS: Final = ("red", "blue")
 type Team = Literal["red", "blue"]
 type Winner = Literal["red", "blue", "draw"]
@@ -52,6 +51,16 @@ type RoundLimit = Annotated[
 ]
 type RoundNumber = Annotated[int, Field(strict=True, ge=1, le=MAX_ROUND_LIMIT)]
 _ROUND_LIMIT: TypeAdapter[int] = TypeAdapter(RoundLimit)
+
+
+@lru_cache(maxsize=2, typed=True)
+def tank_ids(squad_size: int = 2) -> tuple[str, ...]:
+    if type(squad_size) is not int or squad_size not in (2, 5):
+        raise ValueError("Squad size must be 2 or 5.")
+    return tuple(f"{team}-{n}" for team in TEAMS for n in range(1, squad_size + 1))
+
+
+TANK_IDS: Final = tank_ids()
 
 
 def validate_grid_size(size: int) -> None:
@@ -113,8 +122,26 @@ WEST: Final = _layout(SIZE).west
 EAST: Final = _layout(SIZE).east
 
 
+def _starts(size: int, terrain: Terrain, squad_size: int, mirrored: bool) -> dict[str, Cell]:
+    roster = tank_ids(squad_size)
+    layout = _layout(size, terrain)
+    cells = layout.starts
+    if squad_size == 5:
+        # One unit per equal-width strip. Rotate the opposite rank as a whole.
+        rows = tuple((2 * i + 1) * size // (2 * squad_size) for i in range(squad_size))
+        column = size // 8
+        # Rounding can put the center unit on its own relay on the 24-cell grid.
+        if any((column, row) in layout.west for row in rows):
+            column -= 1
+        rank = tuple((column, row) for row in rows)
+        cells = (*rank, *(rotate(c, size=size) for c in rank))
+        if set(cells) & (layout.walls | layout.west | layout.east):
+            raise ValueError("Five-pilot starting cells must be open and clear of the relays.")
+    return {k: rotate(c, size=size) if mirrored else c for k, c in zip(roster, cells, strict=True)}
+
+
 def team_of(tank_id: str) -> Team:
-    if tank_id not in TANK_IDS:
+    if tank_id not in tank_ids(5):
         raise ValueError(f"Unknown squad tank {tank_id!r}.")
     return "red" if tank_id.startswith("red-") else "blue"
 
@@ -224,7 +251,7 @@ class Order(_Frozen):
 
     @model_validator(mode="after")
     def _target_matches_action(self) -> Self:
-        if self.action == "Attack" and self.target not in TANK_IDS:
+        if self.action == "Attack" and self.target not in tank_ids(5):
             raise ValueError("Attack needs a target tank ID.")
         if self.action == "Hold" and self.target is not None:
             raise ValueError("Hold cannot select a target.")
@@ -242,6 +269,7 @@ class State(_Frozen):
         default_factory=dict, validate_default=True, exclude_if=lambda value: not value
     )
     size: GridSize = Field(default=SIZE, exclude_if=lambda n: n == SIZE)
+    squad_size: StrictInt = Field(default=2, exclude_if=lambda n: n == 2)
     round_limit: RoundLimit = Field(default=ROUND_LIMIT, exclude_if=lambda n: n == ROUND_LIMIT)
     number: RoundNumber = 1
     mirrored: StrictBool = False
@@ -260,8 +288,8 @@ class State(_Frozen):
             and self.number != self.round_limit
         ):
             raise ValueError("The squad round limit has not been reached.")
-        if set(self.tanks) != set(TANK_IDS) or set(self.scores) != set(TEAMS):
-            raise ValueError("Squad state needs four tank IDs and both team scores.")
+        if set(self.tanks) != set(self.tank_ids) or set(self.scores) != set(TEAMS):
+            raise ValueError("Squad state needs the complete roster and both team scores.")
         if any(
             tank.hull > stats_for(self, tank_id).max_hull for tank_id, tank in self.tanks.items()
         ):
@@ -288,11 +316,17 @@ class State(_Frozen):
         return self
 
     @property
+    def tank_ids(self) -> tuple[str, ...]:
+        return tank_ids(self.squad_size)
+
+    @property
     def living(self) -> tuple[str, ...]:
-        return tuple(k for k in TANK_IDS if self.tanks[k].hull > 0)
+        return tuple(k for k in self.tank_ids if self.tanks[k].hull > 0)
 
 
 def stats_for(state: State, tank_id: str) -> TankStats:
+    if tank_id not in state.tanks:
+        raise ValueError("Tank is absent from this squad roster.")
     team = team_of(tank_id)
     return stats_for_loadout(state.tanks[tank_id].loadout, state.guilds.get(team), state.tuning)
 
@@ -325,6 +359,27 @@ class Round(_Frozen):
     def _coordinates_on_board(self) -> Self:
         if self.number > self.state.round_limit:
             raise ValueError("Recorded round exceeds the configured round limit.")
+        pilots = set(self.state.living)
+        for event in self.events:
+            if event.kind == "destroyed":
+                tank = event.tank_id
+                if tank is None or tank not in self.state.tanks or tank in pilots:
+                    raise ValueError("Each destruction must name a distinct fallen tank.")
+                pilots.add(tank)
+        if set(self.orders) != pilots or set(self.paths) != pilots:
+            raise ValueError("Recorded orders and paths must include exactly the acting roster.")
+        if any(
+            tank_id is not None and tank_id not in pilots
+            for event in self.events
+            for tank_id in (event.tank_id, event.target)
+        ):
+            raise ValueError("Recorded events must reference the acting roster.")
+        if any(
+            order.target is not None
+            and (order.target not in pilots or team_of(k) == team_of(order.target))
+            for k, order in self.orders.items()
+        ):
+            raise ValueError("Recorded attacks must target an acting opponent.")
         for tank_id, route in (*self.paths.items(), *((k, o.path) for k, o in self.orders.items())):
             if len(route) > stats_for(self.state, tank_id).max_steps:
                 raise ValueError("Recorded route exceeds this tank's movement limit.")
@@ -343,11 +398,12 @@ def board(
     mirrored: bool = False,
     *,
     size: int = SIZE,
+    squad_size: int = 2,
     round_limit: int = ROUND_LIMIT,
     tuning: SquadTuning = STANDARD,
 ) -> dict[str, object]:
     layout = _layout(size, tuning.terrain)
-    starts = [rotate(c, size=size) if mirrored else c for c in layout.starts]
+    starts = _starts(size, tuning.terrain, squad_size, mirrored)
     return {
         "name": "Freight Exchange",
         "version": RULES_VERSION,
@@ -355,7 +411,8 @@ def board(
         "walls": sorted(layout.walls),
         "west": sorted(layout.west),
         "east": sorted(layout.east),
-        "starts": dict(zip(TANK_IDS, starts, strict=True)),
+        "starts": starts,
+        **({"squadSize": squad_size} if squad_size != 2 else {}),
         "enemyRelays": {
             "red": "west" if mirrored else "east",
             "blue": "east" if mirrored else "west",
@@ -372,20 +429,24 @@ def initial_state(
     mirrored: bool = False,
     *,
     size: int = SIZE,
+    squad_size: int = 2,
     guilds: Mapping[str, GuildOverlay] | None = None,
     round_limit: int = ROUND_LIMIT,
     tuning: SquadTuning = STANDARD,
 ) -> State:
     active = _GUILDS.validate_python({} if guilds is None else guilds)
     choices = {} if loadouts is None else loadouts
-    if set(choices) - set(TANK_IDS):
-        raise ValueError("Loadouts must name one of the four squad tanks.")
+    starts = _starts(size, tuning.terrain, squad_size, mirrored)
+    if set(choices) - set(starts) or (
+        squad_size == 5 and loadouts is not None and set(choices) != set(starts)
+    ):
+        raise ValueError("Loadouts must match the selected squad roster.")
     tanks = {}
-    for tank_id, cell in zip(TANK_IDS, _layout(size, tuning.terrain).starts, strict=True):
-        default: Loadout = "brawler" if tank_id.endswith("-1") else "sniper"
+    for tank_id, cell in starts.items():
+        default: Loadout = "brawler" if tank_id.endswith(("-1", "-3", "-5")) else "sniper"
         loadout = choices.get(tank_id, default)
         tanks[tank_id] = Tank(
-            position=rotate(cell, size=size) if mirrored else cell,
+            position=cell,
             loadout=loadout,
             pressure=tuning.max_pressure,
             hull=stats_for_loadout(loadout, active.get(team_of(tank_id)), tuning).max_hull,
@@ -396,12 +457,15 @@ def initial_state(
         scores={"red": 0, "blue": 0},
         mirrored=mirrored,
         size=size,
+        squad_size=squad_size,
         guilds=active,
         round_limit=round_limit,
     )
 
 
 def enemy_relay(state: State, tank_id: str) -> frozenset[Cell]:
+    if tank_id not in state.tanks:
+        raise ValueError("Tank is absent from this squad roster.")
     east = (team_of(tank_id) == "red") != state.mirrored
     layout = _layout(state.size, state.tuning.terrain)
     return layout.east if east else layout.west
@@ -516,8 +580,8 @@ def _terminal(
     round_limit: int,
     tuning: SquadTuning = STANDARD,
 ) -> tuple[Winner | None, str | None]:
-    red = sum(hulls[k] for k in TANK_IDS if team_of(k) == "red")
-    blue = sum(hulls[k] for k in TANK_IDS if team_of(k) == "blue")
+    red = sum(hp for k, hp in hulls.items() if team_of(k) == "red")
+    blue = sum(hp for k, hp in hulls.items() if team_of(k) == "blue")
     if min(red, blue) == 0:
         if red == blue:
             if scores["red"] == scores["blue"]:
@@ -556,7 +620,9 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
         validate_order(state, k, order)
     events: list[Event] = []
     paths = _walk(state, locked, events)
-    positions = {k: paths[k][-1] if paths.get(k) else state.tanks[k].position for k in TANK_IDS}
+    positions = {
+        k: paths[k][-1] if paths.get(k) else state.tanks[k].position for k in state.tank_ids
+    }
     damage: Counter[str] = Counter()
     for k, order in locked.items():
         target = order.target
@@ -582,7 +648,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
                 amount=gun.damage if reason == "hit" else 0,
             )
         )
-    hulls = {k: max(0, state.tanks[k].hull - damage[k]) for k in TANK_IDS}
+    hulls = {k: max(0, state.tanks[k].hull - damage[k]) for k in state.tank_ids}
     survivors = [k for k in state.living if hulls[k] > 0]
     for k in state.living:
         if not hulls[k]:
@@ -615,7 +681,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
     if verdict is not None:
         events.append(Event(kind="result", reason=verdict))
     tanks = {}
-    for k in TANK_IDS:
+    for k in state.tank_ids:
         unit = state.tanks[k]
         spent = len(paths.get(k, ())) * state.tuning.step_cost + (
             stats_for(state, k).attack_cost if k in locked and locked[k].action == "Attack" else 0
@@ -632,6 +698,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
         round_limit=state.round_limit,
         guilds=state.guilds,
         size=state.size,
+        squad_size=state.squad_size,
         tanks=tanks,
         scores=scores,
         mirrored=state.mirrored,

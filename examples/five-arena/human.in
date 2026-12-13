@@ -1,0 +1,155 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Squad command · Steel Onslaught</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#0a1615;--ink:#eff6e9;--soft:#adc2b8;--line:#314b43;--panel:#112420;--wash:#1b332c;--lime:#d1f499;--red:#ffac8b;--blue:#8adfff;--violet:#d6b2ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}main{width:min(1260px,100%);margin:auto;padding:21px 28px 40px}h1,h2,h3,p{margin:0}h1{letter-spacing:-.055em;font-size:clamp(30px,4vw,47px);line-height:1.1}h2{font-size:21px;letter-spacing:-.03em}h3{font-size:16px}p,small,summary{color:var(--soft)}small{font-size:13px}header,.row,.tools,.options,.turn,.strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px}header,.row,.turn{justify-content:space-between}header{padding:6px 0 17px;gap:12px}header p{margin-top:5px}.brand{font:650 12px/1.3 ui-monospace,monospace;letter-spacing:.12em;color:var(--lime);padding-bottom:12px;margin-bottom:13px;border-bottom:1px solid var(--line)}
+button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332e;font:600 14px system-ui;color:var(--ink);min-height:38px;padding:8px 12px;max-width:100%}button,select,summary{cursor:pointer}button:hover:not(:disabled),button:focus-visible,select:focus-visible,input:focus-visible{border-color:var(--lime);outline:1px solid var(--lime)}button[aria-pressed=true]{border-color:var(--lime);background:#2f4931}button.primary{color:#12221a;background:var(--lime);border-color:var(--lime)}button:disabled{opacity:.42;cursor:default}button small{display:block;font-weight:450}input[type=number]{width:140px}input[type=range]{flex:1;min-width:80px;padding:0;accent-color:var(--lime)}[hidden]{display:none!important}.red{color:var(--red)}.blue{color:var(--blue)}.cloak{color:var(--violet)}.radar{color:var(--lime)}
+.panel{border:1px solid var(--line);background:var(--panel);min-width:0;border-radius:13px;overflow:hidden}.pad,.block{padding:16px 18px}.block+.block{border-top:1px solid var(--line)}.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(355px,1fr);gap:16px;align-items:start}.stack{display:grid;gap:13px;min-width:0}.shopgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.table{display:grid;gap:0;margin-top:12px}.roster{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line)}.roster>span:nth-child(2){color:var(--soft)}.roster>span:last-child{text-align:right}.kitlist{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 15px}.kit{text-align:left;padding:15px;font-size:17px;line-height:1.3}.kit small{font-size:14px;margin-top:6px;line-height:1.45}.kit[aria-pressed=true]::before{content:'✓ ';color:var(--lime)}.settings{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.settings label{display:grid;gap:6px;color:var(--soft);font-size:13px}.turn{padding:14px 16px;background:var(--wash)}.turn strong{font-size:23px;line-height:1.2;letter-spacing:-.03em}.turn b{text-align:center}.turn small{display:block;font-weight:500}.turn>div:last-child{text-align:right}.legend{padding:11px 15px;border-top:1px solid var(--line);font-size:13px;display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--soft)}#board{width:100%;display:block;aspect-ratio:1;cursor:pointer;touch-action:manipulation;max-height:67vh;object-fit:contain}#mapWrap{background:#0c1b19}#mission{margin-top:8px;max-width:78ch}.stack .block h2{margin-bottom:8px}.unit{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;text-align:left;margin-top:6px;background:#10201e;border-color:var(--line)}.unit small{grid-column:1/-1;line-height:1.3}.unit span:last-of-type{font:600 12px ui-monospace,monospace;align-self:center}.options{margin-top:9px;gap:6px}.options button{font-size:13px;padding:7px 9px}#orders p{margin-top:10px}#orders small{display:block}#lock{width:100%;margin-top:12px;min-height:45px;font-size:15px}.err{color:#ffd091;padding:8px 0}.foot{font-size:14px;margin-top:14px}.log{list-style:none;padding:0;margin:6px 0;line-height:1.45;font-size:14px}.log li{padding:6px 0;border-top:1px solid var(--line)}.replay{margin-bottom:13px}.replay .tools{margin-top:9px}.hint{font-size:13px;color:var(--soft);margin-top:6px}.danger{color:#ffcf83}.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.actions>*{flex:1}.strip{padding:10px 14px;border-bottom:1px solid var(--line);justify-content:space-between}.strip button{font-size:13px;min-height:32px}.em{color:var(--lime)}details{margin:10px 0}details>p{margin:8px 0}#status{padding:5px 0 13px;color:var(--red)}.badge{font-size:12px;font-weight:650;letter-spacing:.025em;padding:4px 8px;border-radius:5px;background:#203c31}#summary{font-size:15px;margin-top:5px}
+@media(max-width:950px){main{padding:14px 18px 26px}.grid{grid-template-columns:minmax(0,1fr)}.stack{grid-template-columns:repeat(2,minmax(0,1fr))}.stack>:first-child{grid-row:span 2}.kit{padding:12px}}
+@media(max-width:650px){main{padding:12px}.shopgrid,.kitlist,.stack{grid-template-columns:minmax(0,1fr)}.block,.pad{padding:13px}.roster{font-size:13px}.settings{gap:12px 7px}.turn strong{font-size:20px}.turn,.strip{padding:10px 12px}.turn small{font-size:12px}.strip{gap:6px}.options button{font-size:12px}.grid{gap:12px}.kit small{font-size:13px}.kit{font-size:15px}button,select,input{padding:8px 10px;font-size:13px}.legend{gap:5px 9px;font-size:12px}.brand{font-size:11px}#board{max-height:none}}
+#recap{font-size:14px;background:#20382f;color:#edfac8;border-bottom:1px solid var(--line);padding:10px 15px}#inspectMap{display:none}#orderTitle{margin-bottom:5px}#orderTitle h2{margin:0}#mapWrap,#orders{scroll-margin-top:10px}
+@media(min-width:951px) and (min-height:690px){#mapWrap{position:sticky;top:10px}#board{max-height:min(67vh,calc(100vh - 260px))}}
+@media(max-width:950px){#inspectMap{display:inline-block}#recap{font-size:13px;padding:8px 12px}}
+</style></head><body><main>
+<div class="brand">STEEL ONSLAUGHT　/　FREIGHT EXCHANGE　/　5 V 5</div>
+<header><div><h1 id="title">Squad command</h1><p id="sub">Pick a squad and a team upgrade. Your opponent uses a scripted pilot.</p></div><div class="tools"><button id="back" hidden>Resume match</button><button id="new" hidden>New match</button></div></header>
+<p role="alert" id="status" hidden></p>
+<section id="lobby">
+<div class="panel pad"><form id="draw" class="settings">
+<label>Roster seed<input id="seed" required min="0" max="4294967295" type="number" step="1"></label><button type="button" id="roll">Random seed</button>
+<label>Command<select id="side"><option value="red">Red</option><option value="blue">Blue</option></select></label>
+<label>Hunter setup<select id="veil"><option value="yes">One cloak</option><option value="no">No cloak</option></select></label>
+<button type="submit">Preview teams</button></form><p class="hint">The seed fixes each side’s roles, guild and equipment offer. Both teams shop independently.</p></div>
+<div id="rosters" class="shopgrid"></div>
+<div class="panel pad"><div class="row"><h2>Choose one upgrade</h2><span class="badge">1 team credit</span></div><div id="kits" class="kitlist"></div><div class="row"><p id="summary"></p><button id="start" class="primary" disabled>Start match</button></div></div>
+</section>
+<section id="match" hidden>
+<div id="replay" class="panel pad replay" hidden><div class="row"><h2 id="result"></h2><button id="save">Save replay</button></div><p id="resultNote"></p><div class="tools"><button id="play">Play</button><button id="prev">Back</button><input aria-label="Replay turn" type="range" id="seek" min="0" value="0"><button id="next">Next</button><b id="frame"></b></div></div>
+<div class="grid">
+<div class="panel" id="mapWrap"><div class="turn" id="score"></div>
+<div class="strip"><span id="focus"></span><button id="zoom">Full map</button></div>
+<div id="recap" aria-live="polite" hidden></div>
+<canvas id="board" width="960" height="960" role="img" aria-label="Freight Exchange"></canvas>
+<div class="legend"><span class="red">● Red</span><span class="blue">◆ Blue</span><span style="color:#c9d8c0">▧ Relay</span><span class="radar">◎ Radar</span><span class="cloak">◌ Cloak</span><span>◇ Last seen</span><span>▰ Cover</span></div>
+</div>
+<div class="stack">
+<div class="panel" id="command">
+<div class="block"><div class="row"><h2>Your squad</h2><small id="ready"></small></div><div id="units"></div><div class="actions"><button id="suggest">Fill open orders</button><button id="wait">Wait all</button></div><button class="primary" id="lock" disabled>Lock orders</button><div id="conflict" class="hint danger"></div></div>
+<div class="block" id="orders"><div id="orderTitle" class="row"><h2 id="who"></h2><button id="inspectMap">View map ↑</button></div><small id="stats"></small><div id="choices"></div><p class="hint">Choose an order for this unit. Solid lines show movement and dashed lines show attacks. Aim checks range after both teams move.</p></div>
+</div>
+<div class="panel" id="contacts"></div>
+<div class="panel block" id="events" hidden><h2 id="eventTitle"></h2><ul class="log" id="log"></ul></div>
+</div></div></section>
+<details class="foot"><summary>How to play</summary><p id="rules"></p><p>Press advances toward the opposing relay. Guard returns home. Flank takes a side route. Check investigates a last sighting. Close approaches a contact. Aim combines movement and an attack. Wait holds position. Each step costs one pressure. You regain three after a turn, up to six. Both sides move before attacks resolve. Occupied cells, swaps and collisions can stop movement.</p><p>Only current contacts are targetable. Walls block vision and shots. A brawler deals three damage at distances 1–3. A sniper deals two at 4–8. Scouts see farther. Support restores pressure nearby when holding fire. Cloak hides a Hunter at distance unless it fired last turn. Radar can reveal a cloaked Hunter. A violet ring shows your active cloak. A green ring marks radar-only contacts.</p><p>Fill open orders uses a scripted suggestion for each unassigned ally. Edit any order before locking. The opponent independently chooses its kit and uses a scripted guard, advance and attack policy. The referee reveals its orders in the completed replay.</p></details>
+</main><script>
+const $=id=>document.getElementById(id), cap=s=>s.charAt(0).toUpperCase()+s.slice(1), team=k=>k.split('-')[0],other=s=>s==='red'?'blue':'red',tag=k=>k[0].toUpperCase()+k.at(-1),xy=p=>'('+p.join(', ')+')',col={red:'#ffac8b',blue:'#8adfff'};
+let game=null,offer=null,chosen='',busy=false,queued={},active='',full=false,hover=null,index=0,timer=null,hitAreas=[];
+const word=s=>s.replaceAll('_',' '),short=s=>s.replace(/(red|blue)-(\d)/g,m=>tag(m)).replace(' hit ',' → ');
+function error(text){$('status').textContent=text;$('status').hidden=!text}
+async function api(path,data){const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const r=await response.json();if(!response.ok)throw Error(r.error);return r}
+async function run(task){if(busy)return;busy=true;error('');try{await task()}catch(e){error(e.message)}finally{busy=false}}
+function settings(){return {seed:$('seed').value===''?null:Number($('seed').value),side:$('side').value,veil:$('veil').value==='yes'}}
+function guild(s){return cap(s.guild)+' +'+s.tier}
+function offerChanged(){chosen='';for(const b of $('kits').children)b.setAttribute('aria-pressed','false');$('start').disabled=true;$('summary').textContent='Preview the updated teams before choosing an upgrade.'}
+function roster(side){const squad=offer.teams[side],cfg=offer.rules;return '<div class="panel pad"><div class="row"><h2 class="'+side+'">'+cap(side)+' · '+(side===offer.side?'You':'Scripted')+'</h2><b>'+guild(squad)+'</b></div><p class="hint">'+(squad.guild==='courier'?'Brawlers gain '+squad.tier+' movement and lose '+squad.tier+' hull.':'Snipers pay '+squad.tier+' less to attack and lose '+squad.tier+' hull.')+'</p><div class="table">'+Object.entries(squad.units).map(([k,t])=>'<div class="roster"><b>'+tag(k)+' · '+t.role+'</b><span>'+cap(t.loadout)+'</span><span class="'+(t.cloak?'cloak':'')+'">'+(t.cloak?'◌ Cloak':t.role==='Scout'?'+'+cfg.scoutExtra+' sight':t.role==='Support'?'+'+cfg.supportRegen+' regen':'Standard')+'</span></div>').join('')+'</div></div>'}
+function showRules(cfg){$('rules').textContent='Occupy the opposing relay for one point at the end of each turn. A defender on that relay blocks the point. Reach '+cfg.target+' points or eliminate the opposing squad. At turn '+cfg.roundLimit+' compare relay points, then total remaining hull. Vision extends '+cfg.sight+' clear steps, scouts add '+cfg.scoutExtra+', radar covers '+cfg.radarRadius+' and cloak breaks within '+cfg.breakRange+'. Support reaches '+cfg.supportRadius+' steps.'}
+async function preview(random=false){const data=settings();if(random)data.seed=null;offer=await api('draw',data);chosen='';$('seed').value=offer.seed;$('side').value=offer.side;$('veil').value=offer.veil?'yes':'no';showRules(offer.rules);
+$('rosters').innerHTML=roster(offer.side)+roster(other(offer.side));$('kits').replaceChildren();const c=offer.rules;
+for(const k of offer.options){const text={Plating:'Start with '+c.armor+' extra hull on every tank.',Capacitor:'Recover '+c.capacitor+' more pressure per turn, up to six.',Radar:'See through cover and cloak within '+c.radarRadius+' steps of any ally.'}[k];const btn=button(k,'kit',()=>{if(!sameSettings())return offerChanged();chosen=k;for(const b of $('kits').children)b.setAttribute('aria-pressed',String(b===btn));$('summary').textContent=cap(offer.side)+' · '+chosen+' · 1 of 1 credit';$('start').disabled=false});btn.setAttribute('aria-pressed','false');btn.append(el('small',text));$('kits').append(btn)}$('start').disabled=true;$('summary').textContent='Spend one credit for the whole squad.'}
+function sameSettings(){const s=settings();return s.seed===offer.seed&&s.side===offer.side&&s.veil===offer.veil}
+function el(type,text){const n=document.createElement(type);n.textContent=text;return n}
+function button(text,cls,click){const b=el('button',text);b.className=cls;b.type='button';b.onclick=click;return b}
+function showLobby(){stop();$('match').hidden=true;$('lobby').hidden=false;$('back').hidden=!game;$('new').hidden=true;$('title').textContent='Squad command';$('sub').textContent='Pick a squad and a team upgrade. Your opponent uses a scripted pilot.'}
+function startMatch(data){game=data;$('side').value=data.draw.side;$('veil').value=data.draw.veil?'yes':'no';sessionStorage.setItem('steel-five',game.id);queued={};active=Object.keys(game.own||{})[0];hover=null;index=game.rounds?.length||0;stop();showMatch()}
+function showMatch(){const d=game.draw;$('match').hidden=false;$('lobby').hidden=true;$('back').hidden=true;$('new').hidden=false;$('title').textContent=(game.winner?'Match replay':cap(d.side)+' command');$('sub').textContent='Seed '+d.seed+' · '+guild(d.teams[d.side])+' · '+game.kit+' · '+(game.winner?'Full referee view':'Scripted opponent · score on the '+game.board.enemyRelays[d.side]+' relay');showRules(d.rules);paint()}
+function log(items){$('log').replaceChildren(...items.map(t=>el('li',t)));$('events').hidden=!items.length}
+function describeEvents(r){const items=[];for(const e of r.events){if(e.kind==='shot')items.push(tag(e.tank_id)+' → '+tag(e.target)+' · '+(e.amount?'hit for '+e.amount:word(e.reason)));else if(e.kind==='score')items.push(cap(e.team)+' earned one point');else if(e.kind==='contested')items.push(cap(e.team)+' was denied a point');else if(e.kind==='destroyed')items.push(tag(e.tank_id)+' disabled');else if(e.kind==='stop')items.push(tag(e.tank_id)+' stopped · '+word(e.reason));else if(['support','capacitor'].includes(e.kind))items.push(tag(e.target)+' recovered '+e.amount+' pressure from '+e.kind)}return items}
+function replayRow(){return game.rounds[Math.max(0,index-1)]}
+function score(s,n){$('score').innerHTML=['red','blue'].map(k=>'<div><strong class="'+k+'">'+cap(k)+' '+s[k]+'</strong><small>'+(game.winner?game.kits[k]:k===game.draw.side?'You · '+game.kit:'Scripted pilot')+'</small></div>').join('<b>Turn '+n+' / '+game.draw.rules.roundLimit+'<small>First to '+game.draw.rules.target+'</small></b>')}
+function rosterUnit(k){return game.draw.teams[team(k)].units[k]}
+function contacts(){const box=$('contacts');box.innerHTML='';const group=document.createElement('div');group.className='block';box.append(group);
+if(game.winner){const r=replayRow();group.append(el('h2',index?'Locked orders':'Opening deployment'));for(const seat of ['red','blue']){const h=el('h3',cap(seat)+' · '+game.kits[seat]);h.className=seat;group.append(h);for(const k of Object.keys(r.orders).filter(k=>team(k)===seat)){const p=el('p',tag(k)+' '+rosterUnit(k).role+' · '+(index?short(r.choices[k]):xy(r.before.tanks[k].position)));p.className='hint';group.append(p)}}return}
+group.append(el('h2','Opposing contacts'));const v=game.sight;
+for(const [k,x] of Object.entries(v.contacts)){const p=el('p',tag(k)+' '+rosterUnit(k).role+' · '+xy(x.position)+' · '+x.hull+' hull'+(v.radar.includes(k)?' · ◎ Radar':' · Sight'));p.className=v.radar.includes(k)?'radar':'';group.append(p)}
+if(!v.visible.length)group.append(el('p','No current contacts.'));for(const [k,x] of Object.entries(v.memory))group.append(el('p','◇ '+tag(k)+' last seen at '+xy(x.position)+' on turn '+x.round))}
+function chooseUnit(k){active=k;hover=null;planning();draw();if(innerWidth<=950)$('orders').scrollIntoView({block:'center'})}
+$('inspectMap').onclick=()=>$('mapWrap').scrollIntoView({block:'start'});
+function planning(){const row=$('units');row.replaceChildren();
+for(const [k,t] of Object.entries(game.own)){const b=button('','unit',()=>chooseUnit(k)),id=el('b',tag(k)+' '+rosterUnit(k).role+(t.cloaked?' ◌':''));id.className=t.cloaked?'cloak':team(k);b.setAttribute('aria-pressed',String(k===active));b.append(id,el('span',t.hull+' hull · '+t.pressure+' P'),el('small',queued[k]?short(queued[k]):'Choose an order'));row.append(b)}
+const count=Object.keys(queued).length,total=Object.keys(game.own).length;$('ready').textContent=count+' / '+total+' ready';$('lock').disabled=count!==total;$('lock').textContent='Lock turn '+game.turn+' · '+count+'/'+total;
+const t=game.own[active];$('who').textContent=tag(active)+' · '+rosterUnit(active).role;$('stats').textContent=cap(t.loadout)+' · '+(t.loadout==='brawler'?'1–3 steps · 3 damage':'4–8 steps · 2 damage')+' · '+xy(t.position);
+const menu=$('choices');menu.replaceChildren();const groups=['Aim','Press','Guard','Flank','Close','Check','Wait'];
+for(const g of groups){const options=Object.entries(game.actions[active]).filter(([label])=>label.startsWith(g+' '));if(!options.length)continue;const div=document.createElement('div');div.className='options';menu.append(div);
+for(const [label,order] of options){const text=short(label)+' · '+order.cost+' P';const b=button(text,'',()=>{queued[active]=label;hover=null;planning();draw()});b.setAttribute('aria-pressed',String(queued[active]===label));b.onmouseenter=b.onfocus=()=>{hover=label;draw()};b.onmouseleave=b.onblur=()=>{hover=null;draw()};div.append(b)}}
+const destinations=new Set();let conflict=false;for(const [k,v] of Object.entries(queued)){const route=game.actions[k][v],target=String(route.path.at(-1)||game.own[k].position);if(destinations.has(target))conflict=true;destinations.add(target)}
+$('conflict').textContent=conflict?'Two allies ordered to the same cell may both stop.':''}
+function recap(final){
+ const box=$('recap'),last=final?(index?describeEvents(replayRow()):[]):game.last.map(short);
+ const key=last.filter(x=>/scored|denied|earned|disabled/.test(x));
+ const summary=key.length?key:last.filter(x=>/hit|lost|stopped/.test(x));
+ const turn=final?index:game.turn-1;
+ const opening=final?'Opening deployment. Step forward to see the first orders.':'Choose a unit or fill open orders. Score on the '+game.board.enemyRelays[game.draw.side]+' relay unless a defender shares it.';
+ box.textContent=turn?'Turn '+turn+' · '+(summary.length?summary.slice(0,3).join(' / ')+(summary.length>3?' …':''):'No points scored.'):opening;
+ box.hidden=false;
+}
+function paint(){const final=!!game.winner;recap(final);$('replay').hidden=!final;$('command').hidden=final;
+if(final){const r=replayRow(),s=index?r.after:r.before;score(s.scores,index?r.turn:1);$('result').textContent=game.winner==='draw'?'Draw':cap(game.winner)+' wins';const last=game.rounds.at(-1).after;const hull=side=>Object.entries(last.tanks).reduce((v,[k,t])=>v+(team(k)===side?t.hull:0),0);$('resultNote').textContent='Red '+last.scores.red+' – Blue '+last.scores.blue+' · '+word(game.reason)+' · Remaining hull '+hull('red')+' – '+hull('blue');
+$('seek').max=game.rounds.length;$('seek').value=index;$('prev').disabled=index===0;$('next').disabled=index===game.rounds.length;$('frame').textContent=index?'After turn '+r.turn:'Opening';$('focus').textContent='Referee · both squads';$('eventTitle').textContent='Turn '+r.turn+' events';log(index?describeEvents(r):[])}else{score(game.scores,game.turn);$('focus').textContent='Your sight · '+game.sight.visible.length+' contacts';planning();$('eventTitle').textContent='Turn '+(game.turn-1)+' recap';log(game.last.map(short))}contacts();draw()}
+function draw(){
+const c=$('board').getContext('2d'),board=game.board,r=game.winner?replayRow():null;
+const tanks=r?(index?r.after:r.before).tanks:{...game.own,...game.sight.contacts},memory=r?{}:game.sight.memory;
+const goals=[...board.east,...board.west],pts=[...goals,...Object.values({...tanks,...memory}).map(t=>t.position)];
+if(!r)for(const orders of Object.values(game.actions))for(const order of Object.values(orders))pts.push(...order.path);
+if(r)for(const path of Object.values(r.paths))pts.push(...path);
+const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),lo=Math.min,hi=Math.max;
+const span=full?board.size:lo(board.size,hi(18,hi(...xs)-lo(...xs)+5,hi(...ys)-lo(...ys)+5));
+const start=arr=>hi(0,lo(board.size-span,Math.floor((lo(...arr)+hi(...arr)-span+1)/2))),x0=start(xs),y0=start(ys);
+const d=912/span,point=([x,y])=>[30+(x-x0+.5)*d,30+(y-y0+.5)*d];
+$('zoom').textContent=full?'Focus squad':'Full map';hitAreas=[];c.fillStyle='#0c1b19';c.fillRect(0,0,960,960);
+c.save();c.translate(30,30);c.scale(d,d);c.textAlign='center';c.textBaseline='middle';c.font='500 '+Math.min(.53,19/d)+'px monospace';
+for(let x=0;x<span;x++)for(let y=0;y<span;y++){
+c.fillStyle=((x+x0+y+y0)%2)?'#16312b':'#152e29';c.fillRect(x+.018,y+.018,.96,.96);
+if(!y&&(!((x+x0)%(span>32?4:2)))){c.fillStyle='#b2cdbf';c.fillText(x+x0,x+.5,-14/d)}
+if(!x&&(!((y+y0)%(span>32?4:2)))){c.fillStyle='#b2cdbf';c.fillText(y+y0,-15/d,y+.5)}}
+c.beginPath();c.rect(0,0,span,span);c.clip();
+for(const [a,b] of board.walls){const x=a-x0,y=b-y0;c.fillStyle='#566c66';c.fillRect(x+.04,y+.04,.92,.92);c.fillStyle='#84998c';c.fillRect(x+.04,y+.04,.92,.12);c.fillStyle='#364943';c.fillRect(x+.04,y+.82,.92,.14)}
+for(const seat of ['red','blue']){const cells=board[board.enemyRelays[other(seat)]],x=lo(...cells.map(p=>p[0]))-x0,y=lo(...cells.map(p=>p[1]))-y0;
+c.fillStyle=col[seat]+'30';c.fillRect(x,y,2,2);c.strokeStyle=col[seat];c.lineWidth=.065;c.strokeRect(x,y,2,2);
+c.save();c.beginPath();c.rect(x,y,2,2);c.clip();c.strokeStyle=col[seat]+'50';c.lineWidth=.04;
+for(let i=-2;i<=2;i+=.25){c.beginPath();c.moveTo(x+i,y);c.lineTo(x+i+2,y+2);c.stroke()}c.restore()}
+c.restore();
+function line(points,color,dash,width){c.strokeStyle=color;c.lineWidth=width;c.lineCap='round';c.lineJoin='round';c.setLineDash(dash);c.beginPath();points.forEach((p,i)=>i?c.lineTo(...point(p)):c.moveTo(...point(p)));c.stroke();c.setLineDash([])}
+function ring(p,r,color,width,dash=[]){c.beginPath();c.arc(...point(p),r*d,0,Math.PI*2);c.strokeStyle=color;c.lineWidth=width*d;c.setLineDash(dash);c.stroke();c.setLineDash([])}
+if(!r){
+for(const [k,label] of Object.entries(hover?{...queued,[active]:hover}:queued)){
+const order=game.actions[k][label],start=tanks[k].position,end=order.path.at(-1)||start,color=k===active?'#e4ffa9':'#d4e8d7aa';
+line([start,...order.path],color,[],d*.095);ring(end,.18,color,.07);if(order.target)line([end,tanks[order.target].position],'#ffd281',[d*.19,d*.13],d*.07)}
+}else if(index){
+for(const [k,path] of Object.entries(r.paths))line([r.before.tanks[k].position,...path],col[team(k)]+'aa',[],d*.08);
+for(const e of r.events)if(e.kind==='shot')line([tanks[e.tank_id].position,tanks[e.target].position],e.amount?'#ffe28c':'#bacfc299',[d*.19,d*.14],d*.06)}
+for(const x of Object.values(memory)){const [a,b]=x.position;line([[a,b-.35],[a-.35,b],[a,b+.35],[a+.35,b],[a,b-.35]],'#adc2b8',[d*.12,d*.06],.06*d)}
+for(const [k,t] of Object.entries(tanks)){
+const p=t.position,[x,y]=point(p),seat=team(k),color=col[seat];
+if(!t.hull){if(index&&r.before.tanks[k].hull){c.fillStyle=color;c.font='bold '+d*.85+'px monospace';c.textAlign='center';c.textBaseline='middle';c.fillText('×',x,y)}continue}
+if(!r&&k===active)ring(p,.56,'#fff4ba',.05);
+if(!r&&game.own[k])hitAreas.push({x,y,k,d});
+if(t.cloaked||(r&&(index?rosterUnit(k).cloak&&r.orders[k]?.action!=='Attack':r.cloaked.includes(k))))ring(p,.47,'#d6b2ff',.07,[d*.12,d*.065]);
+if(!r&&game.sight.radar.includes(k))ring(p,.47,'#d1f499',.07);
+c.save();c.translate(x,y);c.scale(d,d);c.beginPath();if(seat==='red')c.arc(0,0,.365,0,Math.PI*2);else{c.moveTo(0,-.45);c.lineTo(.45,0);c.lineTo(0,.45);c.lineTo(-.45,0);c.closePath()}
+c.fillStyle=color;c.fill();c.lineWidth=.04;c.strokeStyle='#051613';c.stroke();c.fillStyle='#061e20';c.textAlign='center';c.textBaseline='middle';c.font='bold .46px monospace';c.fillText(k.at(-1),0,.025);
+c.fillStyle='#091a16';c.fillRect(-.39,.39,.78,.1);c.fillStyle=color;c.fillRect(-.37,.41,.74*lo(1,t.hull/(6+game.draw.rules.armor)),.06);c.restore()}
+}
+$('board').onclick=e=>{const b=$('board').getBoundingClientRect(),edge=Math.min(b.width,b.height),x=(e.clientX-b.left-(b.width-edge)/2)*960/edge,y=(e.clientY-b.top-(b.height-edge)/2)*960/edge;
+const hit=hitAreas.find(h=>Math.max(Math.abs(x-h.x),Math.abs(y-h.y))<=h.d/2);if(hit)chooseUnit(hit.k)};
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
+function seek(n){index=Math.max(0,Math.min(game.rounds.length,n));paint();if(index===game.rounds.length)stop()}
+$('play').onclick=()=>{if(timer)return stop();if(index===game.rounds.length)seek(0);$('play').textContent='Pause';timer=setInterval(()=>seek(index+1),1550)};
+$('prev').onclick=()=>{stop();seek(index-1)};$('next').onclick=()=>{stop();seek(index+1)};$('seek').oninput=()=>{stop();seek(+$('seek').value)};
+$('save').onclick=()=>{if(!game?.winner)return;const {id,...data}=game;const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='steel-five-'+game.draw.seed+'-'+game.draw.side+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('draw').onsubmit=e=>{e.preventDefault();run(()=>preview())};$('roll').onclick=()=>run(()=>preview(true));$('side').onchange=$('veil').onchange=()=>run(()=>preview());$('seed').oninput=offerChanged;
+$('start').onclick=()=>{if(chosen&&sameSettings())run(async()=>{const data=await api('start',{...settings(),kit:chosen});full=false;startMatch(data);scrollTo(0,0)})};
+$('new').onclick=()=>run(async()=>{showLobby();await preview(true);scrollTo(0,0)});$('back').onclick=()=>showMatch();$('zoom').onclick=()=>{full=!full;draw()};
+$('suggest').onclick=()=>{queued={...game.suggested,...queued};hover=null;paint()};
+$('wait').onclick=()=>{queued=Object.fromEntries(Object.entries(game.actions).map(([k,orders])=>[k,Object.keys(orders).find(x=>x.startsWith('Wait '))]));hover=null;paint()};
+$('lock').onclick=()=>run(async()=>{const data=await api('lock',{id:game.id,turn:game.turn,orders:queued});startMatch(data);scrollTo(0,0)});
+showLobby();run(async()=>{const id=sessionStorage.getItem('steel-five');if(id){let data;try{data=await api('current',{id})}catch{sessionStorage.removeItem('steel-five')}if(data){startMatch(data);return}}await preview(true)});
+</script></body></html>
