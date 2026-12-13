@@ -105,6 +105,11 @@ def public_events(record, side, contacts):
             lines.append(f"{ev['team'].title()} scored on the opposing relay")
         elif kind == "contested":
             lines.append(f"A defender denied {ev['team'].title()} a point")
+    # A knockout removes a contact from the next view. Confirm the team's
+    # result without publishing any vanished unit's identity or final cell.
+    disabled = sum(e["kind"] == "destroyed" and e["tank_id"] not in ids for e in record["events"])
+    if disabled:
+        lines.insert(0, f"Squad disabled {disabled} opponent" + ("s" if disabled != 1 else ""))
     for k in sorted(ids):
         old = record["before"]["tanks"][k]["hull"]
         new = record["after"]["tanks"][k]["hull"]

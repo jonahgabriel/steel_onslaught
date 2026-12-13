@@ -43,7 +43,7 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 </main><script>
 const $=id=>document.getElementById(id), cap=s=>s.charAt(0).toUpperCase()+s.slice(1), team=k=>k.split('-')[0],other=s=>s==='red'?'blue':'red',tag=k=>k[0].toUpperCase()+k.at(-1),xy=p=>'('+p.join(', ')+')',col={red:'#ffac8b',blue:'#8adfff'};
 let game=null,offer=null,chosen='',busy=false,queued={},active='',full=false,hover=null,index=0,timer=null,hitAreas=[];
-const word=s=>s.replaceAll('_',' '),short=s=>s.replace(/(red|blue)-(\d)/g,m=>tag(m)).replace(' hit ',' → ');
+const word=s=>s.replaceAll('_',' '),short=s=>s.replace(/(red|blue)-(\d)/g,m=>tag(m)).replace(/ hit (?=[RB][1-5]$)/,' → ');
 function error(text){$('status').textContent=text;$('status').hidden=!text}
 async function api(path,data){const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const r=await response.json();if(!response.ok)throw Error(r.error);return r}
 async function run(task){if(busy)return;busy=true;error('');try{await task()}catch(e){error(e.message)}finally{busy=false}}

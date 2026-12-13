@@ -61,6 +61,16 @@ def test_play_with_sealed_orders_until_register_reopens_for_replay(side, kit):
             assert all(o["target"] in (None, *turn["sight"]["visible"]) for o in actions.values())
         data = dict(id=key, turn=turn["turn"], orders=turn["suggested"])
         turn = post(games, "lock", **data)
+        if not turn["winner"]:
+            losses = sum(
+                event["kind"] == "destroyed" and event["tank_id"] in opponents
+                for event in games.games[key].rounds[-1]["events"]
+            )
+            assert [s for s in turn["last"] if s.startswith("Squad disabled")] == (
+                [f"Squad disabled {losses} opponent" + ("s" if losses != 1 else "")]
+                if losses
+                else []
+            )
         assert post(games, "lock", **data) == turn
         assert post(games, "current", id=key) == turn
         count += 1
@@ -212,6 +222,11 @@ def browser_check():
                         page.wait_for_function("n=>game.turn>n||game.winner", arg=turn)
                         if not view["winner"]:
                             assert not {"rounds", "kits", "orders", "events", "views"} & view.keys()
+                            log = page.locator("#log").text_content()
+                            if any("hit for" in s for s in view["last"]):
+                                assert "hit for" in log and "→ for" not in log
+                            if any("Squad disabled" in s for s in view["last"]):
+                                assert "Squad disabled" in page.inner_text("#recap")
                     page.wait_for_selector("#save")
                     assert page.input_value("#seek") == str(turn)
                     if width != 320:
