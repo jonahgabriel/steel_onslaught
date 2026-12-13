@@ -26,7 +26,8 @@ SIZE: Final = 20
 MIN_SIZE: Final = SIZE
 MAX_SIZE: Final = 64
 ROUND_LIMIT: Final = 12
-MAX_ROUND_LIMIT: Final = 24
+MAX_ROUND_LIMIT: Final = 40
+ROUND_LIMITS: Final = (ROUND_LIMIT, 24, MAX_ROUND_LIMIT)
 SCORE_TARGET: Final = STANDARD.score_target
 MAX_STEPS: Final = duel.MAX_STEPS
 ATTACK_COST: Final = duel.ATTACK_COST
@@ -46,8 +47,18 @@ type Route = Annotated[
     tuple[Cell, ...], BeforeValidator(duel._array), Field(max_length=MAX_SIZE * MAX_SIZE)
 ]
 type Score = Annotated[int, Field(strict=True, ge=0)]
+
+
+def _valid_limit(value: int) -> int:
+    if value not in ROUND_LIMITS:
+        raise ValueError("Supported turn limits are 12, 24 and 40.")
+    return value
+
+
 type RoundLimit = Annotated[
-    int, Field(strict=True, ge=ROUND_LIMIT, le=MAX_ROUND_LIMIT, multiple_of=ROUND_LIMIT)
+    int,
+    Field(strict=True, json_schema_extra={"enum": list(ROUND_LIMITS)}),
+    AfterValidator(_valid_limit),
 ]
 type RoundNumber = Annotated[int, Field(strict=True, ge=1, le=MAX_ROUND_LIMIT)]
 _ROUND_LIMIT: TypeAdapter[int] = TypeAdapter(RoundLimit)

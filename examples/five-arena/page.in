@@ -47,7 +47,7 @@ i.path,i.shot{height:0;width:17px;border-radius:0;border-top:2px dashed var(--so
 .transport{flex-wrap:nowrap;gap:6px;padding:12px 14px 8px}
 .transport button{padding:7px 10px;min-height:35px}#play{min-width:73px}
 #seek{flex:1;width:100%;min-width:35px;margin-left:4px;accent-color:var(--mint);cursor:pointer}
-#timeline{display:flex;gap:4px;padding:3px 15px 12px}#timeline button{flex:1 1 0;min-width:0;min-height:20px;padding:0;border:0;background:transparent;color:var(--dim);border-radius:0;font:500 11px var(--mono)}
+#timeline{display:grid;grid-template-columns:repeat(var(--turns),minmax(0,1fr));gap:6px 4px;padding:3px 15px 12px}#timeline button{min-width:0;min-height:24px;padding:0;border:0;background:transparent;color:var(--dim);border-radius:0;font:500 11px var(--mono)}
 #timeline button:before{content:"";background:var(--mark,#405c52);display:block;height:5px;border-radius:2px;margin-bottom:4px}
 #timeline button[aria-current=true],#timeline button:hover{color:var(--ink)}
 #timeline button[aria-current=true]:before{outline:2px solid var(--ink);outline-offset:1px}
@@ -78,7 +78,7 @@ header>div,header select{width:100%}
 button,select{padding:8px 10px;font-size:13px}.controls{gap:7px;padding:9px}.controls button{padding:7px 9px;min-height:35px}.switch,.buttonbar{gap:4px}
 .scoreline{padding:12px 13px;gap:11px}.team strong{font-size:19px}.turnmark b{font-size:15px}.tag,.kicker{font-size:11px}
 .transport{padding:11px 10px 9px;gap:5px}.transport button{padding:6px 9px}.legend{font-size:11.5px;padding:9px 11px;gap:5px 10px}
-#timeline{gap:3px;padding:3px 11px 8px}#timeline button{font-size:10px}
+#timeline{grid-template-columns:repeat(var(--compact-turns),minmax(0,1fr));gap:6px 3px;padding:3px 11px 8px}#timeline button{font-size:10px}
 #play{min-width:62px}.card{padding:14px}
 }
 @media(max-width:450px){.controls button{font-size:12px;padding:7px 8px}.controls{gap:6px}.tag,.kicker{letter-spacing:.045em}header select{flex:1;min-width:130px;font-size:12px}#pair{font-size:12px;padding-inline:8px}.legend{order:3}#cue{padding:9px 11px}.transport{padding-inline:8px;gap:4px}#speed{min-width:46px;width:49px;padding-inline:4px}.transport button{padding-inline:7px}#play{min-width:57px}}
@@ -526,7 +526,10 @@ function render(){
  $('seek').setAttribute('aria-valuetext','Turn '+row().turn+' · '+phaseName[index%3]);
  $('play').textContent=timer?'Pause':index===last()?'Replay':'Play';
  $('prev').disabled=!index;$('next').disabled=index===last();
- $('timeline').innerHTML=game.rounds.map((r,i)=>{
+ const timeline=$('timeline'),n=game.rounds.length;
+ timeline.style.setProperty('--turns',Math.min(n,20));
+ timeline.style.setProperty('--compact-turns',n<=12?n:10);
+ timeline.innerHTML=game.rounds.map((r,i)=>{
    const score=r.events.filter(e=>e.kind==='score');
    const mark=!isRef()?'':score.length?score.length>1?'var(--mint)':colors[score[0].team]:radarList(r).length?'var(--mint)':shots(r).some(e=>e.amount)?'var(--gold)':'';
    return '<button data-turn="'+r.turn+'" aria-current="'+(i===Math.floor(index/3))+'" aria-label="Turn '+r.turn+'"'+(mark?' style="--mark:'+mark+'"':'')+'>'+r.turn+'</button>';

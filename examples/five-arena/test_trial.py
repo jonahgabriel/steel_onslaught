@@ -2,10 +2,12 @@
 
 import json
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
 from subprocess import CompletedProcess
 from uuid import uuid4
 
+import arena
 import draft
 import pilot
 import pytest
@@ -167,3 +169,48 @@ def test_board_and_map_seed_frozen_for_offline_and_resumed_runs(tmp_path):
     ]:
         with pytest.raises(ValueError):
             trial.prepare(tmp_path, [14], True, style, n)
+
+
+@pytest.mark.parametrize(
+    ("seed", "map_seed", "fingerprint"),
+    [
+        (15714, 44794, "826ebf516d28e292c3155d19"),
+        (46369, 93043, "6f566fff7ad801f8f46ff3b3"),
+    ],
+)
+def test_wide_scatter_openings_and_turn_limit(tmp_path, seed, map_seed, fingerprint):
+    trial.prepare(tmp_path, None, True, wide=True)
+    league = draft.CFG.copy()
+    trial.prepare(tmp_path / "default", None, True)
+    assert (draft.CFG["size"], draft.CFG["roundLimit"]) == (48, 12)
+    trial.prepare(tmp_path, None, False)
+    assert draft.CFG == league
+    assert len(list(draft.jobs())) == 8
+    kits = dict.fromkeys(draft.SIDES, "Radar")
+    for veil in (True, False):
+        draw = draft.league_draw(seed, veil)
+        assert draw == draft.spec(seed, veil, "scatter", map_seed)
+        board, state = arena.opening(draw, kits)
+        assert state.size == 64 and state.round_limit == 40
+        assert len(board["walls"]) == 248
+        # Each archived Radar pair shares an exact board and starting state.
+        data = json.dumps([board, state.model_dump(mode="json")], sort_keys=True)
+        assert sha256(data.encode()).hexdigest().startswith(fingerprint)
+    hold = {k: arena.rules.Order(path=(), action="Hold") for k in state.living}
+    for turn in range(1, 41):
+        assert state.number == turn and state.winner is None
+        state = arena.rules.resolve_round(state, hold).state
+    assert state.reason in ("round_limit_tie", "round_limit_hull")
+
+
+def test_wide_protocol_is_frozen(tmp_path):
+    for override in ({"seeds": [123]}, {"terrain": "scatter", "map_seed": 12}):
+        with pytest.raises(ValueError, match="wide preset"):
+            trial.prepare(tmp_path, live=True, wide=True, **{"seeds": None, **override})
+    trial.prepare(tmp_path, None, True, wide=True)
+    path = tmp_path / "league.json"
+    saved = pilot.read(path)
+    saved["mapSeeds"]["15714"] = 9
+    pilot.write(path, saved)
+    with pytest.raises(ValueError, match="League changed"):
+        trial.prepare(tmp_path, None, False)

@@ -123,3 +123,35 @@ receipts. It requests every turn afresh. Captains receive their current contacts
 legal route choices. The final offline command verifies both histories and checks the
 rosters, purchases, deployments and relays before rendering synchronized replays.
 Independent model sampling can still change an outcome.
+
+### Run the wide Scatter preset
+
+The optional `--wide` preset plays two pairs on a 64 × 64 board with 248 wall
+cells and a 40-turn limit. Red deploys in column 8 and Blue in column 55.
+The default trial keeps its 48 × 48 board and 12-turn clock.
+
+| Squad seed | Scatter map seed |
+| --- | --- |
+| 15714 | 44794 |
+| 46369 | 93043 |
+
+```sh
+out=.onex_state/five-wide
+uv run --frozen python examples/five-arena/trial.py --out "$out" --live --wide
+# Read completed turns offline while a match is running.
+uv run --frozen python examples/five-arena/trial.py --out "$out" --snapshot
+# Rebuild the finished replay without making model calls.
+uv run --frozen python examples/five-arena/trial.py --out "$out"
+```
+
+The runner applies `wide.json` to the default league, then freezes the result
+in the output directory. The preset supplies all four rosters and maps. Use a
+fresh directory and omit seed, terrain and purchase overrides. The two captains
+choose their own upgrades. Matching the original starting hulls requires both
+captains to buy Radar. To verify both recorded openings without a provider, run
+`uv run --frozen pytest -q examples/five-arena/test_trial.py -k wide`.
+
+## Ledger memory
+
+[Run the memory checks](context/README.md) to compare full records, compact records,
+indexed lookup and focused projections on team-visible turn history.

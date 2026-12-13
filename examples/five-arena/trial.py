@@ -22,10 +22,15 @@ def render(report):
     return template.replace("/*REPORT*/", data.replace("<", r"\u003c"))
 
 
-def prepare(directory, seeds, live, terrain=None, map_seed=None):
+def prepare(directory, seeds, live, terrain=None, map_seed=None, wide=False):
     """Freeze draws before any calls. Never mix different protocols in one run."""
     path = directory / "league.json"
     desired = pilot.read(draft.ROOT / "league.json")
+    saved = pilot.read(path) if path.exists() else None
+    if wide or (saved and saved["version"] == "five-wide.v1"):
+        if any(value is not None for value in (seeds, terrain, map_seed)):
+            raise ValueError("The wide preset fixes both squad and map seeds")
+        desired.update(pilot.read(draft.ROOT / "wide.json"))
     if terrain is None and map_seed is not None:
         raise ValueError("Choose a terrain style for the map seed")
     if terrain == "classic" and map_seed is not None:
@@ -42,12 +47,11 @@ def prepare(directory, seeds, live, terrain=None, map_seed=None):
             draft.spec(seed, True)
         desired.update(seeds=seeds, matchSeeds=seeds)
 
-    if path.exists():
-        saved = pilot.read(path)
-        if terrain is None and "terrain" in saved:
+    if saved is not None:
+        if terrain is None and "terrain" in saved and "mapSeeds" not in desired:
             cover.walls(saved["terrain"], saved["mapSeed"])
             desired.update(terrain=saved["terrain"], mapSeed=saved["mapSeed"])
-        if seeds is None:
+        if seeds is None and "mapSeeds" not in desired:
             desired.update(seeds=saved["seeds"], matchSeeds=saved["matchSeeds"])
         pilot.check(saved == desired, "League changed. Use a fresh output directory.")
     elif live:
@@ -119,9 +123,10 @@ def run(
     terrain=None,
     map_seed=None,
     reuse_shops=None,
+    wide=False,
 ):
     pilot.check(not (live and snapshot), "Snapshots must be offline")
-    prepare(directory, seeds, live, terrain, map_seed)
+    prepare(directory, seeds, live, terrain, map_seed, wide)
     if reuse_shops is not None:
         pilot.check(live, "Reusing purchases is only available with --live")
         hold_purchases(reuse_shops)
@@ -164,6 +169,11 @@ def main():
     )
     mode.add_argument("--live", action="store_true", help="Dispatch missing decisions via ONEX")
     args.add_argument("--workers", type=int, choices=range(1, 5), default=2)
+    args.add_argument(
+        "--wide",
+        action="store_true",
+        help="Run two fixed Scatter pairs on a 64x64 map for up to 40 turns",
+    )
     args.add_argument("--terrain", choices=cover.STYLES)
     args.add_argument("--map-seed", type=int)
     args.add_argument(
@@ -179,6 +189,7 @@ def main():
         options.terrain,
         options.map_seed,
         options.reuse_shops,
+        options.wide,
     )
 
 

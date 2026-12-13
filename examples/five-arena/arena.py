@@ -23,7 +23,13 @@ def opening(draw, kits):
     terrain = {"relay_anchor": CFG["relayAnchor"]}
     if draw.get("terrain", "classic") != "classic":
         terrain.update(
-            wall_grid=cover.SIZE, west_walls=cover.walls(draw["terrain"], draw["mapSeed"])
+            wall_grid=CFG["size"],
+            west_walls=cover.walls(
+                draw["terrain"],
+                draw["mapSeed"],
+                size=CFG["size"],
+                relay_anchor=tuple(CFG["relayAnchor"]),
+            ),
         )
     base = SquadTuning.model_validate(dict(score_target=CFG["target"], terrain=terrain))
     tuning = base.evolve(update={"max_hull": base.max_hull + CFG["armor"]})
@@ -36,11 +42,11 @@ def opening(draw, kits):
     state = rules.initial_state(roster, guilds=guilds, **options)
     board = rules.board(**options)
     raw = state.model_dump(mode="json")
-    # A symmetric forward deployment on the 48-cell map. Role, not slot, fixes position.
+    starts = cover.starts(state.size)
     for k, t in raw["tanks"].items():
         role = unit(draw, k)["role"]
         side = rules.team_of(k)
-        start = cover.STARTS[role]
+        start = starts[role]
         t["position"] = start if side == "red" else rules.rotate(start, size=state.size)
         if kits[side] != "Plating":
             t["hull"] -= CFG["armor"]

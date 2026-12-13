@@ -62,6 +62,8 @@ def spec(seed, veil, terrain="classic", map_seed=0):
 
 
 def league_draw(seed, veil):
+    if "mapSeeds" in CFG:
+        return spec(seed, veil, "scatter", CFG["mapSeeds"][str(seed)])
     return spec(seed, veil, CFG.get("terrain", "classic"), CFG.get("mapSeed", 0))
 
 

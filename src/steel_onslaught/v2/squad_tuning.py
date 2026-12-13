@@ -21,7 +21,7 @@ class Contract(ModelFrozenValidated):
 
 class Terrain(Contract):
     # Coordinates on the west half only. Rotate them to form the east half.
-    # A 48-cell template can express individual blockers on the 5v5 board.
+    # Native grids express individual blockers on the 5v5 boards.
     # The relay and start anchors always retain the original 20-cell scale.
     wall_grid: StrictInt = Field(default=20, exclude_if=lambda n: n == 20)
     west_walls: tuple[tuple[Budget, Budget], ...] = (
@@ -44,8 +44,8 @@ class Terrain(Contract):
 
     @model_validator(mode="after")
     def unique_cells(self) -> Self:
-        if self.wall_grid not in (20, 48):
-            raise ValueError("Choose a 20-cell template or 48-cell native walls.")
+        if self.wall_grid not in (20, 48, 64):
+            raise ValueError("Choose a 20-cell template or native walls on 48 or 64 cells.")
         if any(x >= self.wall_grid // 2 or y >= self.wall_grid for x, y in self.west_walls):
             raise ValueError("Each wall must be in the west half of its grid.")
         if len(set(self.west_walls)) != len(self.west_walls) or self.starts[0] == self.starts[1]:

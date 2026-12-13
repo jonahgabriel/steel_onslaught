@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from steel_onslaught.v2 import squad_experiment as trial
 from steel_onslaught.v2 import squad_rules as rules
@@ -27,6 +27,7 @@ def command(match: SquadWorkflow, tank: str) -> OrderCommand:
 
 @pytest.mark.unit
 def test_configured_clock_is_strict_and_part_of_board_prompt_and_observation_id() -> None:
+    assert TypeAdapter(rules.RoundLimit).json_schema()["enum"] == [12, 24, 40]
     legacy = rules.initial_state(size=48)
     assert "round_limit" not in legacy.model_dump()
     assert (
@@ -35,7 +36,7 @@ def test_configured_clock_is_strict_and_part_of_board_prompt_and_observation_id(
     extended = rules.initial_state(size=48, round_limit=24)
     assert observation_id("match", legacy) != observation_id("match", extended)
     assert rules.State.model_validate_json(extended.model_dump_json()) == extended
-    for value in (True, 12.0, "24", 13, 25):
+    for value in (True, 12.0, "24", 13, 25, 36, 40.0, 41):
         with pytest.raises(ValidationError):
             rules.State.model_validate({**legacy.model_dump(), "round_limit": value})
     with pytest.raises(ValidationError):
@@ -51,7 +52,7 @@ def test_configured_clock_is_strict_and_part_of_board_prompt_and_observation_id(
         seen.append(prompt)
         return "{}"
 
-    for state in (legacy, extended):
+    for state in (legacy, extended, rules.initial_state(size=64, round_limit=40)):
         board = trial._battle_board(state)
         assert board["roundLimit"] == state.round_limit
         trial._select({"board": board}, {}, None, requester=reply)
