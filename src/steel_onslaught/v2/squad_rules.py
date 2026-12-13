@@ -25,6 +25,7 @@ SIZE: Final = 20
 MIN_SIZE: Final = SIZE
 MAX_SIZE: Final = 64
 ROUND_LIMIT: Final = 12
+MAX_ROUND_LIMIT: Final = 24
 SCORE_TARGET: Final = 3
 MAX_STEPS: Final = duel.MAX_STEPS
 ATTACK_COST: Final = duel.ATTACK_COST
@@ -45,7 +46,11 @@ type Route = Annotated[
     tuple[Cell, ...], BeforeValidator(duel._array), Field(max_length=MAX_STEPS + MAX_GUILD_TIER)
 ]
 type Score = Annotated[int, Field(strict=True, ge=0, le=SCORE_TARGET)]
-type RoundNumber = Annotated[int, Field(strict=True, ge=1, le=ROUND_LIMIT)]
+type RoundLimit = Annotated[
+    int, Field(strict=True, ge=ROUND_LIMIT, le=MAX_ROUND_LIMIT, multiple_of=ROUND_LIMIT)
+]
+type RoundNumber = Annotated[int, Field(strict=True, ge=1, le=MAX_ROUND_LIMIT)]
+_ROUND_LIMIT: TypeAdapter[int] = TypeAdapter(RoundLimit)
 
 
 def validate_grid_size(size: int) -> None:
@@ -230,6 +235,7 @@ class State(_Frozen):
         default_factory=dict, validate_default=True, exclude_if=lambda value: not value
     )
     size: GridSize = Field(default=SIZE, exclude_if=lambda n: n == SIZE)
+    round_limit: RoundLimit = Field(default=ROUND_LIMIT, exclude_if=lambda n: n == ROUND_LIMIT)
     number: RoundNumber = 1
     mirrored: StrictBool = False
     tanks: FrozenMapping[Tank]
@@ -239,6 +245,14 @@ class State(_Frozen):
 
     @model_validator(mode="after")
     def _consistent_board(self) -> Self:
+        if self.number > self.round_limit:
+            raise ValueError("Squad round exceeds the configured round limit.")
+        if (
+            self.reason
+            and self.reason.startswith("round_limit_")
+            and self.number != self.round_limit
+        ):
+            raise ValueError("The squad round limit has not been reached.")
         if set(self.tanks) != set(TANK_IDS) or set(self.scores) != set(TEAMS):
             raise ValueError("Squad state needs four tank IDs and both team scores.")
         if any(
@@ -296,6 +310,8 @@ class Round(_Frozen):
 
     @model_validator(mode="after")
     def _coordinates_on_board(self) -> Self:
+        if self.number > self.state.round_limit:
+            raise ValueError("Recorded round exceeds the configured round limit.")
         for tank_id, route in (*self.paths.items(), *((k, o.path) for k, o in self.orders.items())):
             if len(route) > stats_for(self.state, tank_id).max_steps:
                 raise ValueError("Recorded route exceeds this tank's movement limit.")
@@ -310,7 +326,9 @@ class Round(_Frozen):
         return self.state.winner
 
 
-def board(mirrored: bool = False, *, size: int = SIZE) -> dict[str, object]:
+def board(
+    mirrored: bool = False, *, size: int = SIZE, round_limit: int = ROUND_LIMIT
+) -> dict[str, object]:
     layout = _layout(size)
     starts = [rotate(c, size=size) if mirrored else c for c in layout.starts]
     return {
@@ -325,7 +343,7 @@ def board(mirrored: bool = False, *, size: int = SIZE) -> dict[str, object]:
             "red": "west" if mirrored else "east",
             "blue": "east" if mirrored else "west",
         },
-        "roundLimit": ROUND_LIMIT,
+        "roundLimit": _ROUND_LIMIT.validate_python(round_limit),
         "scoreTarget": SCORE_TARGET,
         "maxSteps": MAX_STEPS,
     }
@@ -337,6 +355,7 @@ def initial_state(
     *,
     size: int = SIZE,
     guilds: Mapping[str, GuildOverlay] | None = None,
+    round_limit: int = ROUND_LIMIT,
 ) -> State:
     active = _GUILDS.validate_python({} if guilds is None else guilds)
     choices = {} if loadouts is None else loadouts
@@ -352,7 +371,12 @@ def initial_state(
             hull=stats_for_loadout(loadout, active.get(team_of(tank_id))).max_hull,
         )
     return State(
-        tanks=tanks, scores={"red": 0, "blue": 0}, mirrored=mirrored, size=size, guilds=active
+        tanks=tanks,
+        scores={"red": 0, "blue": 0},
+        mirrored=mirrored,
+        size=size,
+        guilds=active,
+        round_limit=round_limit,
     )
 
 
@@ -461,7 +485,7 @@ def _walk(
 
 
 def _terminal(
-    number: int, hulls: dict[str, int], scores: dict[str, int]
+    number: int, hulls: dict[str, int], scores: dict[str, int], round_limit: int
 ) -> tuple[Winner | None, str | None]:
     red = sum(hulls[k] for k in TANK_IDS if team_of(k) == "red")
     blue = sum(hulls[k] for k in TANK_IDS if team_of(k) == "blue")
@@ -477,7 +501,7 @@ def _terminal(
         if scores["red"] == scores["blue"]:
             return "draw", "simultaneous_relay_target"
         return ("red" if scores["red"] > scores["blue"] else "blue"), "enemy_relay"
-    if number == ROUND_LIMIT:
+    if number == round_limit:
         for a, b, reason in (
             (scores["red"], scores["blue"], "round_limit_points"),
             (red, blue, "round_limit_hull"),
@@ -546,7 +570,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
                     events.append(
                         Event(kind="contested", team=team, reason="home_defender_present")
                     )
-    winner, verdict = _terminal(state.number, hulls, scores)
+    winner, verdict = _terminal(state.number, hulls, scores, state.round_limit)
     if verdict is not None:
         events.append(Event(kind="result", reason=verdict))
     tanks = {}
@@ -563,6 +587,7 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
             pressure=min(MAX_PRESSURE, unit.pressure - spent + regen),
         )
     following = State(
+        round_limit=state.round_limit,
         guilds=state.guilds,
         size=state.size,
         tanks=tanks,

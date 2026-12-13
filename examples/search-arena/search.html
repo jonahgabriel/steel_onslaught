@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#152328"><link rel="icon" href="data:,">
+  <title>Search arena · Steel Onslaught</title><link rel="stylesheet" href="search.css">
+  <script src="search-board.js" defer></script><script src="search.js" defer></script>
+</head>
+<body><main>
+  <header><div><p class="overline">Steel Onslaught / Freight Exchange</p><h1>Search arena</h1></div>
+    <nav><a id="kit-download" href="search-kit.zip" hidden>Download play kit</a><a id="study-link" href="study.html" hidden>Playtest results</a><a id="play-link" class="primary-link" href="play.html" hidden>Play a match</a></nav>
+  </header>
+  <p id="status" role="status">Loading replay…</p>
+  <div id="replay" hidden>
+    <div class="filters"><label>Match<select id="game"></select></label><label>Perspective<select id="perspective"><option value="red">Red squad</option><option value="blue">Blue squad</option><option value="observer">All-seeing observer</option></select></label><label id="lens-label" hidden>Contact source<select id="lens"><option value="pilot">Pilot observation</option><option value="sensor">Radius-8 comparison</option></select></label></div>
+    <div class="stage"><section class="arena" aria-label="Tactical board">
+      <div class="panel-head"><div><h2 id="state-label">Opening</h2><p id="rule-note"></p></div><span id="score" class="score"></span></div>
+      <div class="transport"><div class="transport-head"><label id="timeline-label" for="round">Round</label><a id="share">Link to this view</a></div>
+        <input type="range" id="round" min="1" max="1" aria-label="Replay round">
+        <div class="steps"><button id="prev" aria-label="Previous round">←</button><button id="auto">Play</button><button id="next" aria-label="Next round">→</button><small id="frame-note"></small></div>
+      </div>
+      <div class="map-scroll" id="map-scroll" tabindex="0" aria-label="Board viewport"><canvas id="board" role="img" aria-label="Battlefield"></canvas></div>
+      <div class="legend"><span><i class="sight"></i>In sight</span><span><i class="route"></i>Ordered route</span><span><i class="wall"></i>Wall</span><span><i class="relay"></i>Home relay · score at the rival’s</span><span><i class="ghost"></i>Last seen</span><label>Zoom<select id="zoom"><option value="1">Fit</option><option value="1.6">1.6×</option><option value="2.4">2.4×</option></select></label></div>
+    </section>
+    <aside>
+      <section class="panel"><h2 id="contact-heading">Contact log</h2><p id="contact-note"></p><div class="jumps"><button id="first-contact">First sighting</button><button id="lost-contact">Contact lost</button><button id="reacquired-contact">Reacquired</button></div><ul id="contacts-log" class="event-list"></ul></section>
+      <section class="panel"><h2 id="roster-label">Squad knowledge</h2><div id="roster"></div></section>
+      <section class="panel"><h2 id="outcome-title">Last resolution</h2><ul id="outcomes" class="event-list"></ul></section>
+      <section class="panel"><h2 id="orders-title">Locked orders</h2><ul id="orders-list" class="event-list"></ul></section>
+    </aside></div>
+  </div>
+</main></body></html>

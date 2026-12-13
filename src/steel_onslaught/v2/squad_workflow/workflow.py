@@ -99,6 +99,8 @@ class _Projection:
                 outcome = fact.payload
                 if (outcome.state.size, outcome.state.mirrored) != (state.size, state.mirrored):
                     raise ValueError("Squad outcome changed the arena size or orientation")
+                if outcome.state.round_limit != state.round_limit:
+                    raise ValueError("Squad outcome changed the round limit")
                 if outcome.state.guilds != state.guilds or any(
                     outcome.state.tanks[k].loadout != state.tanks[k].loadout for k in rules.TANK_IDS
                 ):

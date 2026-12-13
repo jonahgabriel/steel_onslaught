@@ -89,9 +89,21 @@ class Evaluation(_Contract):
     ruleset: Literal["freight-exchange.squad.v1"] = "freight-exchange.squad.v1"
     map: Literal["freight-exchange"] = "freight-exchange"
     size: rules.GridSize = rules.SIZE
+    round_limit: rules.RoundLimit = Field(
+        default=rules.ROUND_LIMIT, exclude_if=lambda value: value == rules.ROUND_LIMIT
+    )
     mirrored: StrictBool = False
     roster: FrozenMapping[rules.Loadout] = Field(default_factory=_mixed)
     guilds: FrozenMapping[rules.GuildOverlay] = Field(default_factory=dict)
+
+    def initial_state(self) -> rules.State:
+        return rules.initial_state(
+            self.roster,
+            self.mirrored,
+            size=self.size,
+            guilds=self.guilds,
+            round_limit=self.round_limit,
+        )
 
     @model_validator(mode="after")
     def _known_teams_and_tanks(self) -> Self:

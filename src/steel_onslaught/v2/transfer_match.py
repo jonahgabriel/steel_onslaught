@@ -157,9 +157,7 @@ def run_transfer_case(
     if arm.context_bytes and not sources:
         raise ValueError("A context-bearing transfer arm requires verified public sources.")
     evaluation = experiment.evaluation
-    initial = rules.initial_state(
-        evaluation.roster, evaluation.mirrored, size=evaluation.size, guilds=evaluation.guilds
-    )
+    initial = evaluation.initial_state()
     if any(
         src.case_id == case_id
         or {experiment.id, evaluation.id}.intersection(src.groups)

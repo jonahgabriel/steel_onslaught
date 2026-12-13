@@ -138,7 +138,8 @@ def _select(
         f"{shot_cost} Each completed "
         "step costs 1; gain 3 pressure next round, up to 6. Score one point per round by "
         "holding the enemy relay without a defending tank, regardless of allied tank count. "
-        "First to 3, elimination, or after round 12 points then hull decide the winner. "
+        f"First to 3, elimination, or after round {observation['board']['roundLimit']} "
+        "points then hull decide the winner. "
         "At loadout time choose each weapon; at planning time choose a destination and action. "
         f"{examples}The current map uses board.size. "
         "Use the current map and your own judgment. Return only the requested selections.\n"
@@ -309,7 +310,7 @@ def _tank_stats(state: rules.State) -> Json:
 
 
 def _battle_board(state: rules.State) -> Json:
-    board = rules.board(state.mirrored, size=state.size)
+    board = rules.board(state.mirrored, size=state.size, round_limit=state.round_limit)
     if state.guilds:
         board["baseMaxSteps"] = board.pop("maxSteps")
     return board

@@ -295,3 +295,48 @@ def test_invalid_or_overlapping_case_is_rejected_before_binding_seats(
         transfer_match.run_transfer_case(
             "no-source", baseline, arm, "red", 1, requester_factory=forbid
         )
+
+
+def test_extended_transfer_evaluation_replays_through_its_final_round() -> None:
+    arm = Arm(id="hold")
+    config = _experiment(arm).model_dump(mode="json")
+    config["evaluation"]["round_limit"] = 24
+    experiment = Experiment.model_validate(config)
+
+    def hold(prompt: str, schema: dict[str, object]) -> str:
+        observation = json.loads(prompt.rsplit("\n", 1)[-1])
+        assert observation["board"]["roundLimit"] == 24
+        assert "after round 24" in prompt
+        choices = {}
+        for tank in observation["routes"]:
+            x, y = observation["state"]["tanks"][tank]["position"]
+            choices[tank] = f"{x},{y} Hold"
+        return json.dumps(choices)
+
+    battle = transfer_match.run_transfer_case(
+        "extended", experiment, arm, "red", 1, requester_factory=lambda provider: hold
+    )
+    assert battle["board"]["roundLimit"] == len(battle["rounds"]) == 24
+    assert battle["reason"] == "round_limit_tie"
+    assert {side["modelPromptCalls"] for side in battle["seats"].values()} == {24}
+    report = {
+        "version": "squad-lab-case.v1",
+        "case_id": battle["id"],
+        "receiver_seat": "red",
+        "inputs": config,
+        "result": battle,
+        "experiment_id": experiment.id,
+        "result_sha256": hashlib.sha256(
+            json.dumps(battle, separators=(",", ":"), sort_keys=True).encode()
+        ).hexdigest(),
+    }
+    entry = transfer_context.export_transcript(report, source_seat="receiver", group_id="study")
+    (source,) = transfer_context.decode_corpora(
+        [json.dumps(transfer_context.make_corpus([entry])).encode()]
+    )
+    assert source.initial.round_limit == source.rounds[-1].number == 24
+    summary = transfer_context.build_context([source], 8192, questions=("outcomes",))
+    assert summary["excerpts"][0]["roundLimit"] == 24
+    config["evaluation"].pop("round_limit")
+    with pytest.raises(ValueError, match="frozen evaluation"):
+        transfer_context.export_transcript(report, source_seat="receiver", group_id="study")

@@ -122,11 +122,6 @@ def _codex_version() -> str:
     return version[1].decode("ascii")
 
 
-def _initial(experiment: Experiment) -> rules.State:
-    e = experiment.evaluation
-    return rules.initial_state(e.roster, e.mirrored, size=e.size, guilds=e.guilds)
-
-
 @dataclass(frozen=True)
 class PreparedCase:
     """One scheduled match with its prevalidated teacher material and provider bindings."""
@@ -183,7 +178,7 @@ def _prepare(
         manifest_hash = _sha(manifest)
         artifacts[manifest_hash] = manifest
         heldout_groups.update((exp.id, exp.evaluation.id))
-        heldout_initials.add(_digest(_initial(exp).model_dump(mode="json")))
+        heldout_initials.add(_digest(exp.evaluation.initial_state().model_dump(mode="json")))
         targets: dict[str, str] = {}
         for provider in (exp.receiver, exp.opponent):
             env = provider.endpoint_env
@@ -337,7 +332,7 @@ def _check_pilots(case: PreparedCase, result: Json) -> None:
 
 def _check_battle(case: PreparedCase, result: Json) -> None:
     _check_pilots(case, result)
-    state = _initial(case.experiment)
+    state = case.experiment.evaluation.initial_state()
     if result["id"] != case.case_id or state.model_dump(mode="json") != result["initial"]:
         raise ValueError("Case identity or frozen opening disagrees with its result.")
     for row in result["rounds"]:

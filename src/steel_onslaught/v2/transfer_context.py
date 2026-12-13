@@ -59,7 +59,7 @@ class _Source(_Wire):
     rules_version: str
     initial: rules.State
     orders: Annotated[
-        tuple[dict[str, rules.Order], ...], Field(min_length=1, max_length=rules.ROUND_LIMIT)
+        tuple[dict[str, rules.Order], ...], Field(min_length=1, max_length=rules.MAX_ROUND_LIMIT)
     ]
     winner: rules.Winner
     reason: Label
@@ -180,16 +180,13 @@ def _teacher(
             raise ValueError("Source seat and resolved pilot disagree with the frozen provider.")
         experiment_id = report.get("experiment_id")
         evaluation = Evaluation.model_validate(inputs.get("evaluation"))
-        expected_initial = rules.initial_state(
-            evaluation.roster, evaluation.mirrored, size=evaluation.size, guilds=evaluation.guilds
-        )
         if (
             not isinstance(experiment_id, str)
             or not experiment_id
             or battle.get("evaluation") != evaluation.id
         ):
             raise ValueError("Source case lacks its original experiment or evaluation group.")
-        if rules.State.model_validate(battle.get("initial")) != expected_initial:
+        if rules.State.model_validate(battle.get("initial")) != evaluation.initial_state():
             raise ValueError("Source opening differs from its frozen evaluation setup.")
         groups = (experiment_id, evaluation.id)
     elif version in ("squad-experiment.v1", "squad-experiment.v2"):
@@ -244,7 +241,7 @@ def export_transcript(
     battle, seat, name, kind, training = _teacher(report, source_seat, trial_id)
     initial = rules.State.model_validate(battle.get("initial"))
     raw_rounds = battle.get("rounds")
-    if not isinstance(raw_rounds, list) or not 1 <= len(raw_rounds) <= rules.ROUND_LIMIT:
+    if not isinstance(raw_rounds, list) or not 1 <= len(raw_rounds) <= initial.round_limit:
         raise ValueError("Expected a bounded sequence of completed public rounds.")
     public = tuple(rules.Round.model_validate(record) for record in raw_rounds)
     verified = _replay(initial, (record.orders for record in public))
@@ -353,6 +350,8 @@ def _facts(source: Transcript, question: str | None) -> Iterable[Json]:
         "size": source.initial.size,
         "mirrored": source.initial.mirrored,
     }
+    if source.initial.round_limit != rules.ROUND_LIMIT:
+        prefix["roundLimit"] = source.initial.round_limit
     if question:
         prefix["question"] = question
     if question in (None, "outcomes"):

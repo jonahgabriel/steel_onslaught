@@ -38,6 +38,8 @@ To share a single round from a finished match on the same local archive, append 
 
 **Freight Exchange** is a 2v2 experiment with square boards from 20 to 64 cells per side. The default is 20 × 20. From the game lobby, **Watch 2v2 Luna replay** plays a recorded 40 × 40 match in which Luna chose the orders for both squads. Playback works offline. Open **2v2 grid trial** from the game lobby to set the size and watch a scripted match round by round. Each tank equips a Brawler or Sniper weapon. Each side has a home relay. A team scores one point for ending a round on the **enemy** relay with no surviving defender inside it. Parking both tanks at home scores zero. Orders resolve simultaneously after every surviving tank has submitted.
 
+For a longer approach, try the **search arena**. Its 48 × 48 board masks opposing tanks behind walls or outside sensor range. Play against a scripted squad or run a fresh Luna-vs-Luna match, then replay what each squad could see when it locked its orders. [Launch the search arena](examples/search-arena/README.md)
+
 The event-chain tests send scripted orders through the local workflow. They exercise the turn without contacting a model.
 
 ```sh

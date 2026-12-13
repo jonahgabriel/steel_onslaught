@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,"><title>Play search arena · Steel Onslaught</title><link rel="stylesheet" href="search.css">
+  <script src="search-board.js" defer></script><script src="search-human.js" defer></script>
+</head>
+<body><main class="human-arena">
+  <header><div><p class="overline">Steel Onslaught / Freight Exchange</p><h1>Command Red</h1></div><nav><a href="search.html">Watch replays</a></nav></header>
+  <div class="filters live-settings">
+    <label>Arena<select id="arena-size"><option value="24">24 × 24</option><option value="48" selected>48 × 48</option></select></label>
+    <label>Squad sight<select id="sight"><option value="4">4 cells</option><option value="8" selected>8 cells</option><option value="12">12 cells</option><option value="16">16 cells</option></select></label>
+    <label>Round limit<select id="round-limit"><option value="12">12 rounds</option><option selected value="24">24 rounds</option></select></label>
+    <button id="new-match" class="primary-link">New match</button>
+  </div>
+  <p id="play-status" role="status">Preparing the arena…</p>
+  <div class="stage"><section class="arena" aria-label="Your tactical board">
+    <div class="panel-head"><div><h2 id="state-label">Red squad</h2><p id="arena-detail"></p></div><span id="score" class="score"></span></div>
+    <div class="map-controls" id="map-controls" hidden>
+      <div aria-label="Active tank" role="group" id="tank-picker"></div><button id="map-zoom" type="button" aria-pressed="false">Zoom to tank</button>
+    </div>
+    <div class="map-scroll" id="map-scroll" tabindex="0"><canvas id="board" role="img" aria-label="Your squad and its known contacts"></canvas></div>
+    <div class="legend" id="map-legend"><span><i class="sight"></i>In sight</span><span><i class="wall"></i>Wall</span><span><i class="reachable"></i>Can move</span><span><i class="relay"></i>Relay</span><span><i class="ghost"></i>Last seen</span></div>
+  </section><aside>
+    <section class="panel"><h2>Squad orders</h2><p id="play-help">Move onto Blue’s relay to score each round it has no Blue defender. First to three points wins. Both squads move before they fire.</p><div id="orders"></div><button id="submit-orders" class="primary-link" disabled>Lock orders</button><div class="replay-links"><a href="search.html" id="completed-replay" hidden>Replay this match</a><a id="download-replay" download hidden>Save replay JSON</a></div></section>
+    <section class="panel" id="last-round" hidden><h2>Last round</h2><ul class="event-list" id="last-round-events"></ul></section>
+    <section class="panel" id="knowledge-panel"><h2>Squad knowledge</h2><div id="roster"></div></section>
+  </aside></div>
+</main></body></html>
