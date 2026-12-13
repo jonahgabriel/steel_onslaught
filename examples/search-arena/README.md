@@ -38,3 +38,16 @@ uv run --frozen python examples/search-arena/build_site.py --luna \
 ```
 
 The author receives its original seat’s observations and decisions and the public match result in a fresh Luna call. The recipient receives the instruction with each order request. The referee still enforces legal orders. Open the successor replay to read **Pilot handoff**. Its `case.json` includes the exact instruction, author model, seats, predecessor ID and result digest. To play the original prompt again, run `--luna` without a predecessor.
+
+### Run the pilots with ONEX delegation
+
+The arena can send both squads’ order requests to the installed ONEX product. Each request carries only the acting squad’s observation and its current legal-order schema. To use a configured local ONEX model, run:
+
+```sh
+uv run --frozen python examples/search-arena/build_site.py --onex \
+  --onex-cli "$(command -v onex)" --output build/search-onex
+```
+
+Add `--onex-lane <declared-lane>` to dispatch through the deployed orchestrator. Automated arena games are marked as synthetic traffic and respect lane admission. A refusal ends the run and leaves its native ONEX receipt available. The published `case.json` lists the actual model, backend, run ID and correlation ID for each accepted turn. `--onex-state <directory>` can select a private receipt store outside the published site.
+
+Add `--inherit-from <finished-case.json>` and the mentor and recipient seats to delegate the post-match author call too. This handoff requires the author to be served by the same model recorded for the predecessor seat.

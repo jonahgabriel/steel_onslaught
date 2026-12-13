@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from build_view import build_case, write_json
 from handoff import author_handoff
+from onex_pilot import OnexPilot
 from scenario import run_demo
 from search_rules import Json, model_prompt
 
@@ -18,7 +19,9 @@ from steel_onslaught.v2.pilots import LUNA_MODEL, PilotError, request_luna_json
 from steel_onslaught.v2.transfer_runner import _digest
 
 
-def luna_choices(observation: Json, *, handoff: Json | None = None) -> dict[str, str]:
+def model_choices(
+    observation: Json, *, handoff: Json | None = None, onex: OnexPilot | None = None
+) -> dict[str, str]:
     instruction = (
         handoff["instruction"]
         if handoff and handoff["recipientSeat"] == observation["seat"]
@@ -26,9 +29,14 @@ def luna_choices(observation: Json, *, handoff: Json | None = None) -> dict[str,
     )
     prompt, schema = model_prompt(observation, instruction=instruction)
     print(f"Round {observation['round']} · {observation['seat']} squad choosing", flush=True)
-    answer = json.loads(request_luna_json(prompt, schema, None))
+    raw = (
+        onex.complete(prompt, schema, observation["seat"], observation["round"])
+        if onex
+        else request_luna_json(prompt, schema, None)
+    )
+    answer = json.loads(raw)
     if not isinstance(answer, dict) or not all(isinstance(v, str) for v in answer.values()):
-        raise ValueError("Luna returned an invalid squad order")
+        raise ValueError("Pilot returned an invalid squad order")
     return answer
 
 
@@ -42,11 +50,14 @@ def build(
     inherit_from: Path | None = None,
     mentor_seat: rules.Team | None = None,
     recipient_seat: rules.Team | None = None,
+    onex: OnexPilot | None = None,
 ) -> None:
     if inherit_from is None and (mentor_seat or recipient_seat):
         raise ValueError("Seat selection requires --inherit-from")
-    if inherit_from is not None and not luna:
-        raise ValueError("A prompt handoff requires --luna")
+    if inherit_from is not None and not (luna or onex):
+        raise ValueError("A prompt handoff requires --luna or --onex")
+    if onex and onex.state_root.is_relative_to(output.resolve()):
+        raise ValueError("Store private ONEX receipts outside the published site")
     rules.validate_grid_size(size)
     if round_limit not in (12, 24):
         raise ValueError("Round limit must be 12 or 24")
@@ -61,15 +72,15 @@ def build(
         if inherit_from is not None:
             mentor = mentor_seat or "red"
             handoff = author_handoff(
-                json.loads(inherit_from.read_bytes()), mentor, recipient_seat or mentor
+                json.loads(inherit_from.read_bytes()), mentor, recipient_seat or mentor, onex=onex
             )
-        if luna:
-            match_id = f"luna-{uuid4().hex}"
+        if luna or onex:
+            match_id = f"{'onex' if onex else 'luna'}-{uuid4().hex}"
             case = run_demo(
                 size,
                 sight,
-                choose_order=partial(luna_choices, handoff=handoff),
-                pilot_name=LUNA_MODEL,
+                choose_order=partial(model_choices, handoff=handoff, onex=onex),
+                pilot_name="ONEX" if onex else LUNA_MODEL,
                 match_id=match_id,
                 round_limit=round_limit,
             )
@@ -77,6 +88,14 @@ def build(
             case = run_demo(size, sight, round_limit=round_limit)
         if handoff is not None:
             case["result"]["handoff"] = handoff
+        if onex is not None:
+            case["result"]["delegations"] = onex.calls
+            for team in rules.TEAMS:
+                models = dict.fromkeys(
+                    c["model"] for c in onex.calls if c["seat"] == team and c["round"] is not None
+                )
+                case["result"]["pilots"][team] = " / ".join(models)
+        if onex or handoff is not None:
             case["resultSha256"] = _digest(case["result"])
         build_case(case, site, play_url="./play.html")
         write_json(site / "case.json", case)
@@ -87,6 +106,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--demo", action="store_true", help="Run two deterministic scripted squads")
+    mode.add_argument(
+        "--onex", action="store_true", help="Delegate both squads' orders through ONEX"
+    )
+    parser.add_argument(
+        "--onex-lane", help="Use the named deployed Kafka lane instead of in-process delegation"
+    )
+    parser.add_argument(
+        "--onex-state",
+        type=Path,
+        help="ONEX receipt directory (uses the ONEX state root by default)",
+    )
     mode.add_argument(
         "--luna", action="store_true", help="Run a new match with two signed-in Luna pilots"
     )
@@ -107,7 +137,10 @@ def main() -> None:
         "--recipient-seat", choices=("red", "blue"), help="Successor seat (defaults to mentor seat)"
     )
     parser.add_argument("--output", type=Path, required=True, help="New or empty site directory")
+    parser.add_argument("--onex-cli", help="Executable for the installed ONEX delegation CLI")
     args = parser.parse_args()
+    if (args.onex_lane or args.onex_state or args.onex_cli) and not args.onex:
+        parser.error("ONEX routing options require --onex")
     try:
         sight = None if args.sight == "open" else int(args.sight)
         build(
@@ -119,6 +152,9 @@ def main() -> None:
             inherit_from=args.inherit_from,
             mentor_seat=args.mentor_seat,
             recipient_seat=args.recipient_seat,
+            onex=OnexPilot(args.onex_lane, args.onex_state, args.onex_cli or "onex")
+            if args.onex
+            else None,
         )
     except (OSError, ValueError, PilotError) as error:
         sys.exit(str(error))

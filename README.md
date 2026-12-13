@@ -40,6 +40,8 @@ To share a single round from a finished match on the same local archive, append 
 
 For a longer approach, try the **search arena**. Its 48 × 48 board masks opposing tanks behind walls or outside sensor range. Play against a scripted squad or run a fresh Luna-vs-Luna match, then replay what each squad could see when it locked its orders. [Launch the search arena](examples/search-arena/README.md)
 
+Use `--onex` for delegated arena matches and post-match prompt handoffs. Both squads use the installed ONEX router, and the replay identifies the models that actually answered. [Run the pilots with ONEX delegation](examples/search-arena/README.md#run-the-pilots-with-onex-delegation)
+
 The event-chain tests send scripted orders through the local workflow. They exercise the turn without contacting a model.
 
 ```sh

@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
+from uuid import UUID
 
+from onex_pilot import OnexPilot
 from scenario import _views
 from search_rules import Json, legal_orders, model_prompt
 
@@ -42,13 +44,17 @@ def _prior_tactics(prior: Json, mentor: rules.Team) -> str | None:
     if (
         not isinstance(prior, dict)
         or prior.get("version") != VERSION
-        or prior.get("model") != LUNA_MODEL
+        or not isinstance(prior.get("model"), str)
         or prior.get("sourceSeat") not in rules.TEAMS
         or prior.get("recipientSeat") not in rules.TEAMS
         or not isinstance(prior.get("sourceMatch"), str)
         or not re.fullmatch(r"[A-Za-z0-9_-]+", prior["sourceMatch"])
     ):
         raise ValueError("Invalid predecessor handoff identity")
+    if prior["model"] != LUNA_MODEL:
+        if not prior["model"] or not isinstance(prior.get("delegationRunId"), str):
+            raise ValueError("Missing delegated author identity")
+        UUID(prior["delegationRunId"])
     for key in ("sourceResultSha256", "debriefPromptSha256"):
         if not isinstance(prior.get(key), str) or not re.fullmatch(r"[0-9a-f]{64}", prior[key]):
             raise ValueError("Invalid digest in predecessor handoff")
@@ -70,7 +76,7 @@ def _chosen(view: Json, orders: Mapping[str, rules.Order]) -> dict[str, str]:
     return selected
 
 
-def _debrief(case: Json, mentor: rules.Team) -> tuple[str, Json]:
+def _debrief(case: Json, mentor: rules.Team, *, delegated: bool = False) -> tuple[str, Json]:
     if not isinstance(case, dict) or case.get("version") != "search-arena-case.v1":
         raise ValueError("A full, finished search arena case is required")
     result = case.get("result")
@@ -80,7 +86,29 @@ def _debrief(case: Json, mentor: rules.Team) -> tuple[str, Json]:
     if not isinstance(match, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", match):
         raise ValueError("Invalid predecessor match ID")
     pilots = result.get("pilots")
-    if not isinstance(pilots, dict) or pilots.get(mentor) != LUNA_MODEL:
+    if not isinstance(pilots, dict):
+        raise ValueError("Missing predecessor pilots")
+    if delegated and pilots.get(mentor) != LUNA_MODEL:
+        calls = result.get("delegations")
+        if not isinstance(calls, list) or not isinstance(result.get("rounds"), list):
+            raise ValueError("The predecessor seat needs recorded ONEX planning calls")
+        order_calls = [
+            c
+            for c in calls
+            if isinstance(c, dict) and c.get("seat") == mentor and c.get("round") is not None
+        ]
+        if (
+            not order_calls
+            or [c.get("round") for c in order_calls] != list(range(1, len(result["rounds"]) + 1))
+            or any(
+                not c.get("model") or c["model"] != pilots.get(mentor) or not c.get("runId")
+                for c in order_calls
+            )
+        ):
+            raise ValueError(
+                "A single attributed predecessor model is required to write its own handoff"
+            )
+    elif pilots.get(mentor) != LUNA_MODEL:
         raise ValueError("The selected predecessor seat must have been played by Luna")
     initial = rules.State.model_validate(result.get("initial"))
     loadouts = {tank: t.loadout for tank, t in initial.tanks.items()}
@@ -170,11 +198,13 @@ def _debrief(case: Json, mentor: rules.Team) -> tuple[str, Json]:
     return identity, payload
 
 
-def author_handoff(case: Json, mentor: rules.Team, recipient: rules.Team) -> Json:
+def author_handoff(
+    case: Json, mentor: rules.Team, recipient: rules.Team, *, onex: OnexPilot | None = None
+) -> Json:
     """Request one public instruction from the same model using its verified seat history."""
     if mentor not in rules.TEAMS or recipient not in rules.TEAMS:
         raise ValueError("Expected red or blue for both handoff seats")
-    identity, payload = _debrief(case, mentor)
+    identity, payload = _debrief(case, mentor, delegated=onex is not None)
     prompt = (
         f"You are the {identity} pilot that played this finished abstract board game. "
         "Your side used independent calls, so you are receiving your seat's own decisions "
@@ -187,7 +217,14 @@ def author_handoff(case: Json, mentor: rules.Team, recipient: rules.Team) -> Jso
         "only the instruction."
         "\n" + json.dumps(payload, separators=(",", ":"))
     )
-    answer = json.loads(request_luna_json(prompt, _SCHEMA, None))
+    if onex:
+        answer = json.loads(onex.complete(prompt, _SCHEMA, mentor, None))
+        model = onex.calls[-1]["model"]
+        if model != case["result"]["pilots"][mentor]:
+            raise ValueError("ONEX routed the debrief to a different model than the predecessor")
+    else:
+        answer = json.loads(request_luna_json(prompt, _SCHEMA, None))
+        model = LUNA_MODEL
     if not isinstance(answer, dict) or set(answer) != {"instruction"}:
         raise ValueError("Luna must return exactly one tactics instruction")
     sentence = _instruction(answer["instruction"])
@@ -197,7 +234,8 @@ def author_handoff(case: Json, mentor: rules.Team, recipient: rules.Team) -> Jso
         "sourceSeat": mentor,
         "recipientSeat": recipient,
         "sourceResultSha256": case["resultSha256"],
-        "model": LUNA_MODEL,
+        "model": model,
+        **({"delegationRunId": onex.calls[-1]["runId"]} if onex else {}),
         "debriefPromptSha256": _sha(prompt.encode()),
         "instructionSha256": _sha(sentence.encode()),
         "instruction": sentence,
