@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -76,13 +77,20 @@ def test_trace_reproduces_all_events_and_joins_every_locked_order(demo: Path) ->
             assert all(node["detail"][key] == value for key, value in event.items())
 
 
-@pytest.mark.parametrize("field", ["result_sha256", "experiment_id"])
+@pytest.mark.parametrize("field", ["result_sha256", "experiment_id", "board"])
 def test_rejects_tampered_record_and_preserves_existing_site(
     demo: Path, tmp_path: Path, field: str
 ) -> None:
     (fixture,) = json.loads((demo / "season.json").read_bytes())["games"]
     wrapper = json.loads((demo / fixture["record"]).read_bytes())
-    wrapper[field] = "0" * 64
+    if field == "board":
+        wrapper["result"]["board"]["walls"] = []
+        raw = json.dumps(
+            wrapper["result"], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        wrapper["result_sha256"] = hashlib.sha256(raw.encode()).hexdigest()
+    else:
+        wrapper[field] = "0" * 64
     corrupt = tmp_path / "case.json"
     corrupt.write_text(json.dumps(wrapper), encoding="utf-8")
     output = tmp_path / "unpublished"

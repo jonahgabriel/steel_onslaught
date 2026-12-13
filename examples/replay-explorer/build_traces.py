@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from steel_onslaught.v2 import squad_rules as rules
+from steel_onslaught.v2.squad_experiment import _battle_board
 from steel_onslaught.v2.squad_workflow import OrderCommand, SquadWorkflow
 from steel_onslaught.v2.squad_workflow.models import Journal, OrderLocked, RoundResolved
 from steel_onslaught.v2.transfer_context import QUESTION_CATALOG
@@ -61,6 +62,10 @@ class Graph:
 
 def replay(case: Json) -> tuple[Journal, dict[str, Json]]:
     initial = rules.State.model_validate(case["initial"])
+    require(
+        compact(case["board"]) == compact(_battle_board(initial)),
+        "Recorded board differs from the referee board",
+    )
     match_id = case["id"]
     workflow = SquadWorkflow.create(match_id, initial)
     receipts = {}
