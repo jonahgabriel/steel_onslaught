@@ -24,7 +24,11 @@ def draw_for(data):
     side = data["side"]
     if side not in SIDES:
         raise ValueError("Choose Red or Blue")
-    return spec(seed, data["veil"]), side
+    terrain = data.get("terrain", "classic")
+    map_seed = data.get("mapSeed", 0)
+    if type(map_seed) is not int or not 0 <= map_seed < 2**32:
+        raise ValueError("Invalid map seed")
+    return spec(seed, data["veil"], terrain, map_seed), side
 
 
 def offer(draw, side):
@@ -38,6 +42,8 @@ def offer(draw, side):
         seed=draw["seed"],
         side=side,
         veil=draw["veil"],
+        terrain=draw.get("terrain", "classic"),
+        mapSeed=draw.get("mapSeed", 0),
         teams=teams,
         options=schema["properties"]["kit"]["enum"],
         rules=CFG,
@@ -212,7 +218,13 @@ class Games:
         with self.mutex:
             if url == "/api/draw":
                 draw, side = draw_for(data)
-                return offer(draw, side)
+                # Preview the actual deployment, withholding the opponent's positions.
+                board, _ = arena.opening(draw, dict.fromkeys(SIDES, CFG["kits"][0]))
+                preview = {k: board[k] for k in ("size", "walls", "east", "west")}
+                preview["starts"] = {
+                    k: cell for k, cell in board["starts"].items() if rules.team_of(k) == side
+                }
+                return offer(draw, side) | {"preview": preview}
             if url == "/api/start":
                 draw, side = draw_for(data)
                 game = Match(draw, side, data["kit"])

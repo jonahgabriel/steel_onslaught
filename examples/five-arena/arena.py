@@ -2,6 +2,7 @@
 
 import json
 
+import cover
 from draft import CFG, SIDES, fields, other, shuffle
 
 from steel_onslaught.v2 import squad_rules as rules
@@ -19,9 +20,12 @@ def unit(draw, k):
 def opening(draw, kits):
     if set(kits) != set(SIDES) or any(v not in CFG["kits"] for v in kits.values()):
         raise ValueError("Invalid equipment")
-    base = SquadTuning.model_validate(
-        dict(score_target=CFG["target"], terrain={"relay_anchor": CFG["relayAnchor"]})
-    )
+    terrain = {"relay_anchor": CFG["relayAnchor"]}
+    if draw.get("terrain", "classic") != "classic":
+        terrain.update(
+            wall_grid=cover.SIZE, west_walls=cover.walls(draw["terrain"], draw["mapSeed"])
+        )
+    base = SquadTuning.model_validate(dict(score_target=CFG["target"], terrain=terrain))
     tuning = base.evolve(update={"max_hull": base.max_hull + CFG["armor"]})
     guilds = {
         side: rules.GuildOverlay(version="squad-guild.v1", guild=t["guild"], tier=t["tier"])
@@ -33,17 +37,10 @@ def opening(draw, kits):
     board = rules.board(**options)
     raw = state.model_dump(mode="json")
     # A symmetric forward deployment on the 48-cell map. Role, not slot, fixes position.
-    placements = {
-        "Hunter": (21, 22),
-        "Brawler": (20, 25),
-        "Keeper": (17, 23),
-        "Support": (17, 26),
-        "Scout": (21, 17),
-    }
     for k, t in raw["tanks"].items():
         role = unit(draw, k)["role"]
         side = rules.team_of(k)
-        start = placements[role]
+        start = cover.STARTS[role]
         t["position"] = start if side == "red" else rules.rotate(start, size=state.size)
         if kits[side] != "Plating":
             t["hull"] -= CFG["armor"]

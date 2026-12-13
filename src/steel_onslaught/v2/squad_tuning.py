@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal, Self
 
-from pydantic import ConfigDict, Field, StrictBool, model_validator
+from pydantic import ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from steel_onslaught.immutable import ModelFrozenValidated
 from steel_onslaught.v2 import rules as duel
@@ -20,8 +20,11 @@ class Contract(ModelFrozenValidated):
 
 
 class Terrain(Contract):
-    # Coordinates on the west half of the 20-cell reference map; east is reflected.
-    west_walls: tuple[TemplateCell, ...] = (
+    # Coordinates on the west half only. Rotate them to form the east half.
+    # A 48-cell template can express individual blockers on the 5v5 board.
+    # The relay and start anchors always retain the original 20-cell scale.
+    wall_grid: StrictInt = Field(default=20, exclude_if=lambda n: n == 20)
+    west_walls: tuple[tuple[Budget, Budget], ...] = (
         (5, 5),
         (5, 6),
         (6, 6),
@@ -41,6 +44,10 @@ class Terrain(Contract):
 
     @model_validator(mode="after")
     def unique_cells(self) -> Self:
+        if self.wall_grid not in (20, 48):
+            raise ValueError("Choose a 20-cell template or 48-cell native walls.")
+        if any(x >= self.wall_grid // 2 or y >= self.wall_grid for x, y in self.west_walls):
+            raise ValueError("Each wall must be in the west half of its grid.")
         if len(set(self.west_walls)) != len(self.west_walls) or self.starts[0] == self.starts[1]:
             raise ValueError("Walls and squad starting cells must each be distinct.")
         return self

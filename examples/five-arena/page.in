@@ -498,7 +498,7 @@ function purchases(){
  const stats=D.analysis, use=stats.totals.cloak;
  $('usage').textContent='In the played pairs, removing Radar from the same positions would hide a cloaked Hunter on '+use.contacts+' turns. The opposing captain had an attack available on '+use.targetable+' of those turns and targeted the Hunter on '+use.targeted+'. Contacts also hidden by walls are excluded.';
  $('evidenceLinks').innerHTML=stats.contacts.filter(c=>c.cause==='cloak').map(c=>'<a href="#game='+c.case+'&turn='+c.turn+'&phase=lock&view='+c.side+'&unit='+c.target+'" class="tag">'+findGame(c.case).draw.seed+' · T'+c.turn+' · '+cap(c.side)+' · '+c.ordered.length+'/'+c.eligible.length+' aimed ↗</a>').join('');
- $('comparison').textContent='Captains chose Radar in '+stats.plainRadar+'/'+pairs.length+' against the standard roster and '+stats.veilRadar+'/'+pairs.length+' against Cloak. Each paired offer changed only the Hunter’s equipment. Each purchase was an independent decision. Different choices can also result from sampling variation.';
+ $('comparison').textContent='Captains chose Radar in '+stats.plainRadar+'/'+pairs.length+' against the standard roster and '+stats.veilRadar+'/'+pairs.length+' against Cloak. Each paired offer changed only the Hunter’s equipment. '+(D.heldPurchases?'Purchases came from the Classic matches. Both captains chose fresh orders.':'Each purchase was an independent decision. Different choices can also result from sampling variation.');
  $('compare').innerHTML=pairs.map(([a,b])=>{
   const buyer=a.side,played=D.games.filter(g=>g.draw.seed===a.seed);
   return '<div data-seed="'+a.seed+'" class="card'+(a.seed===game.draw.seed?' chosen':'')+'"><span class="tag">Seed '+a.seed+' · '+(played.length?(played.some(inProgress)?'In progress':'Played'):cfg.matchSeeds.includes(a.seed)?'Waiting':'Shop only')+'</span><h3 class="'+buyer+'">'+cap(buyer)+' bought '+a.kit+' → '+b.kit+'</h3>'+
@@ -521,7 +521,7 @@ function render(){
  $('pair').disabled=!pair;
  $('pair').textContent=pair?'See '+(pair.draw.veil?'Cloak':'Standard'):'No pair';
  all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)));
- $('intro').textContent=(inProgress(game)?'In progress · '+game.rounds.length+(game.rounds.length===1?' turn':' turns')+' recorded · ':'')+'Freight Exchange · '+cfg.size+' × '+cfg.size+' · '+cap(game.draw.tested)+' faces '+(game.draw.veil?'a Hunter with Cloak.':'a standard Hunter.');
+ $('intro').textContent=(inProgress(game)?'In progress · '+game.rounds.length+(game.rounds.length===1?' turn':' turns')+' recorded · ':'')+(game.draw.terrain?cap(game.draw.terrain)+' '+game.draw.mapSeed:'Freight Exchange')+' · '+cfg.size+' × '+cfg.size+' · '+cap(game.draw.tested)+' faces '+(game.draw.veil?'a Hunter with Cloak.':'a standard Hunter.');
  $('seek').max=last();$('seek').value=index;
  $('seek').setAttribute('aria-valuetext','Turn '+row().turn+' · '+phaseName[index%3]);
  $('play').textContent=timer?'Pause':index===last()?'Replay':'Play';

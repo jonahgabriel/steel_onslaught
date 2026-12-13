@@ -4,7 +4,10 @@ import argparse
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 
+import cover
 import draft
 import matches
 import pilot
@@ -19,10 +22,19 @@ def render(report):
     return template.replace("/*REPORT*/", data.replace("<", r"\u003c"))
 
 
-def prepare(directory, seeds, live):
+def prepare(directory, seeds, live, terrain=None, map_seed=None):
     """Freeze draws before any calls. Never mix different protocols in one run."""
     path = directory / "league.json"
-    desired = draft.CFG.copy()
+    desired = pilot.read(draft.ROOT / "league.json")
+    if terrain is None and map_seed is not None:
+        raise ValueError("Choose a terrain style for the map seed")
+    if terrain == "classic" and map_seed is not None:
+        raise ValueError("Classic terrain has no random seed")
+    if terrain is not None and terrain != "classic":
+        if map_seed is None:
+            raise ValueError("Choose a map seed for generated terrain")
+        cover.walls(terrain, map_seed)
+        desired.update(terrain=terrain, mapSeed=map_seed)
     if seeds is not None:
         if len(set(seeds)) != len(seeds) or not seeds:
             raise ValueError("Provide distinct seeds")
@@ -32,6 +44,9 @@ def prepare(directory, seeds, live):
 
     if path.exists():
         saved = pilot.read(path)
+        if terrain is None and "terrain" in saved:
+            cover.walls(saved["terrain"], saved["mapSeed"])
+            desired.update(terrain=saved["terrain"], mapSeed=saved["mapSeed"])
         if seeds is None:
             desired.update(seeds=saved["seeds"], matchSeeds=saved["matchSeeds"])
         pilot.check(saved == desired, "League changed. Use a fresh output directory.")
@@ -42,22 +57,90 @@ def prepare(directory, seeds, live):
     else:
         raise FileNotFoundError("No saved league. Use --live to start a trial.")
     pilot.ROOT = directory / "private"
+    draft.CFG.clear()
     draft.CFG.update(desired)
 
 
-def run(directory, seeds=None, live=False, workers=2, snapshot=False):
+def hold_purchases(source):
+    """Copy only validated shop decisions, never a turn, from the classic experiment."""
+    pilot.check("terrain" in draft.CFG, "Choose a generated map for a rematch")
+    destination = pilot.ROOT
+    if (destination / "held.json").exists():
+        pilot.check(
+            pilot.read(destination / "held.json") == shop_ids(source / "private"),
+            "Different purchases",
+        )
+        return
+    pilot.check(not destination.exists(), "Rematches require a fresh directory")
+    with TemporaryDirectory(dir=destination.parent) as tmp:
+        saved = Path(tmp) / "private"
+        saved.mkdir(mode=0o700)
+        ids = shop_ids(source / "private")
+        for draw, side in draft.jobs():
+            case = draw["id"]
+            stage = "shop-" + side
+            old = source / "private" / draft.spec(draw["seed"], draw["veil"])["id"] / stage
+            new = saved / case / stage
+            run = Path("store/runs") / ids[case][side]
+            (new / run).mkdir(parents=True)
+            for name in (
+                "accepted.json",
+                "input.json",
+                "schema.json",
+                run / "receipt.json",
+                run / "result.txt",
+            ):
+                copyfile(old / name, new / name)
+        pilot.write(saved / "held.json", ids)
+        saved.rename(destination)
+
+
+def shop_ids(root, classic=True):
+    previous = pilot.ROOT
+    pilot.ROOT = root
+    try:
+        ids = {}
+        for draw, side in draft.jobs():
+            original = draft.spec(draw["seed"], draw["veil"]) if classic else draw
+            pilot.check(draft.shop(original, side) == draft.shop(draw, side), "Changed offer")
+            record = draft.buy(original, side, False)
+            ids.setdefault(draw["id"], {})[side] = record["receipt"]["runId"]
+        return ids
+    finally:
+        pilot.ROOT = previous
+
+
+def run(
+    directory,
+    seeds=None,
+    live=False,
+    workers=2,
+    snapshot=False,
+    terrain=None,
+    map_seed=None,
+    reuse_shops=None,
+):
     pilot.check(not (live and snapshot), "Snapshots must be offline")
-    prepare(directory, seeds, live)
-    if live:
+    prepare(directory, seeds, live, terrain, map_seed)
+    if reuse_shops is not None:
+        pilot.check(live, "Reusing purchases is only available with --live")
+        hold_purchases(reuse_shops)
+    held = pilot.ROOT / "held.json"
+    if held.exists():
+        pilot.check(pilot.read(held) == shop_ids(pilot.ROOT, False), "Held purchases differ")
+    elif live:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             pending = [pool.submit(draft.buy, draw, side, True) for draw, side in draft.jobs()]
             for job in as_completed(pending):
                 job.result()
-    draws = [draft.spec(seed, veil) for seed in draft.CFG["matchSeeds"] for veil in (True, False)]
+    draws = [
+        draft.league_draw(seed, veil) for seed in draft.CFG["matchSeeds"] for veil in (True, False)
+    ]
     if snapshot:
         draws = [d for d in draws if (pilot.ROOT / d["id"] / "progress.json").is_file()]
         pilot.check(draws, "No completed turns yet")
     report = matches.run(draws, live, workers, snapshot)
+    report["heldPurchases"] = held.exists()
     report["analysis"] = evidence.summarize(report)
     html = render(report)
     public = directory / ("snapshot" if snapshot else "replay")
@@ -81,8 +164,22 @@ def main():
     )
     mode.add_argument("--live", action="store_true", help="Dispatch missing decisions via ONEX")
     args.add_argument("--workers", type=int, choices=range(1, 5), default=2)
+    args.add_argument("--terrain", choices=cover.STYLES)
+    args.add_argument("--map-seed", type=int)
+    args.add_argument(
+        "--reuse-shops", type=Path, help="Reuse validated purchases from a classic run"
+    )
     options = args.parse_args()
-    run(options.out.resolve(), options.seed, options.live, options.workers, options.snapshot)
+    run(
+        options.out.resolve(),
+        options.seed,
+        options.live,
+        options.workers,
+        options.snapshot,
+        options.terrain,
+        options.map_seed,
+        options.reuse_shops,
+    )
 
 
 if __name__ == "__main__":

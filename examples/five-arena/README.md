@@ -77,3 +77,49 @@ uv run --frozen python examples/five-arena/check_replay.py "file://$PWD/$out/rep
 
 The browser scripts check desktop and phone layouts. Run the human browser check in a
 scratch folder if you want to keep its screenshots outside the checkout.
+
+## Vary terrain while holding the roster fixed
+
+In the local lobby, select Scatter, Screens or Pockets. **Random map** draws new walls
+without rerolling the squad. The preview shows your starting cells and both relays.
+A squad seed and a map seed together reproduce a starting layout. Classic is unchanged.
+
+On the 48-cell board, Scatter places 100 separate one- or two-cell obstacles. Screens
+places 36 short straight segments. Pockets places 36 L shapes. Every generated map
+uses 140 wall cells, with the eastern half rotated from the west. Classic uses 142.
+The map generator reserves starting cells and the approaches to the relays.
+
+To screen layouts offline, start the game on a known local port and run the survey in
+another terminal. Omit the play port for a standalone report without a game link.
+
+```sh
+uv run --frozen python examples/five-arena/human.py --port 8807
+uv run --frozen python examples/five-arena/survey.py --out .onex_state/maps --play-port 8807
+```
+
+The default survey pairs each layout with Classic across four squad seeds. Both
+scripted sides receive Radar in one run and Plating in another. Twelve map seeds
+per generated style give 296 matches, including the eight Classic controls. Repeat
+`--map-seed` and `--seed` to choose your own sample. Compare contacts at the first
+lock, changed opening paths, first sight, first damage, contested turns, scoring
+and turns without hits or objective events. A changed route may reflect different
+legal choices. None of these measures establishes deliberate use of cover.
+
+### Run a controlled ONEX rematch
+
+```sh
+classic=.onex_state/first
+variant=.onex_state/rematch
+uv run --frozen python examples/five-arena/trial.py --out "$classic" --seed 42 --live
+uv run --frozen python examples/five-arena/trial.py --out "$variant" --seed 42 --live \
+  --terrain scatter --map-seed 18 --reuse-shops "$classic"
+uv run --frozen python examples/five-arena/survey.py --from-runs "$classic" "$variant" \
+  --seed 42 --out .onex_state/comparison
+```
+
+The shop sees the two rosters and the rules before deployment. With `--reuse-shops`,
+the runner requires identical offers and validates the four original purchase
+receipts. It requests every turn afresh. Captains receive their current contacts and
+legal route choices. The final offline command verifies both histories and checks the
+rosters, purchases, deployments and relays before rendering synchronized replays.
+Independent model sampling can still change an outcome.

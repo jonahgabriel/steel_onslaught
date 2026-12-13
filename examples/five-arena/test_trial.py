@@ -9,6 +9,7 @@ from uuid import uuid4
 import draft
 import pilot
 import pytest
+import survey
 import trial
 from test_pilot import make_decision, raw_record
 
@@ -20,6 +21,7 @@ def reset_configuration(monkeypatch):
     original = draft.CFG.copy()
     monkeypatch.setattr(pilot, "ROOT", pilot.ROOT)
     yield
+    draft.CFG.clear()
     draft.CFG.update(original)
 
 
@@ -115,6 +117,43 @@ def test_both_locks_replay_from_native_envelopes(tmp_path, monkeypatch):
     page = destination / "replay/index.html"
     assert page.exists() and "terminal_payload" not in page.read_text()
     assert all(g["rounds"][-1]["after"]["winner"] for g in first["games"])
+    rematch = tmp_path / "rematch"
+    with monkeypatch.context() as setup:
+        setup.setattr(pilot.subprocess, "run", delegate)
+        second = trial.run(
+            rematch, [42], True, terrain="scatter", map_seed=18, reuse_shops=destination
+        )
+    assert second["heldPurchases"]
+    assert second == trial.run(rematch)
+    assert [s["runId"] for s in second["shops"]] == [s["runId"] for s in first["shops"]]
+    original_calls = {r["runId"] for r in first["receipts"]}
+    assert all(
+        r["runId"] not in original_calls
+        for r in second["receipts"]
+        if r["stage"].startswith("round-")
+    )
+    compared = survey.from_runs([destination, rematch], 42)
+    assert compared["source"] == "ONEX" and len(compared["games"]) == 4
+    assert compared["maps"][1]["id"] == "scatter-18"
+    with pytest.raises(ValueError, match="classic run"):
+        survey.from_runs([destination, destination], 42)
     pilot.write(destination / "private/s42-veil/terminal.json", {})
     with pytest.raises(ValueError, match="Saved match differs"):
         trial.run(destination)
+
+
+def test_board_and_map_seed_frozen_for_offline_and_resumed_runs(tmp_path):
+    trial.prepare(tmp_path, [14], True, "screens", 18)
+    assert {d["terrain"] for d, _ in draft.jobs()} == {"screens"}
+    assert {d["mapSeed"] for d, _ in draft.jobs()} == {18}
+    trial.prepare(tmp_path, None, False)
+    assert draft.CFG["mapSeed"] == 18
+    for style, n in [
+        ("scatter", 18),
+        ("screens", 19),
+        ("classic", None),
+        (None, 17),
+        ("screens", None),
+    ]:
+        with pytest.raises(ValueError):
+            trial.prepare(tmp_path, [14], True, style, n)

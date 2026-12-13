@@ -25,6 +25,30 @@ def test_offer_can_be_redrawn_and_hides_shop_pick():
     assert all("kits" not in s for s in result["teams"].values())
 
 
+@pytest.mark.parametrize("terrain", ["classic", "scatter", "screens", "pockets"])
+def test_terrain_preview_matches_live_game_without_disclosing_foes(terrain):
+    games = Games()
+    config = BLUE | dict(terrain=terrain, mapSeed=52)
+    offer = post(games, "draw", **config)
+    preview = offer.pop("preview")
+    game = post(games, "start", **config)
+    assert offer == game["draw"]
+    assert offer["terrain"] == terrain
+    assert offer["mapSeed"] == (0 if terrain == "classic" else 52)
+    assert preview.pop("starts") == {k: unit["position"] for k, unit in game["own"].items()}
+    assert all(game["board"][key] == value for key, value in preview.items())
+    other = post(games, "draw", **(config | {"mapSeed": 98}))
+    assert other["teams"] == offer["teams"] and other["options"] == offer["options"]
+    assert (other["preview"]["walls"] == preview["walls"]) == (terrain == "classic")
+
+
+@pytest.mark.parametrize("seed", [-1, 2**32, True, None, "2"])
+def test_invalid_map_seed_rejected_by_preview_and_match(seed):
+    for endpoint in ("draw", "start"):
+        with pytest.raises(ValueError):
+            post(Games(), endpoint, terrain="scatter", mapSeed=seed, **BLUE)
+
+
 def test_radar_reveals_covered_hunter_without_exposing_orders():
     games = Games()
     scan = post(games, "start", **BLUE)
@@ -260,6 +284,34 @@ def browser_check():
                     page.click("#start")
                     page.wait_for_selector("#suggest")
                     assert page.evaluate("game.turn===1&&!game.winner")
+                    # Open a comparison link while the previous match can still be resumed.
+                    previous_id = page.evaluate("game.id")
+                    page.goto(url + "?terrain=screens&mapSeed=52&seed=73&side=blue&veil=yes")
+                    page.wait_for_function("offer && !busy")
+                    assert page.input_value("#terrain") == "screens"
+                    assert page.input_value("#mapSeed") == "52"
+                    assert page.input_value("#seed") == "73"
+                    assert page.input_value("#side") == "blue"
+                    assert page.is_visible("#mapPreview") and page.is_visible("#back")
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                    assert page.evaluate("game.id") == previous_id
+                    roster = page.evaluate("offer.teams")
+                    page.locator(".kit").first.click()
+                    with page.expect_response(url + "api/draw"):
+                        page.click("#rollMap")
+                    page.wait_for_function("!busy")
+                    assert page.evaluate("offer.teams") == roster
+                    assert page.evaluate("offer.seed===73 && offer.mapSeed===settings().mapSeed")
+                    assert not page.is_disabled("#start")
+                    with page.expect_response(url + "api/draw"):
+                        page.select_option("#terrain", "scatter")
+                    page.wait_for_function("!busy")
+                    preview = page.evaluate("offer.preview")
+                    page.click("#start")
+                    page.wait_for_selector("#suggest")
+                    assert page.evaluate("game.draw.terrain") == "scatter"
+                    assert page.evaluate("game.board.walls") == preview["walls"]
+                    assert page.evaluate("game.id") != previous_id
                     assert not errors, errors
                     page.close()
                     print(width, kit, turn, view["winner"], view["reason"], flush=True)

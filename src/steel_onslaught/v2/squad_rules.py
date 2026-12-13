@@ -90,11 +90,14 @@ class _Layout(NamedTuple):
 def _layout(size: int, terrain: Terrain = STANDARD.terrain) -> _Layout:
     """Rasterize the original west half and reflect it, including on odd-sized grids."""
     validate_grid_size(size)
+    grid = terrain.wall_grid
+    if grid != SIZE and grid != size:
+        raise ValueError("Native walls require a matching board size.")
     west_walls = frozenset(
         (x, y)
         for i, j in terrain.west_walls
-        for x in range(i * size // SIZE, (i + 1) * size // SIZE)
-        for y in range(j * size // SIZE, (j + 1) * size // SIZE)
+        for x in range(i * size // grid, (i + 1) * size // grid)
+        for y in range(j * size // grid, (j + 1) * size // grid)
     )
     walls = west_walls | frozenset(rotate(c, size=size) for c in west_walls)
     # Anchor each relay at its scaled grid intersection.

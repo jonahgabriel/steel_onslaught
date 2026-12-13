@@ -9,16 +9,25 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 #recap{font-size:14px;background:#20382f;color:#edfac8;border-bottom:1px solid var(--line);padding:10px 15px}#inspectMap{display:none}#orderTitle{margin-bottom:5px}#orderTitle h2{margin:0}#mapWrap,#orders{scroll-margin-top:10px}
 @media(min-width:951px) and (min-height:690px){#mapWrap{position:sticky;top:10px}#board{max-height:min(67vh,calc(100vh - 260px))}}
 @media(max-width:950px){#inspectMap{display:inline-block}#recap{font-size:13px;padding:8px 12px}}
+.setup{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:16px;align-items:center}
+#mapPreview{display:block;width:100%;max-width:256px;margin:auto;background:#0a1615;border:1px solid #436156;border-radius:8px}
+#mapInfo{margin-top:11px}.settings+.settings{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:800px){.setup{grid-template-columns:minmax(0,1fr)}}
 </style></head><body><main>
 <div class="brand">STEEL ONSLAUGHT　/　FREIGHT EXCHANGE　/　5 V 5</div>
 <header><div><h1 id="title">Squad command</h1><p id="sub">Pick a squad and a team upgrade. Your opponent uses a scripted pilot.</p></div><div class="tools"><button id="back" hidden>Resume match</button><button id="new" hidden>New match</button></div></header>
 <p role="alert" id="status" hidden></p>
 <section id="lobby">
-<div class="panel pad"><form id="draw" class="settings">
+<div class="panel pad setup"><form id="draw"><div class="settings">
 <label>Roster seed<input id="seed" required min="0" max="4294967295" type="number" step="1"></label><button type="button" id="roll">Random seed</button>
 <label>Command<select id="side"><option value="red">Red</option><option value="blue">Blue</option></select></label>
 <label>Hunter setup<select id="veil"><option value="yes">One cloak</option><option value="no">No cloak</option></select></label>
-<button type="submit">Preview teams</button></form><p class="hint">The seed fixes each side’s roles, guild and equipment offer. Both teams shop independently.</p></div>
+</div><div class="settings">
+<label>Terrain<select id="terrain"><option value="classic">Classic</option><option value="scatter">Scatter</option><option value="screens">Screens</option><option value="pockets">Pockets</option></select></label>
+<label>Map seed<input id="mapSeed" required min="0" max="4294967295" type="number" step="1" disabled placeholder="Fixed"></label>
+<button type="button" id="rollMap" disabled>Random map</button><button type="submit">Preview setup</button></div>
+<p id="mapInfo" aria-live="polite"></p><p class="hint">Changing terrain keeps both rosters and equipment offers. Dots show your starts, outlines mark relays and shaded cells block sight and shots.</p>
+</form><canvas id="mapPreview" width="480" height="480" role="img" aria-label="Map preview"></canvas></div>
 <div id="rosters" class="shopgrid"></div>
 <div class="panel pad"><div class="row"><h2>Choose one upgrade</h2><span class="badge">1 team credit</span></div><div id="kits" class="kitlist"></div><div class="row"><p id="summary"></p><button id="start" class="primary" disabled>Start match</button></div></div>
 </section>
@@ -47,20 +56,54 @@ const word=s=>s.replaceAll('_',' '),short=s=>s.replace(/(red|blue)-(\d)/g,m=>tag
 function error(text){$('status').textContent=text;$('status').hidden=!text}
 async function api(path,data){const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const r=await response.json();if(!response.ok)throw Error(r.error);return r}
 async function run(task){if(busy)return;busy=true;error('');try{await task()}catch(e){error(e.message)}finally{busy=false}}
-function settings(){return {seed:$('seed').value===''?null:Number($('seed').value),side:$('side').value,veil:$('veil').value==='yes'}}
+function settings(){return {terrain:$('terrain').value,mapSeed:$('terrain').value==='classic'?0:$('mapSeed').valueAsNumber,seed:$('seed').value===''?null:Number($('seed').value),side:$('side').value,veil:$('veil').value==='yes'}}
+function configureMap(){
+ const fixed=$('terrain').value==='classic';
+ $('mapSeed').disabled=$('rollMap').disabled=fixed;
+ if(!fixed&&!$('mapSeed').value)$('mapSeed').value=crypto.getRandomValues(new Uint32Array(1))[0];
+}
+function mapTitle(d){return cap(d.terrain)+(d.terrain==='classic'?'':' · Map '+d.mapSeed)}
+function overview(d){
+ const b=d.preview,c=$('mapPreview').getContext('2d'),step=480/b.size;
+ c.fillStyle='#0a1615';c.fillRect(0,0,480,480);
+ c.fillStyle='#809c8a';
+ for(const [x,y] of b.walls)c.fillRect(x*step,y*step,step,step);
+ c.lineWidth=2.5;
+ for(const area of ['west','east']){
+  c.strokeStyle=col[area==='west'?'red':'blue'];
+  for(const [x,y] of b[area])c.strokeRect(x*step,y*step,step,step);
+ }
+ c.fillStyle=col[d.side];
+ for(const [x,y] of Object.values(b.starts)){
+  c.beginPath();c.arc((x+.5)*step,(y+.5)*step,step*.52,0,Math.PI*2);c.fill();
+ }
+ const summary=mapTitle(d)+' · '+b.size+' × '+b.size+' · '+b.walls.length+' cover cells';
+ $('mapInfo').textContent=summary;
+ $('mapPreview').setAttribute('aria-label',summary+' with five '+d.side+' starts and two relays');
+}
 function guild(s){return cap(s.guild)+' +'+s.tier}
-function offerChanged(){chosen='';for(const b of $('kits').children)b.setAttribute('aria-pressed','false');$('start').disabled=true;$('summary').textContent='Preview the updated teams before choosing an upgrade.'}
+function offerChanged(){chosen='';for(const b of $('kits').children)b.setAttribute('aria-pressed','false');$('start').disabled=true;$('summary').textContent='Preview the new setup before choosing an upgrade.'}
 function roster(side){const squad=offer.teams[side],cfg=offer.rules;return '<div class="panel pad"><div class="row"><h2 class="'+side+'">'+cap(side)+' · '+(side===offer.side?'You':'Scripted')+'</h2><b>'+guild(squad)+'</b></div><p class="hint">'+(squad.guild==='courier'?'Brawlers gain '+squad.tier+' movement and lose '+squad.tier+' hull.':'Snipers pay '+squad.tier+' less to attack and lose '+squad.tier+' hull.')+'</p><div class="table">'+Object.entries(squad.units).map(([k,t])=>'<div class="roster"><b>'+tag(k)+' · '+t.role+'</b><span>'+cap(t.loadout)+'</span><span class="'+(t.cloak?'cloak':'')+'">'+(t.cloak?'◌ Cloak':t.role==='Scout'?'+'+cfg.scoutExtra+' sight':t.role==='Support'?'+'+cfg.supportRegen+' regen':'Standard')+'</span></div>').join('')+'</div></div>'}
 function showRules(cfg){$('rules').textContent='Occupy the opposing relay for one point at the end of each turn. A defender on that relay blocks the point. Reach '+cfg.target+' points or eliminate the opposing squad. At turn '+cfg.roundLimit+' compare relay points, then total remaining hull. Vision extends '+cfg.sight+' clear steps, scouts add '+cfg.scoutExtra+', radar covers '+cfg.radarRadius+' and cloak breaks within '+cfg.breakRange+'. Support reaches '+cfg.supportRadius+' steps.'}
-async function preview(random=false){const data=settings();if(random)data.seed=null;offer=await api('draw',data);chosen='';$('seed').value=offer.seed;$('side').value=offer.side;$('veil').value=offer.veil?'yes':'no';showRules(offer.rules);
+async function preview(random=false){
+ const data=settings();
+ if(random)data.seed=null;
+ const keep=offer&&data.seed===offer.seed&&data.side===offer.side&&data.veil===offer.veil?chosen:'';
+ offer=await api('draw',data);chosen='';overview(offer);$('seed').value=offer.seed;$('side').value=offer.side;$('veil').value=offer.veil?'yes':'no';showRules(offer.rules);
 $('rosters').innerHTML=roster(offer.side)+roster(other(offer.side));$('kits').replaceChildren();const c=offer.rules;
-for(const k of offer.options){const text={Plating:'Start with '+c.armor+' extra hull on every tank.',Capacitor:'Recover '+c.capacitor+' more pressure per turn, up to six.',Radar:'See through cover and cloak within '+c.radarRadius+' steps of any ally.'}[k];const btn=button(k,'kit',()=>{if(!sameSettings())return offerChanged();chosen=k;for(const b of $('kits').children)b.setAttribute('aria-pressed',String(b===btn));$('summary').textContent=cap(offer.side)+' · '+chosen+' · 1 of 1 credit';$('start').disabled=false});btn.setAttribute('aria-pressed','false');btn.append(el('small',text));$('kits').append(btn)}$('start').disabled=true;$('summary').textContent='Spend one credit for the whole squad.'}
-function sameSettings(){const s=settings();return s.seed===offer.seed&&s.side===offer.side&&s.veil===offer.veil}
+for(const k of offer.options){const text={Plating:'Start with '+c.armor+' extra hull on every tank.',Capacitor:'Recover '+c.capacitor+' more pressure per turn, up to six.',Radar:'See through cover and cloak within '+c.radarRadius+' steps of any ally.'}[k];const btn=button(k,'kit',()=>{if(!sameSettings())return offerChanged();chosen=k;for(const b of $('kits').children)b.setAttribute('aria-pressed',String(b===btn));$('summary').textContent=cap(offer.side)+' · '+chosen+' · 1 of 1 credit';$('start').disabled=false});btn.setAttribute('aria-pressed','false');btn.append(el('small',text));$('kits').append(btn)}$('start').disabled=true;$('summary').textContent='Spend one credit for the whole squad.';
+if(keep)$('kits').children[offer.options.indexOf(keep)].click()}
+function sameSettings(){const s=settings();return s.seed===offer.seed&&s.side===offer.side&&s.veil===offer.veil&&s.terrain===offer.terrain&&s.mapSeed===offer.mapSeed}
 function el(type,text){const n=document.createElement(type);n.textContent=text;return n}
 function button(text,cls,click){const b=el('button',text);b.className=cls;b.type='button';b.onclick=click;return b}
 function showLobby(){stop();$('match').hidden=true;$('lobby').hidden=false;$('back').hidden=!game;$('new').hidden=true;$('title').textContent='Squad command';$('sub').textContent='Pick a squad and a team upgrade. Your opponent uses a scripted pilot.'}
-function startMatch(data){game=data;$('side').value=data.draw.side;$('veil').value=data.draw.veil?'yes':'no';sessionStorage.setItem('steel-five',game.id);queued={};active=Object.keys(game.own||{})[0];hover=null;index=game.rounds?.length||0;stop();showMatch()}
-function showMatch(){const d=game.draw;$('match').hidden=false;$('lobby').hidden=true;$('back').hidden=true;$('new').hidden=false;$('title').textContent=(game.winner?'Match replay':cap(d.side)+' command');$('sub').textContent='Seed '+d.seed+' · '+guild(d.teams[d.side])+' · '+game.kit+' · '+(game.winner?'Full referee view':'Scripted opponent · score on the '+game.board.enemyRelays[d.side]+' relay');showRules(d.rules);paint()}
+function startMatch(data){
+ game=data;
+ $('seed').value=data.draw.seed;
+ $('terrain').value=data.draw.terrain;
+ $('mapSeed').value=data.draw.terrain==='classic'?'':data.draw.mapSeed;
+ configureMap();$('side').value=data.draw.side;$('veil').value=data.draw.veil?'yes':'no';sessionStorage.setItem('steel-five',game.id);queued={};active=Object.keys(game.own||{})[0];hover=null;index=game.rounds?.length||0;stop();showMatch()}
+function showMatch(){const d=game.draw;$('match').hidden=false;$('lobby').hidden=true;$('back').hidden=true;$('new').hidden=false;$('title').textContent=(game.winner?'Match replay':cap(d.side)+' command');$('sub').textContent='Seed '+d.seed+' · '+mapTitle(d)+' · '+guild(d.teams[d.side])+' · '+game.kit+' · '+(game.winner?'Full referee view':'Scripted opponent · score on the '+game.board.enemyRelays[d.side]+' relay');showRules(d.rules);paint()}
 function log(items){$('log').replaceChildren(...items.map(t=>el('li',t)));$('events').hidden=!items.length}
 function describeEvents(r){const items=[];for(const e of r.events){if(e.kind==='shot')items.push(tag(e.tank_id)+' → '+tag(e.target)+' · '+(e.amount?'hit for '+e.amount:word(e.reason)));else if(e.kind==='score')items.push(cap(e.team)+' earned one point');else if(e.kind==='contested')items.push(cap(e.team)+' was denied a point');else if(e.kind==='destroyed')items.push(tag(e.tank_id)+' disabled');else if(e.kind==='stop')items.push(tag(e.tank_id)+' stopped · '+word(e.reason));else if(['support','capacitor'].includes(e.kind))items.push(tag(e.target)+' recovered '+e.amount+' pressure from '+e.kind)}return items}
 function replayRow(){return game.rounds[Math.max(0,index-1)]}
@@ -144,12 +187,29 @@ function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
 function seek(n){index=Math.max(0,Math.min(game.rounds.length,n));paint();if(index===game.rounds.length)stop()}
 $('play').onclick=()=>{if(timer)return stop();if(index===game.rounds.length)seek(0);$('play').textContent='Pause';timer=setInterval(()=>seek(index+1),1550)};
 $('prev').onclick=()=>{stop();seek(index-1)};$('next').onclick=()=>{stop();seek(index+1)};$('seek').oninput=()=>{stop();seek(+$('seek').value)};
-$('save').onclick=()=>{if(!game?.winner)return;const {id,...data}=game;const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='steel-five-'+game.draw.seed+'-'+game.draw.side+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
-$('draw').onsubmit=e=>{e.preventDefault();run(()=>preview())};$('roll').onclick=()=>run(()=>preview(true));$('side').onchange=$('veil').onchange=()=>run(()=>preview());$('seed').oninput=offerChanged;
+$('save').onclick=()=>{if(!game?.winner)return;const {id,...data}=game;const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='steel-five-'+game.draw.seed+'-'+game.draw.side+'-'+game.draw.terrain+'-'+game.draw.mapSeed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('draw').onsubmit=e=>{e.preventDefault();run(()=>preview())};$('roll').onclick=()=>run(()=>preview(true));$('side').onchange=$('veil').onchange=()=>run(()=>preview());$('seed').oninput=$('mapSeed').oninput=offerChanged;
+$('terrain').onchange=()=>{configureMap();run(()=>preview())};
+$('rollMap').onclick=()=>run(()=>{$('mapSeed').value='';configureMap();return preview()});
 $('start').onclick=()=>{if(chosen&&sameSettings())run(async()=>{const data=await api('start',{...settings(),kit:chosen});full=false;startMatch(data);scrollTo(0,0)})};
 $('new').onclick=()=>run(async()=>{showLobby();await preview(true);scrollTo(0,0)});$('back').onclick=()=>showMatch();$('zoom').onclick=()=>{full=!full;draw()};
 $('suggest').onclick=()=>{queued={...game.suggested,...queued};hover=null;paint()};
 $('wait').onclick=()=>{queued=Object.fromEntries(Object.entries(game.actions).map(([k,orders])=>[k,Object.keys(orders).find(x=>x.startsWith('Wait '))]));hover=null;paint()};
 $('lock').onclick=()=>run(async()=>{const data=await api('lock',{id:game.id,turn:game.turn,orders:queued});startMatch(data);scrollTo(0,0)});
-showLobby();run(async()=>{const id=sessionStorage.getItem('steel-five');if(id){let data;try{data=await api('current',{id})}catch{sessionStorage.removeItem('steel-five')}if(data){startMatch(data);return}}await preview(true)});
+showLobby();run(async()=>{
+ const id=sessionStorage.getItem('steel-five');
+ if(id){try{startMatch(await api('current',{id}))}catch{sessionStorage.removeItem('steel-five')}}
+ const q=new URLSearchParams(location.search);
+ if(q.has('terrain')){
+  showLobby();
+  for(const key of ['terrain','veil','side']){
+   if([...$(key).options].some(o=>o.value===q.get(key)))$(key).value=q.get(key);
+  }
+  for(const key of ['seed','mapSeed']){
+   const n=q.get(key);if(n&&/^\d+$/.test(n)&&Number(n)<2**32)$(key).value=n;
+  }
+  configureMap();await preview();
+  history.replaceState(null,'',location.pathname);
+ }else if(!game)await preview(true);
+});
 </script></body></html>

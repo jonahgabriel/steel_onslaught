@@ -10,7 +10,7 @@ def _pairs(shops):
         if not row["tested"]:
             continue
         seed, side, draw = row["seed"], row["side"], row["draw"]
-        if draw != draft.spec(seed, draw["veil"]) or side != draw["tested"]:
+        if draw != draft.league_draw(seed, draw["veil"]) or side != draw["tested"]:
             raise ValueError("Mismatched shop draw")
         pair = purchases.setdefault(seed, dict(seed=seed, side=side))
         key = "veil" if draw["veil"] else "plain"
