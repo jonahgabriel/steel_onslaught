@@ -49,15 +49,16 @@ td.barCell{background-image:linear-gradient(to right,#94bc721c var(--fill),trans
 #launchRow{justify-content:flex-start;margin-top:11px;color:var(--soft);font-size:13px}
 @media(max-width:860px){main{padding:15px 18px 32px}.board{height:clamp(280px,38vw,335px)}.head{padding:9px 10px;font-size:14px}.score{font-size:13px;gap:9px}.caption{padding:9px 10px}}
 @media(max-width:680px){
- main{padding:13px 12px 35px}.cluster{gap:7px}.selectors{display:grid;width:100%;grid-template-columns:1.1fr 1fr .95fr}
- .selectors select{padding-inline:5px}#boards{grid-template-columns:minmax(0,1fr);gap:8px}
+ main{padding:13px 12px 35px}.cluster{gap:7px}.selectors{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .selectors label{min-width:0}.selectors label:last-child{grid-column:1/-1}
+ .selectors select{padding-inline:5px;width:100%}#boards{grid-template-columns:minmax(0,1fr);gap:8px}
  .board{height:clamp(212px,31vh,300px)}.caption{font-size:13px;min-height:0;padding:6px 10px}.caption p{font-size:12px;margin-top:1px}
  .bar{display:grid;grid-template-columns:auto auto auto 1fr auto;position:sticky;top:3px;z-index:3;padding:6px;gap:4px}
  #seek{grid-row:2;grid-column:1/-1;width:100%;margin:4px 0}#play{width:59px}.bar button{min-height:33px;padding:6px}
  .number{font-size:12px;min-width:0}header{padding:14px 0 12px}h2{font-size:20px}.line p{font-size:13px}
  th,td{padding-inline:9px}th button,table{font-size:13px}.tag{font-size:11px}.insight{font-size:14px}
 }
-@media(max-width:390px){.selectors{grid-template-columns:1fr 1fr}.selectors label:first-child{grid-column:1/-1}.bar button{font-size:12px;padding-inline:5px}.head{gap:4px}}
+@media(max-width:390px){.bar button{font-size:12px;padding-inline:5px}.head{gap:4px}}
 </style></head>
 <body><main>
 <nav><span class="tag mint">Steel Onslaught　/　5 vs 5</span><a href="#study">Compare layouts ↓</a></nav>
