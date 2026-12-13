@@ -22,3 +22,34 @@ uv run --frozen python -m http.server 8775 --bind 127.0.0.1 --directory build/my
 ```
 
 The builder checks the recorded result digest and replays the archived orders through `SquadWorkflow`. Each resolved round must match the recording. Pilot receipt data, optional briefing questions, selected public excerpts and referee events come from the case. Order-lock and resolution IDs are reconstructed by the workflow. Relationship labels identify required locks, recorded input and output, and dependencies derived from game rules. Model-backed seats show their saved planning receipts. Scripted seats show the deterministic policy. Opening a replay uses only the output directory.
+
+## Compare encounters across seasons
+
+Build the offline rematch demo and open its match list.
+
+```sh
+uv run --frozen python examples/replay-explorer/build_site.py --rematch-demo --output build/rematches
+uv run --frozen python -m http.server 8775 --bind 127.0.0.1 --directory build/rematches
+```
+
+Choose **Compare rematches**. These two demonstration seasons use scripted pilots. Rook and Ivy swap starting sides. Rook changes its first tank from a brawler to a sniper for its return game. Select Rook and choose **First changed order**. Its openings line up after rotating the board. In round two its brawler advances four squares and holds fire, while its new sniper advances two and attacks Ivy’s first tank. Follow either order into the original replay. The conditions table shows which recorded differences in the build, board, rules and briefing accompany the orders.
+
+For your own games, provide the completed case files and a JSON manifest identifying each competitor across its encounters. At least one pair must have met twice. Use the case file’s `case_id` as the game ID and keep each competitor’s identity stable across seat or build changes.
+
+```json
+{
+  "version": 1,
+  "matches": [
+    {"game": "<first-case-id>", "season": "Spring", "red": "rook", "blue": "ivy"},
+    {"game": "<return-case-id>", "season": "Summer", "red": "ivy", "blue": "rook"}
+  ]
+}
+```
+
+```sh
+uv run --frozen python examples/replay-explorer/build_site.py \
+  --case first.json --case return.json \
+  --rematch-manifest competitors.json --output build/meetings
+```
+
+The manifest supplies league identities and season labels. Recordings supply the actual pilots, tank builds, orders, outcomes, and available briefing evidence. Entries follow manifest order, including fixtures played in parallel.

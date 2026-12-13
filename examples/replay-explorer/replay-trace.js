@@ -251,7 +251,24 @@
         fact("Step", d.step);
         fact("Result", d.reason);
       }
+      const archiveEvidence = graph.archiveEvidenceVersion === "head-to-head-receipts.v1";
+      if (archiveEvidence) {
+        if (Number.isInteger(d.rematchArchiveBytes)) {
+          fact("Rematch archive", d.rematchArchiveBytes.toLocaleString() + " bytes");
+          fact("Opened meetings", d.openedHeadToHeadGames?.join(", ") || "None");
+        }
+        if (node.kind === "briefing" && Array.isArray(d.selected)) {
+          fact("Opened meetings", d.selected.join(", ") || "None");
+        }
+      }
       if (summary.childElementCount) contents.append(summary);
+      if (archiveEvidence && typeof d.request === "string" &&
+          d.request.startsWith("archive-evidence/" + graph.caseId + "/") &&
+          /^archive-evidence\/[a-f0-9]{64}\/(?:red-choice|blue-choice|r\d+-(?:red|blue))\.json$/.test(d.request)) {
+        const raw = el("a", "", "Read submitted request and answer");
+        raw.href = d.request;
+        contents.append(raw);
+      }
       const facts = toggle("Node data", "rt-data");
       facts.append(el("pre", "", JSON.stringify(node.detail, null, 2)));
       for (const direction of ["from","to"]) {
