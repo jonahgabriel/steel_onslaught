@@ -11,6 +11,7 @@ from typing import Any, Final, Literal
 from steel_onslaught.match.composition import build_event_factory
 from steel_onslaught.v2 import squad_rules as rules
 from steel_onslaught.v2.pilots import LUNA_MODEL, PilotError, request_luna_json
+from steel_onslaught.v2.squad_tuning import STANDARD, SquadTuning
 from steel_onslaught.v2.squad_workflow import OrderCommand, SquadWorkflow
 
 type Json = dict[str, Any]
@@ -50,7 +51,7 @@ def _scripted(seat: rules.Team) -> Plan:
         for tank_id in (k for k in state.living if rules.team_of(k) == seat):
             best = rules.Order(path=(), action="Hold")
             unit = state.tanks[tank_id]
-            gun = rules.weapon_for(unit.loadout)
+            gun = rules.weapon_for(unit.loadout, state.tuning)
             attack_cost = rules.stats_for(state, tank_id).attack_cost
             relay = rules.enemy_relay(state, tank_id)
             high = float("-inf")
@@ -62,13 +63,12 @@ def _scripted(seat: rules.Team) -> Plan:
                 if end in reserved or any(cell in occupied for cell in path):
                     score -= 12
                 order = rules.Order(path=path, action="Hold")
-                if len(path) + attack_cost <= unit.pressure:
+                if len(path) * state.tuning.step_cost + attack_cost <= unit.pressure:
                     targets = [
                         k
                         for k in enemies
                         if gun.reaches(_distance(end, state.tanks[k].position))
-                        and rules.first_blocker(end, state.tanks[k].position, size=state.size)
-                        is None
+                        and rules.shot_blocker(state, end, state.tanks[k].position) is None
                     ]
                     if targets:
                         target = min(targets, key=lambda k: state.tanks[k].hull)
@@ -113,12 +113,13 @@ def _select(
             tank: {"type": "string", "enum": list(labels)} for tank, labels in allowed.items()
         },
     }
+    tuning = SquadTuning.model_validate(observation["board"].get("tuning", {}))
     shot_cost = (
         "Use each tank's tankStats: max_steps is its route limit, max_hull is its starting hull, "
         "and attack_cost is the pressure to fire in addition to movement. "
         "The board's baseMaxSteps gives the neutral route limit."
         if "tankStats" in observation
-        else "Attack costs 3 pressure plus movement."
+        else f"Attack costs {tuning.attack_cost} pressure plus movement."
     )
     examples = (
         "The prior_games block contains public facts from earlier games on separate "
@@ -130,16 +131,21 @@ def _select(
         "Their coordinates use historyGridSize. "
     )
     prior = f"<prior_games>\n{context_text}\n</prior_games>\n" if context_text else ""
+    cap = observation["board"]["roundLimit"]
+    # Preserve the instructions used to collect the existing neutral prompt corpus.
+    combat_rules = (
+        "A wall or a distance outside a weapon's band stops a hit. "
+        f"{shot_cost} Each completed step costs 1; gain 3 pressure next round, up to 6. "
+        "Score one point per round by holding the enemy relay without a defending tank, "
+        f"regardless of allied tank count. First to 3, elimination, or after round {cap} "
+        "points then hull decide the winner."
+        if tuning == STANDARD
+        else f"{shot_cost} {tuning.brief(cap)}"
+    )
     prompt = (
         "Command your team in the abstract board game Freight Exchange. "
         "Choose one legal option for each named tank. Coordinates [x,y] count from the top left. "
-        "Tanks move simultaneously then fire at named enemies. A wall or a distance outside "
-        "a weapon's band stops a hit. "
-        f"{shot_cost} Each completed "
-        "step costs 1; gain 3 pressure next round, up to 6. Score one point per round by "
-        "holding the enemy relay without a defending tank, regardless of allied tank count. "
-        f"First to 3, elimination, or after round {observation['board']['roundLimit']} "
-        "points then hull decide the winner. "
+        f"Tanks move simultaneously then fire at named enemies. {combat_rules} "
         "At loadout time choose each weapon; at planning time choose a destination and action. "
         f"{examples}The current map uses board.size. "
         "Use the current map and your own judgment. Return only the requested selections.\n"
@@ -158,9 +164,9 @@ def _select(
     return {k: str(answers[k]) for k in allowed}
 
 
-def _weapon_info() -> Json:
+def _weapon_info(tuning: SquadTuning = STANDARD) -> Json:
     loadouts: tuple[rules.Loadout, ...] = ("brawler", "sniper")
-    return {k: rules.weapon_for(k).model_dump(mode="json") for k in loadouts}
+    return {k: rules.weapon_for(k, tuning).model_dump(mode="json") for k in loadouts}
 
 
 def _outcome(winner: str, seat: rules.Team) -> str:
@@ -202,14 +208,14 @@ def _luna_plan(
         enemies = [k for k in state.living if rules.team_of(k) != seat]
         for tank_id in (k for k in state.living if rules.team_of(k) == seat):
             unit = state.tanks[tank_id]
-            gun = rules.weapon_for(unit.loadout)
+            gun = rules.weapon_for(unit.loadout, state.tuning)
             attack_cost = rules.stats_for(state, tank_id).attack_cost
             menu: dict[str, rules.Order] = {}
             routes[tank_id] = []
             for end, path in rules.reachable(state, tank_id).items():
                 prefix = f"{end[0]},{end[1]}"
                 menu[f"{prefix} Hold"] = rules.Order(path=path, action="Hold")
-                if len(path) + attack_cost <= unit.pressure:
+                if len(path) * state.tuning.step_cost + attack_cost <= unit.pressure:
                     for enemy in enemies:
                         menu[f"{prefix} Attack {enemy}"] = rules.Order(
                             path=path, action="Attack", target=enemy
@@ -222,10 +228,7 @@ def _luna_plan(
                             enemy
                             for enemy in enemies
                             if gun.reaches(_distance(end, state.tanks[enemy].position))
-                            and rules.first_blocker(
-                                end, state.tanks[enemy].position, size=state.size
-                            )
-                            is None
+                            and rules.shot_blocker(state, end, state.tanks[enemy].position) is None
                         ],
                     }
                 )
@@ -240,7 +243,7 @@ def _luna_plan(
             "board": _battle_board(state),
             "historyGridSize": HISTORY_GRID_SIZE if history else None,
             "selectionGridSize": selection_grid_size,
-            "weapons": _weapon_info(),
+            "weapons": _weapon_info(state.tuning),
             "routes": routes,
             "history": history,
             "currentMatchCompletedRounds": completed,
@@ -257,8 +260,10 @@ def _luna_plan(
     return choose
 
 
-def _battle(match_id: str, initial: rules.State, plans: Mapping[rules.Team, Plan]) -> Json:
-    workflow = SquadWorkflow.create(match_id, initial)
+def _battle(
+    match_id: str, initial: rules.State, plans: Mapping[rules.Team, Plan], *, rewind_window: int = 0
+) -> Json:
+    workflow = SquadWorkflow.create(match_id, initial, rewind_window_rounds=rewind_window)
     prior: dict[rules.Team, list[Json]] = {"red": [], "blue": []}
     view = workflow.view()
     while view["status"] == "playing":
@@ -310,7 +315,9 @@ def _tank_stats(state: rules.State) -> Json:
 
 
 def _battle_board(state: rules.State) -> Json:
-    board = rules.board(state.mirrored, size=state.size, round_limit=state.round_limit)
+    board = rules.board(
+        state.mirrored, size=state.size, round_limit=state.round_limit, tuning=state.tuning
+    )
     if state.guilds:
         board["baseMaxSteps"] = board.pop("maxSteps")
     return board

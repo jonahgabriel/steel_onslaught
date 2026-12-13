@@ -23,6 +23,16 @@
       <div class="legend"><span><i class="sight"></i>In sight</span><span><i class="route"></i>Ordered route</span><span><i class="wall"></i>Wall</span><span><i class="relay"></i>Home relay · score at the rival’s</span><span><i class="ghost"></i>Last seen</span><label>Zoom<select id="zoom"><option value="1">Fit</option><option value="1.6">1.6×</option><option value="2.4">2.4×</option></select></label></div>
     </section>
     <aside>
+      <details id="replay-rules" class="panel" hidden><summary>Match rules</summary>
+        <p id="rules-id"></p><pre id="rules-document"></pre>
+        <a id="rules-download" download="freight-exchange-rules.json">Save these rules</a>
+      </details>
+      <section id="fork-panel" class="panel" hidden><h2>UNDO replay</h2><p id="fork-note"></p>
+        <button id="fork-watch" type="button">Compare as observer</button>
+        <div id="fork-compare" hidden><label>After round <select id="fork-round"></select></label>
+          <h3>Original timeline</h3><canvas id="fork-old-map" role="img" aria-label="Original round outcome"></canvas><p id="fork-old"></p>
+          <h3>Revised timeline</h3><canvas id="fork-new-map" role="img" aria-label="Revised round outcome"></canvas><p id="fork-new"></p>
+        </div></section>
       <section id="handoff" class="panel" hidden><h2>Pilot handoff</h2><p id="handoff-seats"></p><p id="handoff-instruction"></p></section>
       <section class="panel"><h2 id="contact-heading">Contact log</h2><p id="contact-note"></p><div class="jumps"><button id="first-contact">First sighting</button><button id="lost-contact">Contact lost</button><button id="reacquired-contact">Reacquired</button></div><ul id="contacts-log" class="event-list"></ul></section>
       <section class="panel"><h2 id="roster-label">Squad knowledge</h2><div id="roster"></div></section>

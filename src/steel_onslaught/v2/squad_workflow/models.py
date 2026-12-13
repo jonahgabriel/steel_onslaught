@@ -60,7 +60,23 @@ class RoundResolved(Wire):
     payload: rules.Round
 
 
-Fact = Annotated[OrderLocked | RoundResolved, Field(discriminator="kind")]
+REWIND_CARRIER = "red-2"
+
+
+class RewindPoint(Wire):
+    round: Annotated[StrictInt, Field(ge=1)]
+    tank_id: Literal["red-2"] = "red-2"
+
+
+class RewindSpent(Wire):
+    kind: Literal["rewind_spent"] = "rewind_spent"
+    event_id: str
+    # The replaced head and the checkpoint immediately before the revised round.
+    caused_by: tuple[str, str]
+    payload: RewindPoint
+
+
+Fact = Annotated[OrderLocked | RoundResolved | RewindSpent, Field(discriminator="kind")]
 
 
 class Journal(Wire):
@@ -68,6 +84,7 @@ class Journal(Wire):
     match_id: Key
     initial: rules.State
     records: tuple[Fact, ...] = ()
+    rewind_window_rounds: StrictInt = Field(default=0, ge=0, exclude_if=lambda v: v == 0)
 
 
 class Prior(Wire):

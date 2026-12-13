@@ -6,6 +6,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import Any
 
+from ruleset import SearchRuleset
 from search_rules import observe, select_orders
 
 from steel_onslaught.v2 import squad_rules as rules
@@ -18,15 +19,7 @@ SEATS: tuple[rules.Team, ...] = ("red", "blue")
 
 
 def initial_state(size: int, *, round_limit: int = rules.ROUND_LIMIT) -> rules.State:
-    return rules.initial_state(
-        {"red-1": "sniper", "red-2": "brawler", "blue-1": "sniper", "blue-2": "sniper"},
-        size=size,
-        round_limit=round_limit,
-        guilds={
-            "red": rules.GuildOverlay(version="squad-guild.v1", guild="courier", tier=2),
-            "blue": rules.GuildOverlay(version="squad-guild.v1", guild="foundry", tier=2),
-        },
-    )
+    return SearchRuleset(size=size, round_limit=round_limit).initial_state()
 
 
 def _distances(board: Json, goals: set[rules.Cell]) -> dict[rules.Cell, int]:
@@ -119,11 +112,16 @@ def replay_case(
     *,
     pilots: dict[str, str],
     variant: str | None = None,
+    profile: SearchRuleset | None = None,
 ) -> Json:
     """Package a completed canonical battle with the information available at each lock."""
     if result["id"] != match_id or result["winner"] is None or not result["rounds"]:
         raise ValueError("Expected a finished battle with the requested match ID")
     initial = rules.State.model_validate(result["initial"])
+    if profile is None:
+        profile = SearchRuleset.from_opening(initial, sight, result.get("rewindWindowRounds", 0))
+    if profile.sight != sight or profile.initial_state() != initial:
+        raise ValueError("Replay opening differs from its recorded ruleset.")
     states = [initial, *(rules.State.model_validate(row["state"]) for row in result["rounds"][:-1])]
     views = _views(states, sight)
     sensor_views = views if sight == 8 else _views(states, 8)
@@ -133,6 +131,8 @@ def replay_case(
         variant = f"{scale}-{visibility}"
     result = {
         **result,
+        "ruleset": profile.document(),
+        "rulesetSha256": profile.fingerprint(),
         "pilots": pilots,
         "board": _battle_board(initial),
         "boardSize": initial.size,
@@ -170,8 +170,13 @@ def run_demo(
     choose_order: Chooser = choose,
     pilot_name: str = "scripted",
     match_id: str = "search-demo",
+    profile: SearchRuleset | None = None,
 ) -> Json:
-    initial = initial_state(size, round_limit=round_limit)
+    profile = profile or SearchRuleset(size=size, sight=sight, round_limit=round_limit)
+    initial = profile.initial_state()
+    sight = profile.sight
     plans = {seat: _plan(seat, sight, choose_order) for seat in SEATS}
-    result = _battle(match_id, initial, plans)
-    return replay_case(match_id, sight, result, pilots={"red": pilot_name, "blue": pilot_name})
+    result = _battle(match_id, initial, plans, rewind_window=profile.rewind_window_rounds)
+    return replay_case(
+        match_id, sight, result, pilots={"red": pilot_name, "blue": pilot_name}, profile=profile
+    )

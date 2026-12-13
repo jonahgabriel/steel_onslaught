@@ -51,3 +51,46 @@ uv run --frozen python examples/search-arena/build_site.py --onex \
 Add `--onex-lane <declared-lane>` to dispatch through the deployed orchestrator. Automated arena games are marked as synthetic traffic and respect lane admission. A refusal ends the run and leaves its native ONEX receipt available. The published `case.json` lists the actual model, backend, run ID and correlation ID for each accepted turn. `--onex-state <directory>` can select a private receipt store outside the published site.
 
 Add `--inherit-from <finished-case.json>` and the mentor and recipient seats to delegate the post-match author call too. This handoff requires the author to be served by the same model recorded for the predecessor seat.
+
+### Try a one-shot rewind
+
+In **Play a match**, set **UNDO window** before starting. Red’s second tank carries one charge.
+The match creation contract accepts `rewindWindowRounds` from zero (off, the default) to the
+round limit. For example, with a value of two, after round five the eligible openings are rounds
+four and five. The carrier must have been alive at the chosen opening. It can redo a fatal turn.
+
+Choose an opening and a different legal order. The squad journal records a `rewind_spent` event
+linking the old head and the chosen checkpoint. The other tanks keep their original orders for
+that round. The squads plan later rounds again using the revised board and contact histories.
+The charge stays spent across journal restore. After the match, **UNDO replay** compares the
+original and revised outcomes, including any rounds removed from the active timeline.
+
+### Change a rule and replay the same orders
+
+Open **Match rules** in the play screen, paste a JSON object, then choose **New match**.
+For example, `{"tuning":{"brawler":{"maximum":4}}}` lets the brawler reach one cell farther.
+**Save current rules** exports the full contract. Completed replays carry the same
+contract and its SHA-256 fingerprint. Inspect or download it from **Match rules** in the replay.
+
+Use repeated `--ruleset` flags to layer JSON files. Later files can change one nested
+field while inheriting the rest. Arrays replace the whole previous array. An empty
+`guilds` object clears both guilds. Unknown fields and impossible settings fail at launch.
+
+```sh
+uv run --frozen python examples/search-arena/build_site.py --demo --size 20 --round-limit 12 \
+  --ruleset examples/search-arena/rulesets/forward-relays.json --output build/forward-relays
+uv run --frozen python examples/search-arena/compare_rules.py \
+  --case build/forward-relays/case.json --ruleset examples/search-arena/rulesets/longer-brawler.json \
+  --output build/range-comparison.json --write-case build/range-variant.json
+```
+
+The comparison first reproduces the recorded outcome, including any discarded UNDO rounds.
+It then submits the same orders under the changed rules and reports the first changed round,
+events and tank state. If an order becomes unavailable or the recording runs out of orders,
+the report identifies where the comparison stopped. Completed variants can be opened with
+`build_view.py --case build/range-variant.json --out build/range-view`.
+
+For a new balance rule, declare its default and bounds in the rules contract, use its resolved
+value in the referee and pilot menu, and add a round that demonstrates its effect plus a
+rejected configuration or order. Match experiments can vary these settings independently of
+pilot choices or change several together.

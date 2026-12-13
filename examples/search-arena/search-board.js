@@ -28,7 +28,7 @@
       for (let x = Math.max(0, cx - sight); x <= Math.min(board.size - 1, cx + sight); x++) {
         const height = sight - Math.abs(x - cx);
         for (let y = Math.max(0, cy - height); y <= Math.min(board.size - 1, cy + height); y++) {
-          if (clearRay(tank.position, [x, y], walls)) cells.add([x, y].join());
+          if (board.tuning?.walls_block_sight === false || clearRay(tank.position, [x, y], walls)) cells.add([x, y].join());
         }
       }
     }

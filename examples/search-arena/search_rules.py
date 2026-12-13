@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from steel_onslaught.v2 import squad_rules as rules
+from steel_onslaught.v2.squad_tuning import STANDARD, SquadTuning
 
 type Json = dict[str, Any]
 
@@ -16,12 +17,20 @@ def distance(a: rules.Cell, b: rules.Cell) -> int:
 
 
 def in_sight(
-    origins: Sequence[rules.Cell], target: rules.Cell, size: int, sight: int | None
+    origins: Sequence[rules.Cell],
+    target: rules.Cell,
+    size: int,
+    sight: int | None,
+    tuning: SquadTuning = STANDARD,
 ) -> bool:
     if sight is None:
         return True
     return any(
-        distance(origin, target) <= sight and rules.first_blocker(origin, target, size=size) is None
+        distance(origin, target) <= sight
+        and (
+            not tuning.walls_block_sight
+            or rules.first_blocker(origin, target, size=size, terrain=tuning.terrain) is None
+        )
         for origin in origins
     )
 
@@ -36,16 +45,9 @@ def observe(
         raise ValueError("Sight must be a positive cell distance within the board, or null")
     if state.winner is not None:
         raise ValueError("A finished game has no further planning turn")
-    if previous is not None and (
-        previous["seat"] != seat
-        or previous["round"] + 1 != state.number
-        or previous["board"]["size"] != state.size
-        or previous["board"]["roundLimit"] != state.round_limit
-        or previous["sight"] != sight
-    ):
-        raise ValueError("Expected the preceding observation for this seat and ruleset")
-
-    layout = rules.board(state.mirrored, size=state.size, round_limit=state.round_limit)
+    layout = rules.board(
+        state.mirrored, size=state.size, round_limit=state.round_limit, tuning=state.tuning
+    )
     board = {
         name: layout[name]
         for name in (
@@ -59,6 +61,18 @@ def observe(
             "scoreTarget",
         )
     }
+    if "tuning" in layout:
+        board["tuning"] = layout["tuning"]
+    if previous is not None and (
+        previous["seat"] != seat
+        or previous["round"] + 1 != state.number
+        or any(
+            previous["board"].get(k) != board.get(k)
+            for k in ("size", "roundLimit", "tuning", "enemyRelays")
+        )
+        or previous["sight"] != sight
+    ):
+        raise ValueError("Expected the preceding observation for this seat and ruleset")
     own: Json = {
         tank_id: {
             **tank.model_dump(mode="json"),
@@ -75,7 +89,7 @@ def observe(
         last = previous["contacts"].get(tank_id) if previous else None
         if last and last["status"] == "destroyed":
             contacts[tank_id] = dict(last)
-        elif in_sight(observers, tank.position, state.size, sight):
+        elif in_sight(observers, tank.position, state.size, sight, state.tuning):
             contacts[tank_id] = {
                 "status": "visible" if tank.hull else "destroyed",
                 "position": list(tank.position),
@@ -93,7 +107,7 @@ def observe(
     for tank_id, allied in own.items():
         if not allied["hull"]:
             continue
-        gun = rules.weapon_for(state.tanks[tank_id].loadout)
+        gun = rules.weapon_for(state.tanks[tank_id].loadout, state.tuning)
         routes[tank_id] = [
             {
                 "end": list(end),
@@ -101,9 +115,10 @@ def observe(
                 "shotIfEnemyStays": [
                     enemy
                     for enemy, position in visible.items()
-                    if len(path) + allied["attack_cost"] <= allied["pressure"]
+                    if len(path) * state.tuning.step_cost + allied["attack_cost"]
+                    <= allied["pressure"]
                     and gun.reaches(distance(end, position))
-                    and rules.first_blocker(end, position, size=state.size) is None
+                    and rules.shot_blocker(state, end, position) is None
                 ],
             }
             for end, path in rules.reachable(state, tank_id).items()
@@ -120,7 +135,9 @@ def observe(
         "ownTrail": {k: [*trails.get(k, ()), tank["position"]] for k, tank in own.items()},
         "contacts": contacts,
         "routes": routes,
-        "weapons": {kind: rules.weapon_for(kind).model_dump(mode="json") for kind in loadouts},
+        "weapons": {
+            kind: rules.weapon_for(kind, state.tuning).model_dump(mode="json") for kind in loadouts
+        },
     }
 
 
@@ -140,7 +157,11 @@ def legal_orders(observation: Json) -> dict[str, dict[str, rules.Order]]:
             x, y = route["end"]
             prefix = f"{x},{y}"
             menu[f"{prefix} Hold"] = rules.Order(path=path, action="Hold")
-            if len(path) + tank["attack_cost"] <= tank["pressure"]:
+            if (
+                len(path) * observation["board"].get("tuning", {}).get("step_cost", 1)
+                + tank["attack_cost"]
+                <= tank["pressure"]
+            ):
                 for target in visible:
                     menu[f"{prefix} Attack {target}"] = rules.Order(
                         path=path, action="Attack", target=target
@@ -186,6 +207,14 @@ def model_prompt(observation: Json, *, instruction: str | None = None) -> tuple[
         "no defender. Win on elimination or the relay target. At the round limit, points and "
         "then remaining hull decide the winner. Use the board and your own judgment.\n"
     )
+    if config := observation["board"].get("tuning"):
+        message = (
+            "Command your two-tank squad in Freight Exchange. Choose one legal order for each "
+            "living tank. Both squads move then fire. Only visible contacts can be targeted. "
+            "LastSeen is an earlier observation. Distances use horizontal and vertical steps. "
+            + SquadTuning.model_validate(config).brief(observation["board"]["roundLimit"])
+            + "\n"
+        )
     if instruction is not None:
         message += f"Optional tactics instruction from your predecessor: {instruction}\n"
     return message + json.dumps(observation, separators=(",", ":")), schema

@@ -23,6 +23,7 @@ from pydantic import (
 from steel_onslaught.contracts.application import ModelSOChatTemplateKwargs
 from steel_onslaught.immutable import FrozenMapping
 from steel_onslaught.v2 import squad_rules as rules
+from steel_onslaught.v2.squad_tuning import STANDARD, SquadTuning
 
 MAX_CONTEXT_BYTES: Final = 65_536
 MAX_STRATEGY_BYTES: Final = 2048
@@ -85,6 +86,7 @@ def _mixed() -> dict[str, rules.Loadout]:
 
 
 class Evaluation(_Contract):
+    tuning: SquadTuning = Field(default=STANDARD, exclude_if=lambda x: x == STANDARD)
     id: Identifier
     ruleset: Literal["freight-exchange.squad.v1"] = "freight-exchange.squad.v1"
     map: Literal["freight-exchange"] = "freight-exchange"
@@ -103,6 +105,7 @@ class Evaluation(_Contract):
             size=self.size,
             guilds=self.guilds,
             round_limit=self.round_limit,
+            tuning=self.tuning,
         )
 
     @model_validator(mode="after")

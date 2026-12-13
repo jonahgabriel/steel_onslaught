@@ -14,6 +14,7 @@
   const picker = el("tank-picker");
   const storageKey = "steel-search-current-match";
   let match = null;
+  let rulesUrl = null;
   let activeTank = null;
   let busy = false;
   let zoomed = false;
@@ -90,6 +91,7 @@
 
   function updateButtons() {
     start.disabled = busy;
+    el("use-undo").disabled = busy;
     submit.disabled = busy || !match || match.finished;
     orders.querySelectorAll("fieldset").forEach(group => { group.disabled = busy; });
     for (const button of picker.children) button.disabled = busy;
@@ -127,7 +129,7 @@
       advice.textContent = "Clear shot at " + targets.join(", ") + " if the target stays here.";
     } else {
       advice.textContent = route.path.length
-        ? `Route costs ${route.path.length} pressure. Fire resolves after movement.`
+        ? `Route costs ${route.path.length * match.ruleset.tuning.step_cost} pressure. Fire resolves after movement.`
         : "This order stays in the current cell.";
     }
     draw();
@@ -226,7 +228,7 @@
     }
     for (const team of ["red", "blue"]) {
       const delta = (now?.scores || next.scores)[team] - old.scores[team];
-      if (delta > 0) observations.push((team === "red" ? "Red" : "Blue") + " scored on the undefended enemy relay (+" + delta + ").");
+      if (delta > 0) observations.push((team === "red" ? "Red" : "Blue") + " scored on the enemy relay (+" + delta + ").");
     }
     for (const line of observations) {
       const item = document.createElement("li");
@@ -236,15 +238,87 @@
     el("last-round").hidden = !observations.length;
   }
 
+  function renderUndoChoice() {
+    const undo = match?.undo;
+    if (!undo || !el("undo-editor").open) return;
+    const target = undo.available.find(item => item.round === Number(el("undo-round").value));
+    if (!target) return;
+    const [end,action,enemy] = el("undo-choice").value.split(" ");
+    const route = target.routes.find(r => routeKey(r.end) === end);
+    window.SearchBoard.render(el("undo-board"), {
+      board:undo.board, own:target.own, contacts:target.contacts, sight:undo.sight,
+      selected:undo.tank, paths:{[undo.tank]:route?.path || []},
+      targets:action === "Attack" ? {[undo.tank]:enemy} : {}
+    });
+  }
+
+  function loadUndoRound() {
+    const target = match.undo.available.find(item => item.round === Number(el("undo-round").value));
+    if (!target) return;
+    el("undo-original").textContent = "Recorded order · " + target.original;
+    el("undo-choice").replaceChildren(...target.options.map(label => makeOption(label, label)));
+    renderUndoChoice();
+  }
+
+  function showUndo() {
+    const undo = match.undo;
+    el("undo-panel").hidden = !undo;
+    if (!undo) return;
+    const name = undo.tank;
+    const editor = el("undo-editor");
+    editor.open = false;
+    editor.hidden = !undo.available.length;
+    el("undo-state").textContent = undo.spent ? name + " used its charge." :
+      name + " · 1 charge · last " + undo.window + (undo.window === 1 ? " round." : " rounds.") +
+      (undo.available.length ? "" : " No eligible order yet.");
+    el("undo-round").replaceChildren(...undo.available.slice().reverse().map(
+      item => makeOption(String(item.round), "Round " + item.round)));
+    if (undo.available.length) loadUndoRound();
+  }
+
+  el("undo-round").onchange = loadUndoRound;
+  el("undo-choice").onchange = renderUndoChoice;
+  el("undo-editor").ontoggle = renderUndoChoice;
+  new ResizeObserver(renderUndoChoice).observe(el("undo-board").parentElement);
+  el("use-undo").onclick = () => void run(async () => {
+    const path = viewPath(), round = Number(el("undo-round").value);
+    try {
+      show(await api(path + "/rewind", {round, choice: el("undo-choice").value, head: match.undo.head}));
+      el("last-round").hidden = true;
+      status.textContent = "Replayed round " + round + ". " +
+        (match.finished ? "Match complete." : "Planning round " + match.round + ".");
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      show(await api(path));
+      status.textContent = "The timeline changed. The current board is loaded.";
+    }
+  });
+
   function show(next) {
-    if (!match && next.observation) {
-      const {board, sight} = next.observation;
-      el("arena-size").value = String(board.size);
-      el("sight").value = String(sight);
-      el("round-limit").value = String(board.roundLimit);
+    if (!match) {
+      const {size, sight, round_limit, rewind_window_rounds} = next.ruleset;
+      for (const [id, value, label] of [
+        ["arena-size", size, size + " × " + size],
+        ["sight", sight, sight === null ? "Open" : sight + " cells"],
+        ["round-limit", round_limit, round_limit + " rounds"],
+        ["rewind-window", rewind_window_rounds, rewind_window_rounds + " rounds"]
+      ]) {
+        const select = el(id);
+        if (![...select.options].some(option => option.value === String(value))) {
+          select.add(makeOption(String(value), label));
+        }
+        select.value = String(value);
+      }
     }
     lastRound(match, next);
     match = next;
+    if (rulesUrl) URL.revokeObjectURL(rulesUrl);
+    rulesUrl = URL.createObjectURL(new Blob([JSON.stringify(match.ruleset,null,2)],{type:"application/json"}));
+    el("save-rules").href = rulesUrl;
+    const tuning = match.ruleset.tuning;
+    el("play-help").textContent = "An occupied enemy relay earns " + tuning.relay_points +
+      " per round. " + (tuning.contested_blocks_scoring ? "A defender stops scoring. " : "A defender can share the relay. ") +
+      "First to " + tuning.score_target + " points wins. Both squads move before firing.";
     storage("put", match.id);
     el("state-label").textContent = match.finished ? "Match complete" : "Round " + match.round + " of " + match.observation.board.roundLimit;
     const scores = match.observation?.scores || match.scores;
@@ -259,7 +333,7 @@
       el("arena-detail").textContent = "Open the replay to inspect the final board and both squads’ orders.";
     } else {
       const obs = match.observation;
-      el("arena-detail").textContent = obs.board.size + " × " + obs.board.size + " · Sight " + obs.sight + " · Blue scripted pilot";
+      el("arena-detail").textContent = obs.board.size + " × " + obs.board.size + " · Sight " + (obs.sight ?? "open") + " · Blue scripted pilot";
       status.textContent = "Select a red tank, then tap a marked cell or choose a destination below.";
       board.style.setProperty("--detail-width", (obs.board.size * 28 + 48) + "px");
       window.SearchBoard.roster(el("roster"), obs);
@@ -275,6 +349,7 @@
     el("knowledge-panel").hidden = match.finished;
     submit.hidden = match.finished;
     buildOrders();
+    showUndo();
     draw();
     centerActiveTank();
     updateButtons();
@@ -296,10 +371,18 @@
 
   async function createMatch() {
     const size = Number(el("arena-size")?.value || 48);
-    const sight = Number(el("sight")?.value || 8);
+    const sight = el("sight").value === "null" ? null : Number(el("sight").value);
     const roundLimit = Number(el("round-limit").value);
     status.textContent = "Starting match…";
-    const next = await api("/api/matches", {size, sight, roundLimit});
+    const rewindWindowRounds = Number(el("rewind-window").value);
+    const text = el("rules-overlay").value.trim();
+    let ruleset;
+    try { ruleset = text ? JSON.parse(text) : {}; }
+    catch { throw new Error("The rules overlay must be valid JSON."); }
+    const next = await api("/api/matches", {size, ...(sight === null ? {} : {sight}), roundLimit,
+      ruleset: sight === null && ruleset && typeof ruleset === "object" && !Array.isArray(ruleset)
+        ? {sight: null, ...ruleset} : ruleset,
+      ...(rewindWindowRounds ? {rewindWindowRounds} : {})});
     activeTank = null;
     setZoom(false);
     show(next);
@@ -347,7 +430,7 @@
       const path = viewPath();
       status.textContent = "Resolving simultaneous orders…";
       try {
-        show(await api(path + "/orders", {round: match.round, choices}));
+        show(await api(path + "/orders", {round: match.round, choices, ...(match.branch ? {branch:match.branch} : {})}));
       } catch (error) {
         if (error.status !== 409) throw error;
         show(await api(path));
@@ -358,6 +441,8 @@
 
   new ResizeObserver(draw).observe(board.parentElement);
   void run(async () => {
+    const preset = new URLSearchParams(location.search).get("rewind");
+    if (["0","1","2","3","4"].includes(preset)) el("rewind-window").value = preset;
     const saved = storage("get");
     if (saved) {
       try { show(await api("/api/matches/" + encodeURIComponent(saved))); return; }

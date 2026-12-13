@@ -20,13 +20,14 @@ from pydantic import (
 
 from steel_onslaught.immutable import FrozenMapping, ModelFrozenValidated, freeze_mapping
 from steel_onslaught.v2 import rules as duel
+from steel_onslaught.v2.squad_tuning import STANDARD, SquadTuning, Terrain
 
 SIZE: Final = 20
 MIN_SIZE: Final = SIZE
 MAX_SIZE: Final = 64
 ROUND_LIMIT: Final = 12
 MAX_ROUND_LIMIT: Final = 24
-SCORE_TARGET: Final = 3
+SCORE_TARGET: Final = STANDARD.score_target
 MAX_STEPS: Final = duel.MAX_STEPS
 ATTACK_COST: Final = duel.ATTACK_COST
 MAX_HULL: Final = duel.MAX_HULL
@@ -43,9 +44,9 @@ type GridSize = Annotated[int, Field(strict=True, ge=MIN_SIZE, le=MAX_SIZE)]
 type Coordinate = Annotated[int, Field(strict=True, ge=0, lt=MAX_SIZE)]
 type Cell = Annotated[tuple[Coordinate, Coordinate], BeforeValidator(duel._array)]
 type Route = Annotated[
-    tuple[Cell, ...], BeforeValidator(duel._array), Field(max_length=MAX_STEPS + MAX_GUILD_TIER)
+    tuple[Cell, ...], BeforeValidator(duel._array), Field(max_length=MAX_SIZE * MAX_SIZE)
 ]
-type Score = Annotated[int, Field(strict=True, ge=0, le=SCORE_TARGET)]
+type Score = Annotated[int, Field(strict=True, ge=0)]
 type RoundLimit = Annotated[
     int, Field(strict=True, ge=ROUND_LIMIT, le=MAX_ROUND_LIMIT, multiple_of=ROUND_LIMIT)
 ]
@@ -69,24 +70,6 @@ def rotate(cell: Cell, *, size: int = SIZE) -> Cell:
     return size - 1 - cell[0], size - 1 - cell[1]
 
 
-_WEST_WALLS: Final[frozenset[Cell]] = frozenset(
-    {
-        (5, 5),
-        (5, 6),
-        (6, 6),
-        (7, 7),
-        (7, 8),
-        (8, 8),
-        (4, 14),
-        (5, 14),
-        (7, 12),
-        (7, 13),
-        (8, 13),
-        (9, 5),
-    }
-)
-
-
 class _Layout(NamedTuple):
     walls: frozenset[Cell]
     west: frozenset[Cell]
@@ -95,25 +78,34 @@ class _Layout(NamedTuple):
 
 
 @lru_cache(maxsize=MAX_SIZE - MIN_SIZE + 1, typed=True)
-def _layout(size: int) -> _Layout:
+def _layout(size: int, terrain: Terrain = STANDARD.terrain) -> _Layout:
     """Rasterize the original west half and reflect it, including on odd-sized grids."""
     validate_grid_size(size)
     west_walls = frozenset(
         (x, y)
-        for i, j in _WEST_WALLS
+        for i, j in terrain.west_walls
         for x in range(i * size // SIZE, (i + 1) * size // SIZE)
         for y in range(j * size // SIZE, (j + 1) * size // SIZE)
     )
     walls = west_walls | frozenset(rotate(c, size=size) for c in west_walls)
-    # Keep each relay four playable cells centered around its scaled grid intersection.
-    anchor_x, anchor_y = 4 * size // SIZE, 10 * size // SIZE
-    west = frozenset((anchor_x - dx, anchor_y - dy) for dx in (0, 1) for dy in (0, 1))
+    # Anchor each relay at its scaled grid intersection.
+    anchor_x, anchor_y = (n * size // SIZE for n in terrain.relay_anchor)
+    west = frozenset(
+        (anchor_x - dx, anchor_y - dy)
+        for dx in range(terrain.relay_width)
+        for dy in range(terrain.relay_width)
+    )
+    if not all(_on_board(c, size) for c in west):
+        raise ValueError("The relay extends beyond the board.")
     east = frozenset(rotate(c, size=size) for c in west)
     red = tuple(
         ((2 * x + 1) * size // (2 * SIZE), (2 * y + 1) * size // (2 * SIZE))
-        for x, y in ((4, 7), (4, 12))
+        for x, y in terrain.starts
     )
-    return _Layout(walls, west, east, (*red, *(rotate(c, size=size) for c in red)))
+    starts = (*red, *(rotate(c, size=size) for c in red))
+    if west & east or walls & (west | east | set(starts)):
+        raise ValueError("Walls must leave relays and starts open, and relays must be distinct.")
+    return _Layout(walls, west, east, starts)
 
 
 WALLS: Final = _layout(SIZE).walls
@@ -127,14 +119,15 @@ def team_of(tank_id: str) -> Team:
     return "red" if tank_id.startswith("red-") else "blue"
 
 
-def weapon_for(loadout: Loadout) -> duel.Weapon:
-    # Same two named loadouts, attack cost, hull and pressure as the duel trial.
-    return duel.weapon("brawler-v-sniper", "red" if loadout == "brawler" else "blue")
+def weapon_for(loadout: Loadout, tuning: SquadTuning = STANDARD) -> duel.Weapon:
+    return tuning.brawler if loadout == "brawler" else tuning.sniper
 
 
 @lru_cache(maxsize=8192, typed=True)
-def first_blocker(origin: Cell, target: Cell, *, size: int = SIZE) -> Cell | None:
-    layout = _layout(size)
+def first_blocker(
+    origin: Cell, target: Cell, *, size: int = SIZE, terrain: Terrain = STANDARD.terrain
+) -> Cell | None:
+    layout = _layout(size, terrain)
     if not _on_board(origin, size) or not _on_board(target, size):
         raise ValueError(f"Line of sight leaves the {size}-cell grid.")
     # A center-to-center ray cannot contact a cell outside its coordinate bounds.
@@ -142,6 +135,12 @@ def first_blocker(origin: Cell, target: Cell, *, size: int = SIZE) -> Cell | Non
     top, bottom = sorted((origin[1], target[1]))
     nearby = frozenset((x, y) for x, y in layout.walls if left <= x <= right and top <= y <= bottom)
     return duel._first_blocker(origin, target, nearby)
+
+
+def shot_blocker(state: State, origin: Cell, target: Cell) -> Cell | None:
+    if not state.tuning.walls_block_shots:
+        return None
+    return first_blocker(origin, target, size=state.size, terrain=state.tuning.terrain)
 
 
 class _Frozen(ModelFrozenValidated):
@@ -194,20 +193,27 @@ class TankStats(_Frozen):
     attack_cost: int
 
 
-def stats_for_loadout(loadout: Loadout, overlay: GuildOverlay | None = None) -> TankStats:
+def stats_for_loadout(
+    loadout: Loadout, overlay: GuildOverlay | None = None, tuning: SquadTuning = STANDARD
+) -> TankStats:
     courier = overlay.tier if overlay and overlay.guild == "courier" and loadout == "brawler" else 0
     foundry = overlay.tier if overlay and overlay.guild == "foundry" and loadout == "sniper" else 0
-    return TankStats(
-        max_steps=MAX_STEPS + courier,
-        max_hull=MAX_HULL - courier - foundry,
-        attack_cost=ATTACK_COST - foundry,
+    stats = TankStats(
+        max_steps=tuning.max_steps + courier * tuning.courier_steps_per_tier,
+        max_hull=tuning.max_hull
+        - courier * tuning.courier_hull_cost_per_tier
+        - foundry * tuning.foundry_hull_cost_per_tier,
+        attack_cost=tuning.attack_cost - foundry * tuning.foundry_attack_discount_per_tier,
     )
+    if stats.max_steps < 0 or stats.max_hull < 1 or stats.attack_cost < 0:
+        raise ValueError("Guild and tuning produce invalid movement, hull or attack cost.")
+    return stats
 
 
 class Tank(_Frozen):
     position: Cell
-    hull: Annotated[int, Field(strict=True, ge=0, le=MAX_HULL + MAX_GUILD_TIER)] = MAX_HULL
-    pressure: duel.Pressure = MAX_PRESSURE
+    hull: Annotated[int, Field(strict=True, ge=0)] = MAX_HULL
+    pressure: Annotated[int, Field(strict=True, ge=0)] = MAX_PRESSURE
     loadout: Loadout
 
 
@@ -231,6 +237,7 @@ class Order(_Frozen):
 
 
 class State(_Frozen):
+    tuning: SquadTuning = Field(default=STANDARD, exclude_if=lambda value: value == STANDARD)
     guilds: Guilds = Field(
         default_factory=dict, validate_default=True, exclude_if=lambda value: not value
     )
@@ -259,8 +266,14 @@ class State(_Frozen):
             tank.hull > stats_for(self, tank_id).max_hull for tank_id, tank in self.tanks.items()
         ):
             raise ValueError("Tank hull exceeds its configured maximum.")
+        if any(t.pressure > self.tuning.max_pressure for t in self.tanks.values()):
+            raise ValueError("Tank pressure exceeds its configured capacity.")
+        if max(self.scores.values()) > self.tuning.score_target + max(
+            0, self.tuning.relay_points - 1
+        ):
+            raise ValueError("Score exceeds the configured finishing award.")
         positions = [self.tanks[k].position for k in self.living]
-        walls = _layout(self.size).walls
+        walls = _layout(self.size, self.tuning.terrain).walls
         if len(set(positions)) != len(positions) or any(
             not _on_board(t.position, self.size) or t.position in walls for t in self.tanks.values()
         ):
@@ -268,7 +281,7 @@ class State(_Frozen):
         if (self.winner is None) != (self.reason is None):
             raise ValueError("A terminal result needs both winner and reason.")
         if self.winner is None and (
-            max(self.scores.values()) >= SCORE_TARGET
+            max(self.scores.values()) >= self.tuning.score_target
             or any(not any(team_of(k) == team for k in self.living) for team in TEAMS)
         ):
             raise ValueError("This board already has a terminal result.")
@@ -281,11 +294,11 @@ class State(_Frozen):
 
 def stats_for(state: State, tank_id: str) -> TankStats:
     team = team_of(tank_id)
-    return stats_for_loadout(state.tanks[tank_id].loadout, state.guilds.get(team))
+    return stats_for_loadout(state.tanks[tank_id].loadout, state.guilds.get(team), state.tuning)
 
 
 def order_cost(state: State, tank_id: str, order: Order) -> int:
-    return len(order.path) + (
+    return len(order.path) * state.tuning.step_cost + (
         stats_for(state, tank_id).attack_cost if order.action == "Attack" else 0
     )
 
@@ -327,9 +340,13 @@ class Round(_Frozen):
 
 
 def board(
-    mirrored: bool = False, *, size: int = SIZE, round_limit: int = ROUND_LIMIT
+    mirrored: bool = False,
+    *,
+    size: int = SIZE,
+    round_limit: int = ROUND_LIMIT,
+    tuning: SquadTuning = STANDARD,
 ) -> dict[str, object]:
-    layout = _layout(size)
+    layout = _layout(size, tuning.terrain)
     starts = [rotate(c, size=size) if mirrored else c for c in layout.starts]
     return {
         "name": "Freight Exchange",
@@ -344,8 +361,9 @@ def board(
             "blue": "east" if mirrored else "west",
         },
         "roundLimit": _ROUND_LIMIT.validate_python(round_limit),
-        "scoreTarget": SCORE_TARGET,
-        "maxSteps": MAX_STEPS,
+        "scoreTarget": tuning.score_target,
+        "maxSteps": tuning.max_steps,
+        **({"tuning": tuning.model_dump(mode="json")} if tuning != STANDARD else {}),
     }
 
 
@@ -356,21 +374,24 @@ def initial_state(
     size: int = SIZE,
     guilds: Mapping[str, GuildOverlay] | None = None,
     round_limit: int = ROUND_LIMIT,
+    tuning: SquadTuning = STANDARD,
 ) -> State:
     active = _GUILDS.validate_python({} if guilds is None else guilds)
     choices = {} if loadouts is None else loadouts
     if set(choices) - set(TANK_IDS):
         raise ValueError("Loadouts must name one of the four squad tanks.")
     tanks = {}
-    for tank_id, cell in zip(TANK_IDS, _layout(size).starts, strict=True):
+    for tank_id, cell in zip(TANK_IDS, _layout(size, tuning.terrain).starts, strict=True):
         default: Loadout = "brawler" if tank_id.endswith("-1") else "sniper"
         loadout = choices.get(tank_id, default)
         tanks[tank_id] = Tank(
             position=rotate(cell, size=size) if mirrored else cell,
             loadout=loadout,
-            hull=stats_for_loadout(loadout, active.get(team_of(tank_id))).max_hull,
+            pressure=tuning.max_pressure,
+            hull=stats_for_loadout(loadout, active.get(team_of(tank_id)), tuning).max_hull,
         )
     return State(
+        tuning=tuning,
         tanks=tanks,
         scores={"red": 0, "blue": 0},
         mirrored=mirrored,
@@ -382,7 +403,7 @@ def initial_state(
 
 def enemy_relay(state: State, tank_id: str) -> frozenset[Cell]:
     east = (team_of(tank_id) == "red") != state.mirrored
-    layout = _layout(state.size)
+    layout = _layout(state.size, state.tuning.terrain)
     return layout.east if east else layout.west
 
 
@@ -403,7 +424,7 @@ def validate_order(state: State, tank_id: str, order: Order) -> None:
         raise ValueError("Attack must target a living enemy.")
     here = unit.position
     seen = {here}
-    walls = _layout(state.size).walls
+    walls = _layout(state.size, state.tuning.terrain).walls
     for cell in order.path:
         if (
             not _on_board(cell, state.size)
@@ -421,12 +442,12 @@ def reachable(state: State, tank_id: str) -> dict[Cell, tuple[Cell, ...]]:
     if tank_id not in state.living:
         raise ValueError("Only living tanks can move.")
     unit = state.tanks[tank_id]
-    walls = _layout(state.size).walls
+    walls = _layout(state.size, state.tuning.terrain).walls
     sign = 1 if (team_of(tank_id) == "red") != state.mirrored else -1
     offsets = ((sign, 0), (0, -sign), (-sign, 0), (0, sign))
     routes: dict[Cell, tuple[Cell, ...]] = {unit.position: ()}
     frontier = deque([unit.position])
-    budget = min(stats_for(state, tank_id).max_steps, unit.pressure)
+    budget = min(stats_for(state, tank_id).max_steps, unit.pressure // state.tuning.step_cost)
     while frontier:
         cell = frontier.popleft()
         path = routes[cell]
@@ -457,7 +478,11 @@ def _walk(
             neighbor = occupants.get(dest)
             if claims[dest] > 1:
                 stops[k] = "same_destination"
-            elif neighbor is not None and moves.get(neighbor) == positions[k]:
+            elif (
+                not state.tuning.allow_swaps
+                and neighbor is not None
+                and moves.get(neighbor) == positions[k]
+            ):
                 stops[k] = "swap"
         # Propagate failure to vacate backwards through any following tanks.
         while True:
@@ -485,7 +510,11 @@ def _walk(
 
 
 def _terminal(
-    number: int, hulls: dict[str, int], scores: dict[str, int], round_limit: int
+    number: int,
+    hulls: dict[str, int],
+    scores: dict[str, int],
+    round_limit: int,
+    tuning: SquadTuning = STANDARD,
 ) -> tuple[Winner | None, str | None]:
     red = sum(hulls[k] for k in TANK_IDS if team_of(k) == "red")
     blue = sum(hulls[k] for k in TANK_IDS if team_of(k) == "blue")
@@ -497,15 +526,20 @@ def _terminal(
                 "red" if scores["red"] > scores["blue"] else "blue"
             ), "mutual_destruction_points"
         return ("red" if red else "blue"), "elimination"
-    if max(scores.values()) == SCORE_TARGET:
+    if max(scores.values()) >= tuning.score_target:
         if scores["red"] == scores["blue"]:
             return "draw", "simultaneous_relay_target"
         return ("red" if scores["red"] > scores["blue"] else "blue"), "enemy_relay"
     if number == round_limit:
-        for a, b, reason in (
+        breakers = (
             (scores["red"], scores["blue"], "round_limit_points"),
             (red, blue, "round_limit_hull"),
-        ):
+        )
+        if tuning.tiebreak == "hull_then_points":
+            breakers = breakers[::-1]
+        for a, b, reason in breakers:
+            if reason == "round_limit_hull" and tuning.tiebreak == "points_then_draw":
+                continue
             if a != b:
                 return ("red" if a > b else "blue"), reason
         return "draw", "round_limit_tie"
@@ -528,9 +562,9 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
         target = order.target
         if target is None:
             continue
-        gun = weapon_for(state.tanks[k].loadout)
+        gun = weapon_for(state.tanks[k].loadout, state.tuning)
         distance = duel._distance(positions[k], positions[target])
-        blocker = first_blocker(positions[k], positions[target], size=state.size)
+        blocker = shot_blocker(state, positions[k], positions[target])
         if not gun.reaches(distance):
             reason = "out_of_range"
         elif blocker is not None:
@@ -562,31 +596,39 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
             station = enemy_relay(state, role_id)
             occupants = [k for k in survivors if positions[k] in station]
             attackers = [k for k in occupants if team_of(k) == team]
-            if attackers:
-                if len(attackers) == len(occupants):
-                    scores[team] += 1
-                    events.append(Event(kind="score", team=team, amount=1, reason="enemy_relay"))
+            if attackers and state.tuning.relay_points:
+                if not state.tuning.contested_blocks_scoring or len(attackers) == len(occupants):
+                    scores[team] += state.tuning.relay_points
+                    events.append(
+                        Event(
+                            kind="score",
+                            team=team,
+                            amount=state.tuning.relay_points,
+                            reason="enemy_relay",
+                        )
+                    )
                 else:
                     events.append(
                         Event(kind="contested", team=team, reason="home_defender_present")
                     )
-    winner, verdict = _terminal(state.number, hulls, scores, state.round_limit)
+    winner, verdict = _terminal(state.number, hulls, scores, state.round_limit, state.tuning)
     if verdict is not None:
         events.append(Event(kind="result", reason=verdict))
     tanks = {}
     for k in TANK_IDS:
         unit = state.tanks[k]
-        spent = len(paths.get(k, ())) + (
+        spent = len(paths.get(k, ())) * state.tuning.step_cost + (
             stats_for(state, k).attack_cost if k in locked and locked[k].action == "Attack" else 0
         )
-        regen = REGEN if hulls[k] and winner is None else 0
+        regen = state.tuning.regeneration if hulls[k] and winner is None else 0
         tanks[k] = Tank(
             position=positions[k],
             loadout=unit.loadout,
             hull=hulls[k],
-            pressure=min(MAX_PRESSURE, unit.pressure - spent + regen),
+            pressure=min(state.tuning.max_pressure, unit.pressure - spent + regen),
         )
     following = State(
+        tuning=state.tuning,
         round_limit=state.round_limit,
         guilds=state.guilds,
         size=state.size,

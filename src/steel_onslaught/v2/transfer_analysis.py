@@ -28,7 +28,7 @@ def _brawler_cover(
         return None
     brawler, sniper = brawlers[0], snipers[0]
     relay = rules.enemy_relay(initial, brawler)
-    weapon = rules.weapon_for("sniper")
+    weapon = rules.weapon_for("sniper", initial.tuning)
     counts = dict.fromkeys(_COVER_COUNTS, 0)
     for before, after in pairwise(states):
         if before.tanks[brawler].hull == 0 or before.tanks[sniper].hull == 0:
@@ -39,7 +39,7 @@ def _brawler_cover(
         ):
             continue
         sniper_end = after.tanks[sniper].position
-        blocked = rules.first_blocker(sniper_end, end, size=initial.size) is not None
+        blocked = rules.shot_blocker(initial, sniper_end, end) is not None
         in_range = weapon.reaches(_distance(sniper_end, end))
         counts["advances"] += 1
         counts["wall_blocked"] += blocked

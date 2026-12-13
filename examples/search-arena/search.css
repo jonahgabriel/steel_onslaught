@@ -82,3 +82,15 @@ fieldset{min-width:0;border:1px solid var(--border);border-radius:4px}
 .legend i.relay{border-color:#e4b790;background:linear-gradient(90deg,#946948 50%,#3c7885 50%)}
 .arena .transport{border-top:1px solid var(--border)}
 @media(max-width:450px){.roster-row{grid-template-columns:minmax(0,1fr)}.roster-row small{text-align:left}}
+
+
+#undo-editor summary { cursor:pointer; font-weight:650; }
+#undo-editor label, #fork-compare label { display:grid; gap:.35rem; margin:.7rem 0; }
+#undo-board, #fork-old-map, #fork-new-map { display:block; width:100%; max-width:24rem; }
+#undo-editor select { width:100%; min-width:0; }
+
+.rules-editor {margin:.6rem 0}
+.rules-editor summary, #replay-rules summary {cursor:pointer}
+.rules-editor label,.rules-editor small,.rules-editor a {display:block;margin:.5rem 0}
+#rules-overlay, #rules-document {width:100%;box-sizing:border-box;color:inherit;background:#17282d;border:1px solid #587077;padding:.6rem;font:14px/1.5 monospace}
+#rules-document {max-height:24rem;overflow:auto}

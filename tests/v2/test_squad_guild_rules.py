@@ -119,8 +119,8 @@ def test_courier_six_steps_and_pressure_still_bind() -> None:
         s.validate_order(state, "red-1", s.Order(path=route, action="Attack", target="blue-1"))
     with pytest.raises(ValueError, match="movement limit"):
         s.validate_order(configured("courier", -2, actor="red-1"), "red-1", move)
-    with pytest.raises(ValidationError):
-        s.Order(path=(*route, (8, 0)), action="Hold")
+    with pytest.raises(ValueError, match="movement limit"):
+        s.validate_order(state, "red-1", s.Order(path=(*route, (8, 0)), action="Hold"))
 
 
 @pytest.mark.parametrize("tier", [-2, 0, 2])

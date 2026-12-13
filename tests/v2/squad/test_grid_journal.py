@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from steel_onslaught.v2 import squad_rules as rules
+from steel_onslaught.v2.squad_tuning import SquadTuning
 from steel_onslaught.v2.squad_workflow import OrderCommand, SquadWorkflow
 from steel_onslaught.v2.squad_workflow.models import identity
 
@@ -94,9 +95,21 @@ def test_large_match_resolves_an_edge_move_and_a_shot_against_scaled_cover() -> 
     assert replay.dump_journal() == workflow.dump_journal()
 
 
-@pytest.mark.parametrize("change", [{"size": 40}, {"mirrored": True}], ids=["size", "orientation"])
+@pytest.mark.parametrize(
+    "change,reason",
+    [
+        ({"size": 40}, "arena size or orientation"),
+        ({"mirrored": True}, "arena size or orientation"),
+        (
+            {"tuning": SquadTuning(walls_block_shots=False).model_dump(mode="json")},
+            "changed the match ruleset",
+        ),
+    ],
+    ids=["size", "orientation", "ruleset"],
+)
 def test_round_cannot_change_its_arena_even_with_matching_fact_hash(
     change: dict[str, object],
+    reason: str,
 ) -> None:
     def wrong_arena(state: rules.State, orders: Mapping[str, rules.Order]) -> rules.Round:
         outcome = rules.resolve_round(state, orders)
@@ -109,7 +122,7 @@ def test_round_cannot_change_its_arena_even_with_matching_fact_hash(
         assert workflow.submit(_command(workflow, tank)).status == "accepted"
     private_prefix = workflow.dump_journal()
     fourth = _command(workflow, "red-2")
-    with pytest.raises(ValueError, match="arena size or orientation"):
+    with pytest.raises(ValueError, match=reason):
         workflow.submit(fourth)
     assert workflow.dump_journal() == private_prefix
 
@@ -121,7 +134,7 @@ def test_round_cannot_change_its_arena_even_with_matching_fact_hash(
     final["event_id"] = identity(
         final["kind"], journal["match_id"], final["payload"], tuple(final["caused_by"])
     )
-    with pytest.raises(ValueError, match="arena size or orientation"):
+    with pytest.raises(ValueError, match=reason):
         SquadWorkflow.restore(json.dumps(journal))
 
 

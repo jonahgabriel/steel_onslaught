@@ -11,6 +11,7 @@ from uuid import uuid4
 from build_view import build_case, write_json
 from handoff import author_handoff
 from onex_pilot import OnexPilot
+from ruleset import SearchRuleset, read_overlay, resolve
 from scenario import run_demo
 from search_rules import Json, model_prompt
 
@@ -51,7 +52,10 @@ def build(
     mentor_seat: rules.Team | None = None,
     recipient_seat: rules.Team | None = None,
     onex: OnexPilot | None = None,
+    profile: SearchRuleset | None = None,
 ) -> None:
+    profile = profile or SearchRuleset(size=size, sight=sight, round_limit=round_limit)
+    size, sight, round_limit = profile.size, profile.sight, profile.round_limit
     if inherit_from is None and (mentor_seat or recipient_seat):
         raise ValueError("Seat selection requires --inherit-from")
     if inherit_from is not None and not (luna or onex):
@@ -82,10 +86,11 @@ def build(
                 choose_order=partial(model_choices, handoff=handoff, onex=onex),
                 pilot_name="ONEX" if onex else LUNA_MODEL,
                 match_id=match_id,
+                profile=profile,
                 round_limit=round_limit,
             )
         else:
-            case = run_demo(size, sight, round_limit=round_limit)
+            case = run_demo(size, sight, round_limit=round_limit, profile=profile)
         if handoff is not None:
             case["result"]["handoff"] = handoff
         if onex is not None:
@@ -129,6 +134,13 @@ def main() -> None:
         default=24,
         help="Long Search allows 24 rounds. Select 12 for the original trial",
     )
+    parser.add_argument(
+        "--ruleset",
+        type=Path,
+        action="append",
+        default=[],
+        help="Apply a JSON ruleset overlay; later files take precedence",
+    )
     parser.add_argument("--inherit-from", type=Path, help="Finished search case for a Luna mentor")
     parser.add_argument(
         "--mentor-seat", choices=("red", "blue"), help="Predecessor seat (default red)"
@@ -143,8 +155,13 @@ def main() -> None:
         parser.error("ONEX routing options require --onex")
     try:
         sight = None if args.sight == "open" else int(args.sight)
+        profile = resolve(
+            {"size": args.size, "sight": sight, "round_limit": args.round_limit},
+            *(read_overlay(p) for p in args.ruleset),
+        )
         build(
             args.output,
+            profile=profile,
             size=args.size,
             sight=sight,
             luna=args.luna,

@@ -15,11 +15,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from scenario import choose, initial_state, replay_case
+from ruleset import SearchRuleset, resolve
+from scenario import choose, replay_case
 from search_rules import legal_orders, observe, select_orders
 
 from steel_onslaught.v2 import squad_rules as rules
 from steel_onslaught.v2.squad_workflow import OrderCommand, SquadWorkflow
+from steel_onslaught.v2.squad_workflow.models import REWIND_CARRIER
 
 type Json = dict[str, Any]
 
@@ -31,14 +33,31 @@ class RequestError(Exception):
 
 
 class HumanMatch:
-    def __init__(self, size: int, sight: int, round_limit: int) -> None:
+    def __init__(
+        self,
+        size: int,
+        sight: int | None,
+        round_limit: int,
+        rewind_window: int = 0,
+        *,
+        profile: SearchRuleset | None = None,
+    ) -> None:
         self.id = secrets.token_hex(12)
-        self.sight = sight
-        self.initial = initial_state(size, round_limit=round_limit)
+        self.profile = profile or SearchRuleset(
+            size=size, sight=sight, round_limit=round_limit, rewind_window_rounds=rewind_window
+        )
+        self.sight = self.profile.sight
+        self.initial = self.profile.initial_state()
         self.state = self.initial
-        self.workflow = SquadWorkflow.create(self.id, self.initial)
-        self.red = observe(self.initial, "red", sight)
-        self.blue = observe(self.initial, "blue", sight)
+        self.rewind_window = self.profile.rewind_window_rounds
+        self.workflow = SquadWorkflow.create(
+            self.id, self.initial, rewind_window_rounds=self.rewind_window
+        )
+        self.openings: dict[int, tuple[Json, Json]] = {}
+        self.branch: str | None = None
+        self.rewind_request: Json | None = None
+        self.red = observe(self.initial, "red", self.sight)
+        self.blue = observe(self.initial, "blue", self.sight)
         self.decisions: dict[int, dict[str, str]] = {}
         self.replay: Json | None = None
         self.lock = threading.Lock()
@@ -49,20 +68,88 @@ class HumanMatch:
             "id": self.id,
             "round": self.state.number,
             "finished": finished,
+            "ruleset": self.profile.document(),
+            "rulesetSha256": self.profile.fingerprint(),
             "winner": self.state.winner,
             "reason": self.state.reason,
             "scores": dict(self.state.scores),
             "observation": None if finished else self.red,
             "options": {} if finished else {k: list(v) for k, v in legal_orders(self.red).items()},
         }
+        if self.rewind_window:
+            result["undo"] = self.undo_view()
+        if self.branch:
+            result["branch"] = self.branch
         if finished:
             result["replay"] = f"/api/matches/{self.id}/replay"
         return result
 
+    def undo_view(self) -> Json:
+        available = []
+        if self.branch is None:
+            for number in sorted(self.openings)[-self.rewind_window :]:
+                red = self.openings[number][0]
+                original = self.decisions[number].get(REWIND_CARRIER)
+                if original is None:
+                    continue
+                options = [key for key in legal_orders(red)[REWIND_CARRIER] if key != original]
+                if options:
+                    available.append(
+                        {
+                            "round": number,
+                            "original": original,
+                            "options": options,
+                            "own": red["own"],
+                            "contacts": red["contacts"],
+                            "routes": red["routes"][REWIND_CARRIER],
+                        }
+                    )
+        return {
+            "window": self.rewind_window,
+            "tank": REWIND_CARRIER,
+            "spent": self.branch is not None,
+            "head": self.workflow.view()["rewindHead"],
+            "board": self.red["board"],
+            "sight": self.sight,
+            "available": available,
+        }
+
+    def rewind(self, body: Json) -> Json:
+        if (
+            set(body) != {"round", "choice", "head"}
+            or type(body["round"]) is not int
+            or not isinstance(body["head"], str)
+            or not isinstance(body["choice"], str)
+        ):
+            raise RequestError(400, "Supply the checkpoint, current head, and a replacement order.")
+        if self.rewind_request is not None and self.rewind_request == body:
+            return self.player_view()
+        number = body["round"]
+        if self.branch is not None or not self.rewind_window or number not in self.openings:
+            raise RequestError(409, "UNDO is unavailable for that checkpoint.")
+        red, blue = self.openings[number]
+        menu = legal_orders(red).get(REWIND_CARRIER, {})
+        order = menu.get(body["choice"])
+        if order is None or body["choice"] == self.decisions[number].get(REWIND_CARRIER):
+            raise RequestError(400, "Choose a different legal order for the equipped tank.")
+        try:
+            revised = self.workflow.redo(number, order, body["head"])
+        except ValueError as exc:
+            raise RequestError(409, str(exc)) from exc
+        choices = {**self.decisions[number], REWIND_CARRIER: body["choice"]}
+        self._advance(revised, number, choices, red, blue)
+        self.branch = revised.view()["rewind"]["event"]["event_id"]
+        self.rewind_request = dict(body)
+        self.openings.clear()
+        self.decisions = {n: d for n, d in self.decisions.items() if n <= number}
+        return self.player_view()
+
     def submit(self, body: Json) -> Json:
         number, choices = body.get("round"), body.get("choices")
+        if body.get("branch") != self.branch:
+            raise RequestError(409, "These orders belong to another timeline.")
         if (
-            set(body) != {"round", "choices"}
+            set(body) != ({"round", "choices", "branch"} if self.branch else {"round", "choices"})
             or type(number) is not int
             or not isinstance(choices, dict)
             or not all(isinstance(label, str) for label in choices.values())
@@ -87,19 +174,31 @@ class HumanMatch:
                     match_id=self.id,
                     round=number,
                     tank_id=tank,
-                    command_id=f"{self.id}-{number}-{tank}",
+                    command_id=f"{self.branch or self.id}-{number}-{tank}",
                     observation_id=observation_id,
                     order=orders[tank],
                 )
             )
             if receipt.status != "accepted":
                 raise RuntimeError("The squad workflow could not commit this round.")
+        self._advance(next_workflow, number, choices, self.red, self.blue)
+        return self.player_view()
+
+    def _advance(
+        self,
+        next_workflow: SquadWorkflow,
+        number: int,
+        choices: dict[str, str],
+        red_opening: Json,
+        blue_opening: Json,
+    ) -> None:
         view = next_workflow.view()
         next_state = rules.State.model_validate(view["current"])
         if next_state.winner is None:
-            red = observe(next_state, "red", self.sight, self.red)
-            blue = observe(next_state, "blue", self.sight, self.blue)
+            red = observe(next_state, "red", self.sight, red_opening)
+            blue = observe(next_state, "blue", self.sight, blue_opening)
             self.red, self.blue = red, blue
+            self.replay = None
         else:
             self.replay = replay_case(
                 self.id,
@@ -111,14 +210,19 @@ class HumanMatch:
                     "gridSize": self.initial.size,
                     "loadouts": {k: t.loadout for k, t in self.initial.tanks.items()},
                     "rounds": view["rounds"],
+                    **({"rewindWindowRounds": self.rewind_window} if self.rewind_window else {}),
+                    **({"rewind": view["rewind"]} if "rewind" in view else {}),
                     "winner": next_state.winner,
                     "reason": next_state.reason,
                 },
                 pilots={"red": "human", "blue": "scripted"},
+                profile=self.profile,
             )
         self.workflow, self.state = next_workflow, next_state
         self.decisions[number] = dict(choices)
-        return self.player_view()
+        if self.rewind_window and self.branch is None:
+            self.openings[number] = red_opening, blue_opening
+            self.openings.pop(number - self.rewind_window, None)
 
 
 class ArenaServer(ThreadingHTTPServer):
@@ -183,19 +287,32 @@ class ArenaHandler(BaseHTTPRequestHandler):
 
     def _create(self) -> None:
         body = self._body()
-        if set(body) - {"size", "sight", "roundLimit"}:
-            raise RequestError(400, "Only size, sight and roundLimit may be configured.")
-        size, sight = body.get("size", 48), body.get("sight", 8)
-        round_limit = body.get("roundLimit", 24)
+        if set(body) - {"size", "sight", "roundLimit", "rewindWindowRounds", "ruleset"}:
+            raise RequestError(400, "Unknown match setting.")
+        patch = body.get("ruleset", {})
+        if not isinstance(patch, dict):
+            raise RequestError(400, "Expected a ruleset object.")
+        if "sight" in body and body["sight"] is None:
+            raise RequestError(400, "Set sight to null inside a ruleset for open sight.")
+        keys = {
+            "size": "size",
+            "roundLimit": "round_limit",
+            "rewindWindowRounds": "rewind_window_rounds",
+            "sight": "sight",
+        }
         try:
-            rules.validate_grid_size(size)
+            profile = resolve(
+                {target: body[key] for key, target in keys.items() if key in body}, patch
+            )
         except ValueError as exc:
             raise RequestError(400, str(exc)) from exc
-        if type(sight) is not int or not 1 <= sight <= 2 * (size - 1):
-            raise RequestError(400, "Use a size and a positive sight radius within the board.")
-        if type(round_limit) is not int or round_limit not in (12, 24):
-            raise RequestError(400, "Choose a 12- or 24-round limit.")
-        match = HumanMatch(size, sight, round_limit)
+        match = HumanMatch(
+            profile.size,
+            profile.sight,
+            profile.round_limit,
+            profile.rewind_window_rounds,
+            profile=profile,
+        )
         owner = self._owner()
         with self.server.lock:
             if owner not in self.server.sessions:
@@ -213,6 +330,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
         with match.lock:
             if action == "orders" and self.command == "POST":
                 value = match.submit(body)
+            elif action == "rewind" and self.command == "POST":
+                value = match.rewind(body)
             elif action == "" and self.command == "GET":
                 value = match.player_view()
             elif action == "replay" and self.command == "GET":
@@ -239,6 +358,8 @@ class ArenaHandler(BaseHTTPRequestHandler):
         parts = path.strip("/").split("/")
         if parts == ["api", "status"] and self.command == "GET":
             self._json(200, {"human": True})
+        elif parts == ["api", "ruleset"] and self.command == "GET":
+            self._json(200, SearchRuleset().document())
         elif parts == ["api", "matches"] and self.command == "POST":
             self._create()
         elif parts[:2] == ["api", "matches"] and len(parts) in (3, 4):

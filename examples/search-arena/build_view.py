@@ -9,6 +9,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from ruleset import SearchRuleset
+
 type Json = dict[str, Any]
 ASSETS = (
     "search.html",
@@ -29,6 +31,10 @@ def project(case: Json, out: Path, trial: Json) -> Json:
     if case.get("version") != "search-arena-case.v1":
         raise ValueError("Expected a completed search-arena-case.v1 record")
     result = case["result"]
+    if "ruleset" in result:
+        contract = SearchRuleset.model_validate(result["ruleset"])
+        if contract.fingerprint() != result.get("rulesetSha256"):
+            raise ValueError("Replay ruleset fingerprint mismatch.")
     match_id = result["id"]
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", match_id):
         raise ValueError("Invalid match identifier")

@@ -7,13 +7,13 @@
   const SEATS = ["red","blue"];
   let manifest, replay, frame = 1, timer = null, generation = 0;
   let human = params.get("match");
-  let drawn = null;
+  let drawn = null, rulesUrl = null;
   const name = s => s.replaceAll("_", " ");
   const reason = {
     elimination: "elimination", enemy_relay: "enemy relay target reached",
     round_limit_points: "round limit, decided by relay points",
     round_limit_hull: "round limit, decided by remaining hull",
-    round_limit_tie: "round limit, equal points and remaining hull"
+    round_limit_tie: "round limit, tied under match rules"
   };
   function list(id, messages) {
     el(id).replaceChildren(...messages.map(text => {
@@ -68,7 +68,7 @@
     // Score and allied hull changes are public to that seat. Combat event details are referee-only.
     for (const seat of SEATS) {
       const points = after.scores[seat] - before.scores[seat];
-      if (points > 0) lines.push(title(seat) + " +" + points + " for sole control of the enemy relay.");
+      if (points > 0) lines.push(title(seat) + " +" + points + " for occupying the enemy relay.");
     }
     if (side === "observer") {
       for (const e of previous.events) {
@@ -122,7 +122,7 @@
     el("score").textContent = "Red " + state.scores.red + " · Blue " + state.scores.blue;
     slider.max = count+1; slider.value = frame;
     el("timeline-label").textContent = final ? "Final result · " + count + " rounds" : label + " · planning round " + frame + " / " + count;
-    el("frame-note").textContent = final ? (reason[result.reason] || name(result.reason)) : "Before both squads move";
+    el("frame-note").textContent = final ? (result.reason === "round_limit_tie" ? "Round limit · tied under match rules" : reason[result.reason] || name(result.reason)) : "Before both squads move";
     el("roster-label").textContent = final && side !== "observer" ? "Last planning view · R" + count :
       (side === "observer" ? "All units" : title(side) + (diagnostic ? " · radius-8 comparison" : " squad knowledge"));
     el("contact-heading").textContent = diagnostic ? "Radius-8 contact log" : "Contact log";
@@ -141,12 +141,47 @@
     el("orders-title").textContent = final ? "Match result" : label + " · locked orders";
     list("orders-list", final ? [el("state-label").textContent + " · " + (reason[result.reason] || name(result.reason)) + ".",
       ...(side === "observer" ? [] : ["Board shows the last pilot observation, before round " + count + " resolved. Select Observer for the final positions."])] : orderLines);
+    renderFork();
     contactsPanel(side,count,final);
     window.SearchBoard.render(el("board"),drawn);
     window.SearchBoard.roster(el("roster"),drawn);
     el("prev").disabled = frame === 1; el("next").disabled = final;
     linkFrame(final);
   }
+  function renderFork() {
+    const fork = replay?.result.rewind;
+    el("fork-panel").hidden = !fork;
+    if (!fork) return;
+    const point = fork.event.payload;
+    const tank = point.tank_id;
+    el("fork-note").textContent = tank + " changed its round " + point.round +
+      " order. Only the revised timeline counts toward the result.";
+    const observer = perspective.value === "observer";
+    el("fork-watch").hidden = observer;
+    el("fork-compare").hidden = !observer;
+    if (!observer) return;
+    const n = Number(el("fork-round").value);
+    const discarded = fork.discarded.find(row => row.number === n);
+    for (const [prefix, row] of [["old",discarded],["new",replay.result.rounds[n-1]]]) {
+      const canvas = el("fork-" + prefix + "-map");
+      canvas.hidden = !row;
+      const line = el("fork-" + prefix);
+      if (!row) { line.textContent = "This timeline ended earlier."; continue; }
+      const state = row.state;
+      const unit = state.tanks[point.tank_id], order = row.orders[point.tank_id];
+      const action = !order ? "Out of play" : (order.path.length ? "To " + order.path.at(-1).join(",") : "Stay") +
+        (order.action === "Hold" ? " · hold fire" : " · fire at " + order.target);
+      line.textContent = action + " · " + tank + " hull " + unit.hull + " · Red " +
+        state.scores.red + " / Blue " + state.scores.blue +
+        (state.winner ? " · " + (state.winner === "draw" ? "Draw" : title(state.winner) + " wins") : "");
+      SearchBoard.render(canvas, {board:replay.result.board, own:state.tanks,
+        contacts:{}, sight:null, selected:point.tank_id});
+    }
+  }
+  el("fork-watch").onclick = () => { perspective.value = "observer"; render(); };
+  el("fork-round").onchange = renderFork;
+  window.addEventListener("resize", renderFork);
+
   function stop() {
     clearInterval(timer); timer=null; el("auto").textContent="Play";
   }
@@ -169,6 +204,18 @@
     const record = await json(human ? "/api/matches/" + encodeURIComponent(human) + "/replay" : item.file);
     if (generation !== token) return;
     replay=record;
+    const contract = record.result.ruleset;
+    el("replay-rules").hidden = !contract;
+    if (rulesUrl) { URL.revokeObjectURL(rulesUrl); rulesUrl=null; }
+    if (contract) {
+      const text = JSON.stringify(contract,null,2);
+      el("rules-id").textContent = contract.id + " · " + record.result.rulesetSha256.slice(0,12);
+      el("rules-document").textContent = text;
+      rulesUrl = URL.createObjectURL(new Blob([text],{type:"application/json"}));
+      el("rules-download").href = rulesUrl;
+    }
+    el("fork-round").replaceChildren(...(record.result.rewind?.discarded || []).map(
+      row => new Option(String(row.number), String(row.number))));
     const handoff = record.result.handoff;
     el("handoff").hidden = !handoff;
     if (handoff) {
