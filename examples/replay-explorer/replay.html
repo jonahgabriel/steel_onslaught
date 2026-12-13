@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Match replay · Steel Onslaught</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="replay.css">
+<link rel="stylesheet" href="replay-trace.css"><link rel="stylesheet" href="replay-events.css"><link rel="stylesheet" href="replay-charts.css">
+<script src="replay-trace.js" defer></script><script src="replay-events.js" defer></script><script src="replay-charts.js" defer></script><script src="replay-focus.js" defer></script><script src="replay.js" defer></script></head>
+<body><main>
+<nav><a id="back-to-matches" href="./">← All matches</a><a href="#process-panel">Explore the workflow ↓</a></nav>
+<header><p id="subhead">Freight Exchange</p><h1><span id="red-name">Match</span> <small>vs</small> <span id="blue-name">replay</span></h1></header>
+<p id="status" role="status">Loading recording…</p>
+<div id="trial" hidden>
+<section class="map-panel" aria-label="Tactical board">
+<div class="map-bar"><strong id="geometry"></strong><label>Zoom <select id="zoom"><option value="1">Fit</option><option value="2">2×</option><option value="3">3×</option></select></label></div>
+<div id="map-scroll" tabindex="0" aria-label="Board viewport"><canvas id="squad-board" role="img"></canvas></div>
+<div class="legend"><span><i class="wall"></i>Wall</span><span><i class="red"></i>Red home</span><span><i class="blue"></i>Blue home</span><span>Solid line = route · Dashed gold = shot</span></div>
+<p id="selection-note" hidden></p>
+<div class="transport">
+<div class="transport-head"><label for="timeline" id="round-label">Deployment</label><a id="round-link">Link to turn ↗</a></div>
+<input id="timeline" aria-label="Replay round" type="range" min="0" max="0" value="0">
+<div class="transport-buttons"><button id="prev" aria-label="Previous round">←</button><button id="play">Play</button><button id="next" aria-label="Next round">→</button><label>Speed <select id="speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label></div>
+</div></section>
+<section id="process-panel" aria-label="Replay explorer">
+<div class="view-switch" role="tablist" aria-label="Replay views">
+<button role="tab" id="tab-trace" aria-controls="view-trace" aria-selected="true">Workflow</button>
+<button role="tab" id="tab-events" aria-controls="view-events" aria-selected="false" tabindex="-1">Events</button>
+<button role="tab" id="tab-charts" aria-controls="view-charts" aria-selected="false" tabindex="-1">Match graphs</button>
+</div>
+<div role="tabpanel" id="view-trace" aria-labelledby="tab-trace"><div id="trace-tree"></div></div>
+<div role="tabpanel" id="view-events" aria-labelledby="tab-events" hidden><div id="event-rail"></div></div>
+<div role="tabpanel" id="view-charts" aria-labelledby="tab-charts" hidden><div id="round-charts"></div></div>
+</section>
+<aside class="match-details" aria-label="Round details">
+<section id="outcome" hidden><h2></h2><p></p></section>
+<section><div class="panel-title"><h2>Relay points</h2><strong id="score"></strong></div><div id="relay-goals"></div></section>
+<section><h2 id="feed-title">Deployment</h2><div id="feed"></div></section>
+<section><h2>Squads</h2><div id="active-guilds"></div><div id="roster"></div></section>
+</aside></div>
+<footer><a id="record-file" download>Download recording</a></footer>
+</main></body></html>

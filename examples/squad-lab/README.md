@@ -18,6 +18,8 @@ The directory produces eight matches. Each setup has a control and a treatment, 
 
 Open `runs/squad-offline/analysis.json` for paired results, `report.json` in the same directory for the run index and `cases/` for the individual recordings. Each pair has the same receiving seat and repeat. A win earns one result point, a draw earns half a point and a loss earns zero. Compare the control and treatment **within** each manifest. These runs exercise the plumbing for supplying evidence. The scripted pilots follow their built-in policy in both arms.
 
+Open any completed case in the [replay explorer](../replay-explorer/README.md) to follow its orders, referee events and planning receipts on the board.
+
 ### Rebuild the teaching corpus
 
 The bundled corpus comes from the Red scripted pilot on a rotated 24 × 24 practice board. Both teams scored in rounds seven, eight and nine, reaching three points together. A case ID includes the rule and pilot implementation fingerprints. Updating that code can give the same sequence of orders a new case ID and corpus digest. To rebuild it into a separate file, run the teacher and extract the Red pilot’s recorded game.
