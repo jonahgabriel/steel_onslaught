@@ -65,6 +65,40 @@ Record draws and use the next seed when the comparison requires a loser.
 | 5 | Keep the revision and change terrain. | Does it still work on an unseen layout? |
 | 6 | Give the winner's permitted memory to another model. | Does the new model improve over its own cold baseline? |
 
+## Proposed post-match discussions
+
+Let the league enable either or both options after every match, including draws.
+
+- **Private team retrospective.** Teammates each cite a turn their side could
+  see, then read and challenge each other's suggestions. The captain summarizes
+  what worked, what went wrong and one change worth testing.
+- **Opponent exchange.** Each team offers the other one suggestion. Generate it
+  in a separate session using only events both sides could see. Lock both notes
+  before revealing either. Recipients can accept, revise or decline the advice.
+
+For example, the Scout credits the Keeper for denying a point. The Keeper
+asks why they both came home. The opponent suggests, “We never had to defend
+our relay. Try leaving someone forward.” The team picks one experiment.
+
+> When the Keeper can contest alone, send the Scout to the other relay.
+> Can we still deny the point and score within two turns?
+
+Record the source turn, author, suggestion, team decision and prediction in the
+private ledger. Carry at most one chosen experiment per team into the rematch as
+a [sealed lesson](README.md#league-starting-memory) before shopping. Link it to
+the next relevant turn in the team's replay. Track whether the opportunity arose,
+whether the team tried the idea and whether it worked.
+
+**First comparison.** Start four independent rematches from the same finished game
+with neither discussion, teammates only, opponents only and both. Keep the draw,
+models, rules and memory cap fixed. Repeat across seeds and swap seats. Compare
+points denied and scored, repeated mistakes and total call costs.
+
+The [2v2 pilot handoff](../search-arena/README.md#let-a-pilot-revise-its-successors-prompt)
+already passes a suggestion between pilots. Today's 5v5 uses one captain per side.
+Teammate discussion would require separate calls. Label a captain's own summary
+as a solo review when no teammates took part.
+
 ## More options to build
 
 These are proposed 5v5 features. Some have prototypes in other modes. Each row
