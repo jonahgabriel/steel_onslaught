@@ -131,8 +131,9 @@ def shop(draw, side):
     return text, fields({"kit": kits})
 
 
-def buy(draw, side, live):
-    from pilot import request
+def buy(draw, side, live, request=None):
+    if request is None:
+        from pilot import request
 
     return request(draw["id"], "shop-" + side, *shop(draw, side), live=live)
 

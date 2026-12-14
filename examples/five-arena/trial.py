@@ -11,6 +11,7 @@ import cover
 import draft
 import matches
 import pilot
+import prematch
 
 import evidence
 
@@ -22,11 +23,21 @@ def render(report):
     return template.replace("/*REPORT*/", data.replace("<", r"\u003c"))
 
 
-def prepare(directory, seeds, live, terrain=None, map_seed=None, wide=False):
+def prepare(
+    directory,
+    seeds,
+    live,
+    terrain=None,
+    map_seed=None,
+    wide=False,
+    *,
+    memory_league=None,
+    entrants=None,
+):
     """Freeze draws before any calls. Never mix different protocols in one run."""
     path = directory / "league.json"
     desired = pilot.read(draft.ROOT / "league.json")
-    saved = pilot.read(path) if path.exists() else None
+    saved = prematch.read(path) if path.exists() else None
     if wide or (saved and saved["version"] == "five-wide.v1"):
         if any(value is not None for value in (seeds, terrain, map_seed)):
             raise ValueError("The wide preset fixes both squad and map seeds")
@@ -53,22 +64,35 @@ def prepare(directory, seeds, live, terrain=None, map_seed=None, wide=False):
             desired.update(terrain=saved["terrain"], mapSeed=saved["mapSeed"])
         if seeds is None and "mapSeeds" not in desired:
             desired.update(seeds=saved["seeds"], matchSeeds=saved["matchSeeds"])
-        pilot.check(saved == desired, "League changed. Use a fresh output directory.")
+        base = {k: v for k, v in saved.items() if k != "memory"}
+        pilot.check(
+            prematch.encode(base) == prematch.encode(desired),
+            "League changed. Use a fresh output directory.",
+        )
     elif live:
         directory.mkdir(exist_ok=True, mode=0o700, parents=True)
         pilot.check(not (directory / "private").exists(), "Missing league in existing run")
-        pilot.write(path, desired)
     else:
         raise FileNotFoundError("No saved league. Use --live to start a trial.")
+    if memory_league is not None or entrants is not None or (saved and "memory" in saved):
+        prematch.check_exports(directory, (memory_league, entrants))
     pilot.ROOT = directory / "private"
     draft.CFG.clear()
     draft.CFG.update(desired)
+    admission = prematch.register(pilot.ROOT, desired, draft.jobs(), memory_league, entrants, saved)
+    if saved is None:
+        pilot.write(path, desired)
+    draft.CFG.update(desired)
+    return admission
 
 
 def hold_purchases(source):
     """Copy only validated shop decisions, never a turn, from the classic experiment."""
     pilot.check("terrain" in draft.CFG, "Choose a generated map for a rematch")
     destination = pilot.ROOT
+    pilot.check(
+        not (source / "private" / "memory").exists(), "Cannot reuse memory-league purchases"
+    )
     if (destination / "held.json").exists():
         pilot.check(
             pilot.read(destination / "held.json") == shop_ids(source / "private"),
@@ -124,9 +148,34 @@ def run(
     map_seed=None,
     reuse_shops=None,
     wide=False,
+    *,
+    memory_league=None,
+    entrants=None,
+    expected_commitment=None,
 ):
     pilot.check(not (live and snapshot), "Snapshots must be offline")
-    prepare(directory, seeds, live, terrain, map_seed, wide)
+    if reuse_shops is not None and (memory_league is not None or entrants is not None):
+        raise ValueError("Memory leagues require fresh purchases")
+    admission = prepare(
+        directory,
+        seeds,
+        live,
+        terrain,
+        map_seed,
+        wide,
+        memory_league=memory_league,
+        entrants=entrants,
+    )
+    if expected_commitment is not None:
+        pilot.check(
+            admission and draft.CFG["memory"]["commitment"] == expected_commitment,
+            "Does not match the referee's starting commitment",
+        )
+    if admission:
+        print("Starting memory commitment", draft.CFG["memory"]["commitment"], flush=True)
+    request = admission or pilot.request
+    if admission and (reuse_shops is not None or (pilot.ROOT / "held.json").exists()):
+        raise ValueError("Memory leagues require fresh purchases")
     if reuse_shops is not None:
         pilot.check(live, "Reusing purchases is only available with --live")
         hold_purchases(reuse_shops)
@@ -135,7 +184,9 @@ def run(
         pilot.check(pilot.read(held) == shop_ids(pilot.ROOT, False), "Held purchases differ")
     elif live:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            pending = [pool.submit(draft.buy, draw, side, True) for draw, side in draft.jobs()]
+            pending = [
+                pool.submit(draft.buy, draw, side, True, request) for draw, side in draft.jobs()
+            ]
             for job in as_completed(pending):
                 job.result()
     draws = [
@@ -144,7 +195,7 @@ def run(
     if snapshot:
         draws = [d for d in draws if (pilot.ROOT / d["id"] / "progress.json").is_file()]
         pilot.check(draws, "No completed turns yet")
-    report = matches.run(draws, live, workers, snapshot)
+    report = matches.run(draws, live, workers, snapshot, request=request)
     report["heldPurchases"] = held.exists()
     report["analysis"] = evidence.summarize(report)
     html = render(report)
@@ -179,8 +230,23 @@ def main():
     args.add_argument(
         "--reuse-shops", type=Path, help="Reuse validated purchases from a classic run"
     )
+    args.add_argument("--memory-league", type=Path, help="League starting-memory rules")
+    args.add_argument("--entrants", type=Path, help="Private team memory declarations")
+    args.add_argument(
+        "--audit-memory",
+        nargs=2,
+        metavar=("CASE", "SIDE"),
+        help="Verify offline and write one private starting-memory audit",
+    )
+    args.add_argument(
+        "--expected-commitment", help="Check the original referee commitment on replay"
+    )
     options = args.parse_args()
-    run(
+    if options.expected_commitment and options.live:
+        args.error("--expected-commitment is for offline verification")
+    if options.audit_memory and (options.live or options.snapshot):
+        args.error("--audit-memory requires a complete offline replay")
+    report = run(
         options.out.resolve(),
         options.seed,
         options.live,
@@ -190,7 +256,17 @@ def main():
         options.map_seed,
         options.reuse_shops,
         options.wide,
+        memory_league=options.memory_league,
+        entrants=options.entrants,
+        expected_commitment=options.expected_commitment,
     )
+
+    if options.audit_memory:
+        case, side = options.audit_memory
+        detail = prematch.audit(pilot.ROOT, report, case, side)
+        path = pilot.ROOT / "memory" / case / f"{side}.audit.json"
+        pilot.write(path, detail)
+        print("Private referee audit", path)
 
 
 if __name__ == "__main__":

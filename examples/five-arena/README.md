@@ -66,6 +66,69 @@ more games where both sides scored, more draws and slightly shorter matches. The
 measurements describe deterministic self-play. They do not measure model behavior
 or player enjoyment.
 
+## League starting memory
+
+In a registered 5v5 trial each captain declares the entire practice context it
+brings to the match. The referee seals **both teams before either can shop**.
+The same private context goes into every decision for that captain. There is
+no live retrieval or mid-match replacement of practice records in this mode.
+Each captain still sees a fresh observation and legal menu on each turn.
+
+The referee chooses a league file. For an empty start use
+`{"id":"cold","maxBytes":0,"allow":[]}` and declare an empty `items` list on
+each team. A league that allows practice notes could use this `silver.json`.
+
+```json
+{"id":"silver","maxBytes":4096,"allow":["lesson","history"]}
+```
+
+Keep `entrants.json` and the trial output directory private. Source IDs can
+name a practice event, a ledger entry or a content digest. Each ordered record
+must contain the actual text. A reference alone is insufficient. Use a stable
+entrant ID even if its seat changes between trials.
+
+```json
+{
+  "red": {"id":"team-a","items":[]},
+  "blue": {"id":"team-b","items":[
+    {"kind":"lesson","source":"practice-17.turn-6","text":"The east relay was contested."}
+  ]}
+}
+```
+
+The following command makes live ONEX calls. Use a fresh directory. The limit
+covers the exact UTF-8 memory block including the source labels, JSON framing
+and separators. An empty block costs zero bytes. Invalid or over-budget entries
+stop both teams before dispatch. Registered trials require fresh purchases.
+
+```sh
+uv run --frozen python examples/five-arena/trial.py --out .onex_state/silver-01 \
+  --live --seed 42 --memory-league silver.json --entrants entrants.json
+```
+
+Save the starting commitment printed before dispatch in a separate referee log.
+Use that original value for `START_COMMITMENT` below. A verifier with the trial
+directory can replay offline without the original submission files.
+
+```sh
+uv run --frozen python examples/five-arena/trial.py --out .onex_state/silver-01 \
+  --audit-memory s42-veil blue --expected-commitment "$START_COMMITMENT"
+```
+
+Open `private/memory/s42-veil/blue.audit.json`. Registration, each ordered item,
+and the final byte count and digest form a chain. A separate branch for each
+shop or turn input links the seal to the exact prompt, schema, request limits,
+model and checked ONEX receipt. The audit is a projection of the pre-dispatch
+records and native receipts. Altered or missing records fail verification.
+
+Only `replay/` and `snapshot/` are intended for viewers. They include the league
+policy and a salted commitment. Keep the referee files, logs and audit out of
+shared folders. A public replay reveals both teams' actions as usual.
+
+This verifies the inputs supplied by the game. The referee still needs to check
+any claimed practice source against the original ledger. Provider-side history,
+training weights and whether a model used a lesson are outside this audit.
+
 ## Compare delegated captains
 
 Use a configured ONEX delegation client that supports deployed-lane structured decisions.

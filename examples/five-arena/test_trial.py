@@ -72,10 +72,9 @@ def test_json_cannot_terminate_inline_script():
     assert injected not in html and "/*REPORT*/" not in html
 
 
-def test_both_locks_replay_from_native_envelopes(tmp_path, monkeypatch):
+def make_delegate(tmp_path, monkeypatch):
     _, fixture, *_ = make_decision(tmp_path, monkeypatch)
     monkeypatch.setenv("ONEX_CLI", "fixture")
-    destination = tmp_path / "trial"
 
     def delegate(args, **kwargs):
         assert args[:2] == ["fixture", "delegate"]
@@ -104,6 +103,12 @@ def test_both_locks_replay_from_native_envelopes(tmp_path, monkeypatch):
         (run / "result.txt").write_text(raw)
         return CompletedProcess(args, 0, json.dumps(dict(ids, status="success")))
 
+    return delegate
+
+
+def test_both_locks_replay_from_native_envelopes(tmp_path, monkeypatch):
+    delegate = make_delegate(tmp_path, monkeypatch)
+    destination = tmp_path / "trial"
     with monkeypatch.context() as setup:
         setup.setattr(pilot.subprocess, "run", delegate)
         first = trial.run(destination, [42], True)
@@ -146,7 +151,9 @@ def test_both_locks_replay_from_native_envelopes(tmp_path, monkeypatch):
         duplicate[key] = old[key]
         with monkeypatch.context() as setup:
             reports = iter((first, altered))
-            setup.setattr(survey.matches, "run", lambda *_, reports=reports: next(reports))
+            setup.setattr(
+                survey.matches, "run", lambda *_, reports=reports, request=None: next(reports)
+            )
             with pytest.raises(ValueError, match=f"Reused turn {key}"):
                 survey.from_runs([destination, rematch], 42)
     pilot.write(destination / "private/s42-veil/terminal.json", {})

@@ -112,7 +112,12 @@ def from_runs(dirs, seed, play_url=None):
     reference = {}
     seen = {"runId": set(), "correlationId": set()}
     for i, directory in enumerate(dirs):
-        trial.prepare(directory, None, False)
+        admission = trial.prepare(directory, None, False)
+        condition = admission.condition if admission else None
+        if i == 0:
+            baseline_memory = condition
+        elif baseline_memory != condition:
+            raise ValueError("Terrain comparisons require identical starting memory")
         if seed not in draft.CFG["matchSeeds"]:
             raise ValueError("Roster must be present in both runs")
         style = draft.CFG.get("terrain", "classic")
@@ -121,7 +126,7 @@ def from_runs(dirs, seed, play_url=None):
             raise ValueError("Supply a classic run followed by a terrain run")
         layout = dict(id=f"{style}-{n}" if i else "classic", style=style, seed=n)
         draws = [draft.league_draw(seed, veil) for veil in (True, False)]
-        report = matches.run(draws, False, 1)
+        report = matches.run(draws, False, 1, request=admission)
         # Shop choices may be held fixed, but every team lock needs its own decision.
         for receipt in report["receipts"]:
             if receipt["stage"].startswith("round-"):

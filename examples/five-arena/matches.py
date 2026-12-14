@@ -18,6 +18,15 @@ def log(record, case, stage):
         not body["truncated"] and body["escalation_count"] == 0,
         "Unexpected route or truncation",
     )
+    if "memory" in CFG:
+        # Neither an unsalted prompt digest nor token usage belongs in the public replay.
+        return dict(
+            case=case,
+            stage=stage,
+            runId=proof["runId"],
+            correlationId=proof["correlationId"],
+            answer=record["answer"],
+        )
     return dict(
         proof,
         case=case,
@@ -42,9 +51,10 @@ def render_shop(draw, side, record):
     )
 
 
-def play(draw, live, pool, snapshot=False):
+def play(draw, live, pool, snapshot=False, request=None):
+    request = request or pilot.request
     name = draw["id"]
-    equipment = {s: draft.buy(draw, s, False) for s in SIDES}
+    equipment = {s: draft.buy(draw, s, False, request) for s in SIDES}
     kits = {s: item["answer"]["kit"] for s, item in equipment.items()}
     board, state = arena.opening(draw, kits)
     frames = []
@@ -71,7 +81,7 @@ def play(draw, live, pool, snapshot=False):
             text, schema = arena.brief(state, draw, kits, side, views[side], hidden, menus[side])
             tasks[side] = (
                 stage,
-                pool.submit(pilot.request, name, stage, text, schema, live),
+                pool.submit(request, name, stage, text, schema, live),
             )
         results = {}
         for side, (stage, job) in tasks.items():
@@ -107,7 +117,7 @@ def play(draw, live, pool, snapshot=False):
     return game, evidence
 
 
-def run(draws, live, workers, snapshot=False):
+def run(draws, live, workers, snapshot=False, *, request=None):
     records = []
     shops = []
     games = []
@@ -115,7 +125,7 @@ def run(draws, live, workers, snapshot=False):
         ThreadPoolExecutor(max_workers=workers) as calls,
         ThreadPoolExecutor(max_workers=4) as teams,
     ):
-        todo = {teams.submit(play, d, live, calls, snapshot): d for d in draws}
+        todo = {teams.submit(play, d, live, calls, snapshot, request): d for d in draws}
         for task in as_completed(todo):
             game, receipts = task.result()
             games.append(game)
@@ -129,7 +139,7 @@ def run(draws, live, workers, snapshot=False):
                 flush=True,
             )
     for d, s in draft.jobs():
-        rec = draft.buy(d, s, False)
+        rec = draft.buy(d, s, False, request)
         shops.append(render_shop(d, s, rec))
         records.append(log(rec, d["id"], "shop-" + s))
     records.sort(key=lambda r: (r["case"], r["stage"]))
@@ -140,4 +150,4 @@ def run(draws, live, workers, snapshot=False):
         == len(records),
         "Duplicated call",
     )
-    return dict(protocol=CFG, shops=shops, games=games, receipts=records)
+    return dict(protocol=dict(CFG), shops=shops, games=games, receipts=records)

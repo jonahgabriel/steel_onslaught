@@ -230,7 +230,7 @@ def request(case: str, stage: str, text: str, schema: dict, live: bool = False) 
         print("request", case, stage, attempt, flush=True)
         proc = subprocess.run(argv, input=text, text=True, capture_output=True, timeout=395)
         if not proc.stdout.strip():
-            raise RuntimeError("Empty ONEX envelope " + proc.stderr[-250:])
+            raise RuntimeError(f"Empty ONEX envelope for {case} {stage}")
         env = json.loads(proc.stdout)
         path = runs / receipt_id(env["run_id"])
         native = read(path / "receipt.json")
@@ -244,9 +244,9 @@ def request(case: str, stage: str, text: str, schema: dict, live: bool = False) 
             write(out, result)
             print("accepted", case, stage, result["tokens"], flush=True)
             return result
-        why = native.get("failure_reason") or native.get("terminal_class") or path.name
+        # Provider errors can quote private context. Refer the operator to the local receipt.
         if not delay or not retryable(native):
-            raise RuntimeError(str(why)[:250])
-        print("waiting", case, stage, delay, str(why)[:120], flush=True)
+            raise RuntimeError(f"ONEX decision failed for {case} {stage}, run {path.name}")
+        print("waiting", case, stage, delay, path.name, flush=True)
         time.sleep(delay)
     raise RuntimeError("ONEX retry budget exhausted")
