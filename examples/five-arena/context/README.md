@@ -68,9 +68,17 @@ It rebuilds the projection matrix and score from source receipts before writing
 `context/index.html` and `context/results.json` under the replay site.
 The site includes derived game evidence. Keep it local.
 
+Use the original 5v5 pilot for this archive. The current Mobile Keeper default
+changes the remaining hull after one of the four positions. The orders under
+test and winners stay the same, but the verifier checks the entire result.
+From the repository root, extract the 5v5 files from the study revision into a
+temporary directory. Your checkout and its default pilot stay unchanged.
+
 ```sh
-export PYTHONPATH=examples/five-arena
-study=examples/five-arena/context
+snapshot=$(mktemp -d)
+git archive 963da02b66612d014d12a094fe2394be82a3bf3e examples/five-arena | tar -x -C "$snapshot"
+export PYTHONPATH="$snapshot/examples/five-arena"
+study="$PYTHONPATH/context"
 uv run --frozen --with tokenizers==0.22.2 python -m pytest -q "$study/check_archive.py"
 uv run --frozen --with tokenizers==0.22.2 python "$study/report.py" "$STEEL_ARCH" "$STEEL_SITE"
 ```
