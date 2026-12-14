@@ -24,8 +24,8 @@
     enemy_relay: "The winning squad reached the relay score target.",
     simultaneous_relay_target: "Both squads reached the relay score target.",
     round_limit_points: "The squad with more relay points won at the round limit.",
-    round_limit_hull: "Relay points were tied. Remaining hull decided the match.",
-    round_limit_tie: "Relay points and remaining hull were tied at the round limit."
+    round_limit_hull: "Remaining hull decided the match at the round limit.",
+    round_limit_tie: "The match ended in a draw at the round limit."
   };
 
   function describe(event, round, board) {
@@ -69,7 +69,7 @@
       return {kind: "relay", label: scored ? "Point" : "Contest",
         text: `${group} at ${owner} home`,
         detail: `${occupants.join(" and ")} occupied ${owner} home after fire. ` + (scored
-          ? `${group} earned ${event.amount} relay point.`
+          ? `${group} earned ${event.amount} relay ${event.amount === 1 ? "point" : "points"}.`
           : `${owner} still had a defender on the pad. ${group} earned no point.`)};
     }
     const winner = state.winner === "draw" ? "Draw" : title(state.winner) + " won";

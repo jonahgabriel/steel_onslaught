@@ -21,7 +21,6 @@ never recovers.
 or [read the scores without animation](docs/event-flow.md#one-cell-short).
 Both demo matches run locally with scripted pilots. You can reproduce them without a model account.
 
-
 ## Play Switchyard Relay (V2)
 
 On macOS, double-click **Play Steel Onslaught V2.command** in this checkout.

@@ -12,8 +12,8 @@ From the repository root, with [uv](https://docs.astral.sh/uv/) installed, run
 uv run --frozen so v2
 ```
 
-Select **Watch 2v2 Luna replay** in the lobby, then **Event flow**. On the default
-port you can also [open round five directly](http://127.0.0.1:8768/squad-replay?flow=1&round=5).
+Select **Watch 2v2 Luna replay** in the lobby. Move the board’s **Round playback**
+slider to **Round 5**, then open **Event flow**. On the default port you can also [open round five directly](http://127.0.0.1:8768/squad-replay?flow=1&round=5).
 This recording plays offline. **Watch Luna vs Luna** in the duel lobby starts a
 different, live game.
 

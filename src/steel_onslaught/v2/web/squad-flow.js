@@ -97,8 +97,8 @@
       mutual_destruction: "Neither squad survived. The points were level.",
       mutual_destruction_points: "Neither squad survived. Points decided the game.",
       round_limit_points: "Points decided the game at the round limit.",
-      round_limit_hull: "Remaining hull broke the tie at the round limit.",
-      round_limit_tie: "Points and hull were level at the round limit."
+      round_limit_hull: "Remaining hull decided the game at the round limit.",
+      round_limit_tie: "The match ended in a draw at the round limit."
     };
     const summary = [...contested.map(describe), ...paid.map(e => {
       const p = pads.find(p => p.team === e.team);
@@ -150,11 +150,14 @@
       return lane;
     });
 
-    // Fixed 6 × 6 insets put the 2 × 2 relay in the middle. Never relocate distant units.
+    // Center each relay in a six-cell inset, keeping the original grid coordinates.
     function inset(lane, pad, units, events) {
       const {name, cells, team, attackers, gap} = pad;
-      const x = Math.min(...cells.map(p => p[0])) - 2;
-      const y = Math.min(...cells.map(p => p[1])) - 2;
+      const origin = axis => {
+        const values = cells.map(p => p[axis]);
+        return Math.floor((Math.min(...values) + Math.max(...values) - 5) / 2);
+      };
+      const x = origin(0), y = origin(1);
       const grid = lane.querySelector("div");
       const tiles = [];
       const previous = new Map(Array.from(grid.querySelectorAll("b"), el => [el.textContent,el.parentNode.dataset.at]));

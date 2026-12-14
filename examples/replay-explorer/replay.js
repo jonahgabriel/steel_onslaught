@@ -21,7 +21,7 @@
     mutual_destruction_points:"All tanks were destroyed. Relay points decided the battle.",
     round_limit_points:"Relay points decided the battle at the round limit.",
     round_limit_hull:"Remaining hull decided the battle at the round limit.",
-    round_limit_tie:"Points and hull were tied at the round limit."
+    round_limit_tie:"The match ended in a draw at the round limit."
   };
   const stops = {occupied:"the cell was occupied", swap:"the tanks tried to swap cells", same_destination:"several tanks claimed the cell"};
   const canvas = el("squad-board"), ctx = canvas.getContext("2d");
@@ -262,7 +262,7 @@
       return who+" missed "+target+" at "+distance+" cells. "+title(shooter.loadout)+" range is "+band+".";
     }
     if(event.kind === "destroyed") return who+" was destroyed at "+cell(event.cell)+".";
-    if(event.kind === "score") return title(event.team)+" controlled the enemy relay and gained "+event.amount+" point.";
+    if(event.kind === "score") return title(event.team)+" controlled the enemy relay and gained "+event.amount+(event.amount===1?" point.":" points.");
     if(event.kind === "contested") return title(event.team)+" gained no point. A defender shared the relay.";
     if(event.kind === "result") return reasons[event.reason] || event.reason.replaceAll("_"," ")+".";
     return null;
@@ -453,7 +453,7 @@
       const event = stage === "Outcome" && record()?.events.find(e => e.team === rival && ["score","contested"].includes(e.kind));
       const row = make("div"); row.className = "pad"; row.dataset.side = owner;
       row.append(make("strong", title(owner)+" home · "+title(zone)));
-      if (event?.kind === "score") row.append(make("p", attackers.map(actor).join(" and ")+" held the pad alone. +1 "+title(rival)+"."));
+      if (event?.kind === "score") row.append(make("p", attackers.map(actor).join(" and ")+" on the pad. +"+event.amount+" "+title(rival)+"."));
       else if (event?.kind === "contested") row.append(make("p", defenders.map(actor).join(" and ")+" denied "+attackers.map(actor).join(" and ")+" a point."));
       else row.append(make("p", occupants.length ? occupants.map(actor).join(" and ")+" on the pad." : "Pad empty."));
       return row;
