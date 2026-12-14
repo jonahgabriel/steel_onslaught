@@ -16,6 +16,35 @@ orders uses that policy as a suggestion. Each side sees its own roster, current 
 and stale sightings. The full turn history opens at the end. Play another round or save the
 match JSON before stopping the server. No model service is required for this mode.
 
+### Check a game against the new 5v5 workflow
+
+Run this offline from the repository root. The arena still decides the match.
+The shadow workflow receives only completed frames and never supplies the next state.
+
+```sh
+uv run --locked python examples/five-arena/shadow.py --wide --seed 283463311 --terrain classic --policy mobile
+```
+
+Red wins 3–1 in 24 turns. On turn 7 Blue 3 has space for one pressure point.
+Its Capacitor gets credit before Blue 5 can help. Swapping the two recovery
+steps gives Blue 5 credit and leaves Blue 3 at the same pressure. The check
+compares the ordered events as well as the final board.
+
+The operator's version 2 journal stores the opening state, roles, kits,
+visibility inputs and ordered [overlays](../../src/steel_onslaught/nodes/node_steel_match_manifest_compute/models/model_steel_overlay.py).
+Later edits replace only the values they supply. The source hash tracks the
+submitted stack. The behavior hash covers the effective rules and dependencies.
+The existing in-memory squad orchestrator accepts one order per living unit.
+It returns the final lock and the outcome together. The reducer rebuilds the
+projection from the facts, and a separate verification pass recomputes each
+round. The command reports `verified` only after a complete match.
+
+This comparison shares the arena's menu and sight functions and the squad
+referee. It checks their wiring and event history. It cannot catch a mistake
+shared by both paths. No live models, saved pilot responses or second
+authoritative match store are needed. Keep the private journal out of player
+views because it contains unrevealed orders.
+
 ### Generate and rate themes
 
 In play, a replay, or a map comparison, choose **Generate**. The visual seed

@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from steel_onslaught.v2 import squad_rules as rules
 from steel_onslaught.v2.squad_workflow import OrderCommand, SquadWorkflow
+from steel_onslaught.v2.squad_workflow.handler import RoundCompute
 from steel_onslaught.v2.squad_workflow.models import identity, observation_id
 
 pytestmark = pytest.mark.integration
@@ -122,25 +123,70 @@ def test_even_checksummed_outcome_cannot_reconfigure_a_tank_mid_match(change: st
             altered = good.state.evolve(update={"tanks": tanks})
         return good.evolve(update={"state": altered})
 
+    _assert_reconfiguration_rejected(state, reconfigure, "guild overlay or tank loadout")
+
+
+@pytest.mark.parametrize("target", ["red-3", "red-4", "red-5", "blue-3", "blue-4", "blue-5"])
+def test_five_pilot_loadouts_are_pinned(target: str) -> None:
+    state = rules.initial_state(size=64, squad_size=5)
+
+    def swap(current: rules.State, orders: Mapping[str, rules.Order]) -> rules.Round:
+        good = rules.resolve_round(current, orders)
+        tanks = dict(good.state.tanks)
+        loadout = "sniper" if tanks[target].loadout == "brawler" else "brawler"
+        tanks[target] = tanks[target].evolve(update={"loadout": loadout})
+        return good.evolve(update={"state": good.state.evolve(update={"tanks": tanks})})
+
+    _assert_reconfiguration_rejected(state, swap, "tank loadout")
+
+
+@pytest.mark.parametrize("change", ["drop", "swap"])
+def test_destroyed_units_still_belong_to_the_roster(change: str) -> None:
+    opening = rules.initial_state(size=64, squad_size=5)
+    # Only the original four units still act, so a smaller roster would pass the order check.
+    tanks = {
+        k: t if k in rules.TANK_IDS else t.evolve(update={"hull": 0})
+        for k, t in opening.tanks.items()
+    }
+    state = opening.evolve(update={"tanks": tanks})
+
+    def reconfigure(current: rules.State, orders: Mapping[str, rules.Order]) -> rules.Round:
+        good = rules.resolve_round(current, orders)
+        survivors = {k: good.state.tanks[k] for k in good.state.living}
+        if change == "drop":
+            altered = good.state.evolve(update={"squad_size": 2, "tanks": survivors})
+        else:
+            changed = good.state.tanks["blue-5"].evolve(update={"loadout": "sniper"})
+            altered = good.state.evolve(update={"tanks": {**good.state.tanks, "blue-5": changed}})
+        return good.evolve(update={"state": altered})
+
+    _assert_reconfiguration_rejected(
+        state, reconfigure, "roster" if change == "drop" else "tank loadout"
+    )
+
+
+def _assert_reconfiguration_rejected(
+    state: rules.State, reconfigure: RoundCompute, error: str
+) -> None:
     workflow = SquadWorkflow.create("guilds.pinned", state, compute=reconfigure)
-    for tank in rules.TANK_IDS[:-1]:
+    for tank in state.living[:-1]:
         assert workflow.submit(_command(workflow, tank)).status == "accepted"
     prefix = workflow.dump_journal()
-    fourth = _command(workflow, rules.TANK_IDS[-1])
-    with pytest.raises(ValueError, match="guild overlay or tank loadout"):
-        workflow.submit(fourth)
+    last = _command(workflow, state.living[-1])
+    with pytest.raises(ValueError, match=error):
+        workflow.submit(last)
     assert workflow.dump_journal() == prefix
 
     original = SquadWorkflow.restore(prefix)
-    assert original.submit(fourth).resolved
+    assert original.submit(last).resolved
     journal = json.loads(original.dump_journal())
     fact = journal["records"][-1]
-    changed = reconfigure(state, dict.fromkeys(rules.TANK_IDS, _HOLD))
+    changed = reconfigure(state, dict.fromkeys(state.living, _HOLD))
     fact["payload"] = changed.model_dump(mode="json")
     fact["event_id"] = identity(
         fact["kind"], journal["match_id"], fact["payload"], tuple(fact["caused_by"])
     )
-    with pytest.raises(ValueError, match="guild overlay or tank loadout"):
+    with pytest.raises(ValueError, match=error):
         SquadWorkflow.restore(json.dumps(journal))
 
 

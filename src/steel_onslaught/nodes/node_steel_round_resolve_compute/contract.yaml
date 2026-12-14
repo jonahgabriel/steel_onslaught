@@ -1,0 +1,21 @@
+---
+name: node_steel_round_resolve_compute
+contract_version: {major: 1, minor: 0, patch: 0}
+node_version: {major: 1, minor: 0, patch: 0}
+node_type: COMPUTE_GENERIC
+description: Resolve all living units' orders and ordered 5v5 recovery in a single Round.
+input_model: steel_onslaught.nodes.node_steel_round_resolve_compute.models.model_steel_round_request.ModelSteelRoundRequest
+output_model: steel_onslaught.v2.squad_rules.Round
+handler:
+  module: steel_onslaught.nodes.node_steel_round_resolve_compute.handlers.handler_steel_round_resolve
+  class: HandlerSteelRoundResolve
+  input_model: steel_onslaught.nodes.node_steel_round_resolve_compute.models.model_steel_round_request.ModelSteelRoundRequest
+handler_routing:
+  default_handler: steel_onslaught.nodes.node_steel_round_resolve_compute.handlers.handler_steel_round_resolve:HandlerSteelRoundResolve
+descriptor:
+  node_archetype: compute
+  purity: pure
+  idempotent: true
+event_bus:
+  subscribe_topics: []
+  publish_topics: []

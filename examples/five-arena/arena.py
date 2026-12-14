@@ -67,7 +67,8 @@ def veiled(state, draw, previous):
     ]
 
 
-def view(state, draw, kits, side, hidden, prev=None):
+def view(state, draw, kits, side, hidden, prev=None, *, visibility=None):
+    vision = CFG if visibility is None else visibility
     observers = [k for k in state.living if rules.team_of(k) == side]
     contacts = {}
     memory = {} if prev is None else dict(prev["memory"])
@@ -80,17 +81,17 @@ def view(state, draw, kits, side, hidden, prev=None):
         for observer in observers:
             a = state.tanks[observer].position
             d = dist(a, t.position)
-            limit = CFG["sight"] + (
-                CFG["scoutExtra"] if unit(draw, observer)["role"] == "Scout" else 0
+            limit = vision["sight"] + (
+                vision["scoutExtra"] if unit(draw, observer)["role"] == "Scout" else 0
             )
             line = (
                 not state.tuning.walls_block_sight
                 or rules.first_blocker(a, t.position, size=state.size, terrain=state.tuning.terrain)
                 is None
             )
-            if line and d <= limit and (k not in hidden or d <= CFG["breakRange"]):
+            if line and d <= limit and (k not in hidden or d <= vision["breakRange"]):
                 regular = True
-            if kits[side] == "Radar" and d <= CFG["radarRadius"]:
+            if kits[side] == "Radar" and d <= vision["radarRadius"]:
                 scanned = True
         if regular or scanned:
             memory.pop(k, None)
@@ -222,10 +223,18 @@ def brief(state, draw, kits, side, obs, hidden, menus):
     return msg, fields(body["choices"])
 
 
-def prepare(state, draw, kits, previous):
+def prepare(state, draw, kits, previous, *, visibility=None):
     hidden = veiled(state, draw, previous)
     views = {
-        s: view(state, draw, kits, s, hidden, previous["views"][s] if previous else None)
+        s: view(
+            state,
+            draw,
+            kits,
+            s,
+            hidden,
+            previous["views"][s] if previous else None,
+            visibility=visibility,
+        )
         for s in SIDES
     }
     choices = {s: options(state, draw, s, views[s]) for s in SIDES}

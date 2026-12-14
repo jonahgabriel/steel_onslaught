@@ -1,14 +1,18 @@
-"""Wire types and serializable canonical facts for the four-tank experiment."""
+"""Wire types and serializable canonical facts for the squad workflows."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from steel_onslaught.v2 import squad_rules as rules
+
+from ...nodes.node_steel_match_manifest_compute.models.model_steel_match_manifest import (
+    ModelSteelMatchManifest,
+)
 
 Key = Annotated[str, Field(min_length=1, max_length=256)]
 
@@ -80,11 +84,22 @@ Fact = Annotated[OrderLocked | RoundResolved | RewindSpent, Field(discriminator=
 
 
 class Journal(Wire):
-    version: Literal[1]
+    version: Literal[1, 2]
+    manifest: ModelSteelMatchManifest | None = Field(default=None, exclude_if=lambda v: v is None)
     match_id: Key
     initial: rules.State
     records: tuple[Fact, ...] = ()
     rewind_window_rounds: StrictInt = Field(default=0, ge=0, exclude_if=lambda v: v == 0)
+
+    @model_validator(mode="after")
+    def _manifest_version(self) -> Self:
+        if (self.version == 2) != (self.manifest is not None):
+            raise ValueError("Only version 2 journals require a match manifest.")
+        if self.manifest and (self.initial != self.manifest.initial or self.rewind_window_rounds):
+            raise ValueError(
+                "A sealed match must start at its original state with rewind disabled."
+            )
+        return self
 
 
 class Prior(Wire):

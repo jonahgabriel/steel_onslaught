@@ -1,19 +1,21 @@
-"""Headless four-tank composition, serialized writer and versioned replay journal."""
+"""Headless squad composition, serialized writer and versioned replay journal."""
 
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass, field, replace
+from collections.abc import Mapping
 from importlib.resources import as_file, files
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Self
+from typing import TYPE_CHECKING, Any, Self
 
 from omnibase_core.enums.enum_workflow_result import EnumWorkflowResult
+from omnibase_core.models.dispatch.model_handler_output import ModelHandlerOutput
 from omnibase_core.protocols.runtime.protocol_local_runtime_bus import ProtocolLocalRuntimeBus
 from omnibase_core.runtime.runtime_local import RuntimeLocal
 
 from steel_onslaught.v2 import squad_rules as rules
+from steel_onslaught.v2.squad_workflow.bindings import bind
 from steel_onslaught.v2.squad_workflow.handler import ResolveReadyRound, RoundCompute
 from steel_onslaught.v2.squad_workflow.models import (
     REWIND_CARRIER,
@@ -22,18 +24,36 @@ from steel_onslaught.v2.squad_workflow.models import (
     Fact,
     Journal,
     OrderCommand,
-    OrderLocked,
-    Prior,
     RewindPoint,
     RewindSpent,
     Submission,
     identity,
-    observation_id,
 )
+
+from ...nodes.node_steel_match_manifest_compute.handlers.handler_steel_match_manifest import (
+    HandlerSteelMatchManifest,
+)
+from ...nodes.node_steel_match_manifest_compute.models.model_steel_manifest_request import (
+    ModelSteelManifestRequest,
+)
+from ...nodes.node_steel_match_manifest_compute.models.model_steel_match_manifest import (
+    ModelSteelMatchManifest,
+)
+from ...nodes.node_steel_round_resolve_compute.handlers.handler_steel_round_resolve import (
+    HandlerSteelRoundResolve,
+)
+from ...nodes.node_steel_round_resolve_compute.models.model_steel_round_request import (
+    ModelSteelRoundRequest,
+)
+
+if TYPE_CHECKING:
+    from ...nodes.node_steel_match_projection_reducer.models.model_steel_projection import (
+        ModelSteelProjection,
+    )
 
 
 class _InjectedComputeRuntime(RuntimeLocal):
-    """Test seam for an injected compute port on Core versions without host handlers."""
+    """Local compute port on Core versions without host handlers."""
 
     def __init__(self, contract: Path, scratch: Path, input_path: Path, compute: RoundCompute):
         super().__init__(
@@ -53,130 +73,102 @@ class _InjectedComputeRuntime(RuntimeLocal):
         return super()._instantiate_handler(module_name, class_name, bus=bus)
 
 
-@dataclass
-class _Projection:
-    match_id: str
-    state: rules.State
-    pending: dict[str, OrderLocked] = field(default_factory=dict)
-    prior: dict[str, Prior] = field(default_factory=dict)
-    rounds: tuple[rules.Round, ...] = ()
+def _manifest(request: ModelSteelManifestRequest) -> ModelSteelMatchManifest:
+    compiler = bind(
+        HandlerSteelMatchManifest,
+        ModelSteelManifestRequest,
+        ModelSteelMatchManifest,
+        "COMPUTE_GENERIC",
+    )
+    return compiler.handle(request)
 
-    heads: tuple[str, ...] = ()
-    fork: RewindSpent | None = None
-    discarded: tuple[rules.Round, ...] = ()
 
-    def observation(self) -> str:
-        base = observation_id(self.match_id, self.state)
-        if self.fork is None:
-            return base
-        return identity("observation", self.match_id, {"base": base}, (self.fork.event_id,))
+def _resolver(manifest: ModelSteelMatchManifest) -> RoundCompute:
+    handler = bind(HandlerSteelRoundResolve, ModelSteelRoundRequest, rules.Round, "COMPUTE_GENERIC")
 
-    def rewind_parents(self, number: int, journal: Journal) -> tuple[str, str]:
-        if self.fork or self.pending or not 1 <= number <= len(self.rounds):
-            raise ValueError("This round is unavailable for a rewind.")
-        if len(self.rounds) - number >= journal.rewind_window_rounds:
-            raise ValueError("This round is outside the rewind window.")
-        if REWIND_CARRIER not in self.rounds[number - 1].orders:
-            raise ValueError("The equipped tank was already destroyed at that checkpoint.")
-        checkpoint = (
-            self.heads[number - 2] if number > 1 else observation_id(self.match_id, journal.initial)
+    def compute(state: rules.State, orders: Mapping[str, rules.Order]) -> rules.Round:
+        return handler.handle(
+            ModelSteelRoundRequest(manifest=manifest, state=state, orders=dict(orders))
         )
-        return self.heads[-1], checkpoint
 
-    def apply(self, facts: tuple[Fact, ...], journal: Journal) -> _Projection:
-        """Validate a candidate batch on a copy, including a recovered journal."""
-        projected = replace(self, pending=self.pending.copy(), prior=self.prior.copy())
-        for fact in facts:
-            state = projected.state
-            expected = identity(
-                fact.kind, self.match_id, fact.payload.model_dump(mode="json"), fact.caused_by
-            )
-            if fact.event_id != expected:
-                raise ValueError("Squad journal event identity or content differs")
-            if isinstance(fact, RewindSpent):
-                number = fact.payload.round
-                if fact.caused_by != projected.rewind_parents(number, journal):
-                    raise ValueError("Rewind references the wrong journal head or checkpoint.")
-                projected.fork = fact
-                projected.discarded = projected.rounds[number - 1 :]
-                projected.rounds = projected.rounds[: number - 1]
-                projected.heads = projected.heads[: number - 1]
-                projected.state = (
-                    projected.rounds[-1].state if projected.rounds else journal.initial
-                )
-                continue
-            if state.winner is not None:
-                raise ValueError("Squad journal has events after the battle finished")
-            if isinstance(fact, OrderLocked):
-                cmd = fact.payload
-                if (
-                    cmd.match_id != self.match_id
-                    or cmd.round != state.number
-                    or cmd.observation_id != projected.observation()
-                    or cmd.command_id in projected.prior
-                    or cmd.tank_id in projected.pending
-                    or cmd.tank_id not in state.living
-                    or fact.caused_by != (cmd.command_id,)
-                ):
-                    raise ValueError("Squad journal contains a misplaced or duplicate lock")
-                if projected.fork and state.number == projected.fork.payload.round:
-                    changed = cmd.order != projected.discarded[0].orders[cmd.tank_id]
-                    if changed != (cmd.tank_id == REWIND_CARRIER):
-                        raise ValueError("Only the equipped tank changes its locked order.")
-                rules.validate_order(state, cmd.tank_id, cmd.order)
-                projected.pending[cmd.tank_id] = fact
-                projected.prior[cmd.command_id] = Prior(
-                    lock=fact,
-                    receipt=AdmissionResult(
-                        status="accepted",
-                        receipt_id=fact.event_id,
-                        resolved=set(projected.pending) == set(state.living),
-                    ),
-                )
-            else:
-                if set(projected.pending) != set(state.living):
-                    raise ValueError("Squad outcome is missing a living tank's lock")
-                locked = [projected.pending[k] for k in state.living]
-                outcome = fact.payload
-                if (outcome.state.size, outcome.state.mirrored) != (state.size, state.mirrored):
-                    raise ValueError("Squad outcome changed the arena size or orientation")
-                if outcome.state.tuning != state.tuning:
-                    raise ValueError("Squad outcome changed the match ruleset.")
-                if outcome.state.round_limit != state.round_limit:
-                    raise ValueError("Squad outcome changed the round limit")
-                if outcome.state.guilds != state.guilds or any(
-                    outcome.state.tanks[k].loadout != state.tanks[k].loadout for k in rules.TANK_IDS
-                ):
-                    raise ValueError("Squad outcome changed the guild overlay or tank loadout")
-                if (
-                    fact.caused_by != tuple(entry.event_id for entry in locked)
-                    or outcome.number != state.number
-                    or outcome.orders
-                    != {entry.payload.tank_id: entry.payload.order for entry in locked}
-                    or outcome.state.number != state.number + int(outcome.state.winner is None)
-                ):
-                    raise ValueError("Squad outcome disagrees with its accepted orders")
-                projected.rounds += (outcome,)
-                projected.heads += (fact.event_id,)
-                projected.pending.clear()
-                projected.state = outcome.state
-        if projected.pending and set(projected.pending) == set(projected.state.living):
-            raise ValueError("Squad journal ended before the authoritative outcome")
-        return projected
+    return compute
 
 
 class SquadWorkflow:
     """The private journal is serializable by the operator; public views redact unpaired orders."""
 
     def __init__(self, journal: Journal, compute: RoundCompute | None) -> None:
+        # The reducer imports the journal wire types from this package.
+        from ...nodes.node_steel_match_projection_reducer.handlers import (
+            handler_steel_match_projection as reducer,
+        )
+        from ...nodes.node_steel_match_projection_reducer.models import (
+            model_steel_projection_request as request,
+        )
+        from ...nodes.node_steel_match_projection_reducer.models.model_steel_projection import (
+            ModelSteelProjection,
+        )
+
         self._writer = threading.Lock()
-        self._compute = compute
+        manifest = journal.manifest
+        if manifest and compute is not None:
+            raise ValueError("A sealed match cannot override its compute binding.")
+        self._compute = _resolver(manifest) if manifest else compute
+        self._reducer = bind(
+            reducer.HandlerSteelMatchProjection,
+            request.ModelSteelProjectionRequest,
+            ModelHandlerOutput,
+            "REDUCER_GENERIC",
+        )
         self._journal = journal
         if journal.rewind_window_rounds > journal.initial.round_limit:
             raise ValueError("Rewind window exceeds the match round limit.")
-        self._projection = _Projection(journal.match_id, journal.initial).apply(
-            journal.records, journal
+        initial = ModelSteelProjection(
+            journal.match_id, journal.initial, manifest.behavior_hash if manifest else None
         )
+        self._projection = self._fold(initial, journal.records)
+
+    def _fold(
+        self, previous: ModelSteelProjection, facts: tuple[Fact, ...]
+    ) -> ModelSteelProjection:
+        from ...nodes.node_steel_match_projection_reducer.models import (
+            model_steel_projection_request as request,
+        )
+        from ...nodes.node_steel_match_projection_reducer.models.model_steel_projection import (
+            ModelSteelProjection,
+        )
+
+        result = self._reducer.handle(
+            request.ModelSteelProjectionRequest(previous, facts, self._journal)
+        )
+        (projection,) = result.projections
+        if not isinstance(projection, ModelSteelProjection):
+            raise ValueError("The reducer returned an invalid squad projection.")
+        return projection
+
+    @classmethod
+    def create_five(cls, match_id: str, request: ModelSteelManifestRequest) -> Self:
+        manifest = _manifest(request)
+        return cls(
+            Journal(version=2, match_id=match_id, initial=manifest.initial, manifest=manifest), None
+        )
+
+    @property
+    def manifest(self) -> ModelSteelMatchManifest | None:
+        """Frozen operator inputs. Keep these out of the public view."""
+        return self._journal.manifest
+
+    def verify(self) -> None:
+        """Independently recompute every sealed round. Ordinary restore only folds facts."""
+        with self._writer:
+            if self._journal.manifest is None or self._compute is None:
+                raise ValueError("Verification requires a sealed match.")
+            state = self._journal.initial
+            for recorded in self._projection.rounds:
+                actual = self._compute(state, recorded.orders)
+                if actual != recorded:
+                    raise ValueError(f"Round {recorded.number} differs from the sealed rules.")
+                state = actual.state
 
     @classmethod
     def create(
@@ -199,7 +191,10 @@ class SquadWorkflow:
 
     @classmethod
     def restore(cls, blob: str, *, compute: RoundCompute | None = None) -> Self:
-        return cls(Journal.model_validate_json(blob), compute)
+        journal = Journal.model_validate_json(blob)
+        if journal.manifest and _manifest(journal.manifest.request) != journal.manifest:
+            raise ValueError("The saved manifest differs from its ordered inputs.")
+        return cls(journal, compute)
 
     def dump_journal(self) -> str:
         with self._writer:
@@ -313,7 +308,7 @@ class SquadWorkflow:
                     f"Squad contract did not finish: {runtime.last_error or status.value}"
                 )
             if batch.records:
-                projection = p.apply(batch.records, self._journal)
+                projection = self._fold(p, batch.records)
                 updated = self._journal.model_copy(
                     update={"records": self._journal.records + batch.records}
                 )

@@ -5,16 +5,18 @@ from __future__ import annotations
 from collections import Counter, deque
 from collections.abc import Mapping
 from functools import lru_cache
-from typing import Annotated, Final, Literal, NamedTuple, Self
+from typing import Annotated, Any, Final, Literal, NamedTuple, Self
 
 from pydantic import (
     AfterValidator,
     BeforeValidator,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     StrictBool,
     StrictInt,
     TypeAdapter,
+    model_serializer,
     model_validator,
 )
 
@@ -352,7 +354,9 @@ def order_cost(state: State, tank_id: str, order: Order) -> int:
 
 
 class Event(_Frozen):
-    kind: Literal["move", "stop", "shot", "destroyed", "score", "contested", "result"]
+    kind: Literal[
+        "move", "stop", "shot", "destroyed", "score", "contested", "result", "support", "capacitor"
+    ]
     tank_id: str | None = None
     target: str | None = None
     team: Team | None = None
@@ -360,6 +364,32 @@ class Event(_Frozen):
     step: StrictInt | None = None
     amount: StrictInt | None = None
     reason: str
+
+    @model_validator(mode="after")
+    def _recovery(self) -> Self:
+        if self.kind in ("support", "capacitor") and (
+            not self.tank_id
+            or not self.target
+            or team_of(self.tank_id) != team_of(self.target)
+            or (self.tank_id == self.target) != (self.kind == "capacitor")
+            or self.amount is None
+            or self.amount <= 0
+            or self.reason != "pressure"
+            or self.cell is not None
+            or self.step is not None
+            or self.team is not None
+        ):
+            raise ValueError("Invalid recovery event.")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _wire(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Arena recovery records omit these keys. Existing squad events retain nulls.
+        data = dict(handler(self))
+        if self.kind in ("support", "capacitor"):
+            for key in ("team", "step", "cell"):
+                data.pop(key, None)
+        return data
 
 
 class Round(_Frozen):
@@ -375,6 +405,12 @@ class Round(_Frozen):
             raise ValueError("Recorded round exceeds the configured round limit.")
         pilots = set(self.state.living)
         for event in self.events:
+            if event.kind in ("support", "capacitor") and (
+                self.state.winner is not None
+                or event.tank_id not in self.state.living
+                or event.target not in self.state.living
+            ):
+                raise ValueError("Recovery requires living allies in a continuing match.")
             if event.kind == "destroyed":
                 tank = event.tank_id
                 if tank is None or tank not in self.state.tanks or tank in pilots:
