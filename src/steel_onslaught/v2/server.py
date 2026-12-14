@@ -47,6 +47,8 @@ _ASSETS = {
     "/api/squad-replay": ("freight-exchange-luna-control.json", "application/json"),
     "/squad-grid.js": ("squad-grid.js", "text/javascript"),
     "/squad-grid.css": ("squad-grid.css", "text/css"),
+    "/squad-flow.js": ("squad-flow.js", "text/javascript"),
+    "/squad-flow.css": ("squad-flow.css", "text/css"),
 }
 _SEATS: tuple[Literal["red", "blue"], ...] = ("red", "blue")
 

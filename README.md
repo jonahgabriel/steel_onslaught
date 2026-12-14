@@ -1,11 +1,26 @@
-# Steel Onslaught
+# ![Steel Onslaught](docs/media/steel-onslaught.jpg)
 
-Steampunk tactical mech battle — event-bus-native, replayable, contract-driven contest framework.
+**Steel Onslaught is a steampunk game engine for experiments with AI teams.**
+Take command of a clockwork squad, put two pilots in charge, or replay their
+orders one event at a time. Change the terrain, swap a loadout or give a pilot
+a lesson from an earlier match. Then find the first turn where the games diverge.
 
-Built on OmniNode primitives: event-sourced workflows, reducer-owned state, effect-node UI projections, deterministic replay.
+[Play V2](#play-switchyard-relay-v2) · [Follow a turn](docs/event-flow.md) ·
+[Run a 5v5 experiment](examples/five-arena/README.md) · [Explore the event graph](examples/replay-explorer/README.md)
 
-Try [Freight Exchange 5v5](examples/five-arena/README.md) for a local match against
-a scripted opponent or matched ONEX captain trials with Cloak, Radar and seeded squads.
+## What did one square cost Blue?
+
+Both matches start on the same Freight Exchange board. Watch **B1** near the
+four gold squares at West. In the first match it gets there in round four.
+In the rematch both blue units finish just outside. Red takes a lead that Blue
+never recovers.
+
+[![Two scripted replays. Blue reaches West in round four on the left and arrives one round late on the right. The first match ends 3–3 and Red wins the rematch 3–2.](docs/media/one-cell-short.gif)](docs/event-flow.md)
+
+[Compare these rounds at your own pace](docs/event-flow.md#compare-two-openings)
+or [read the scores without animation](docs/event-flow.md#one-cell-short).
+Both demo matches run locally with scripted pilots. You can reproduce them without a model account.
+
 
 ## Play Switchyard Relay (V2)
 
@@ -18,6 +33,10 @@ uv run --frozen so v2
 
 The launcher opens a local browser window. First launch installs the locked dependencies.
 Keep the launcher running while playing or watching.
+
+To try the guide without signing in, choose **Watch 2v2 Luna replay**,
+open **Event flow** and press **Play flow**. The panel follows one recorded
+round from locked orders to the score. It also works in **2v2 grid trial**.
 
 - **Play a match** puts you in the red tank against the offline blue pilot. Choose a destination or draw up to four steps. The preview assumes Blue holds still. Lock your order to reveal both routes, cover, damage and relay points.
 - **Watch Luna vs Luna** starts two fresh, independent pilots using the installed Codex CLI and its signed-in account with access to `gpt-6-luna`. Each pilot sees the board, scoring windows and legal orders, then submits an order and a short public objective. For example, a pilot can submit `{"order":"Smoke STAY","intent":"Capture the active relay"}`. After both orders lock, the round shows each pilot’s declaration alongside the outcome. Older replays contain only the orders and outcomes. Provider delays show as pending orders. A failed pilot can be retried from the match.
@@ -38,6 +57,9 @@ In a finished replay, **Blocked shot** jumps to a wall that stopped an attack wi
 To share a single round from a finished match on the same local archive, append `&round=2` to its `#match=…` address. The replay starts at that round and pauses on the result.
 
 ## Run the four-tank experiment
+
+Try [Freight Exchange 5v5](examples/five-arena/README.md) for a larger local match
+or matched ONEX captain trials with Cloak, Radar and seeded squads.
 
 **Freight Exchange** is a 2v2 experiment with square boards from 20 to 64 cells per side. The default is 20 × 20. From the game lobby, **Watch 2v2 Luna replay** plays a recorded 40 × 40 match in which Luna chose the orders for both squads. Playback works offline. Open **2v2 grid trial** from the game lobby to set the size and watch a scripted match round by round. Each tank equips a Brawler or Sniper weapon. Each side has a home relay. A team scores one point for ending a round on the **enemy** relay with no surviving defender inside it. Parking both tanks at home scores zero. Orders resolve simultaneously after every surviving tank has submitted.
 

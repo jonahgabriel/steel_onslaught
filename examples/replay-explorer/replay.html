@@ -3,7 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Match replay · Steel Onslaught</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="replay.css">
+<link rel="stylesheet" href="squad-flow.css">
 <link rel="stylesheet" href="replay-trace.css"><link rel="stylesheet" href="replay-events.css"><link rel="stylesheet" href="replay-charts.css">
+<script src="squad-flow.js" defer></script>
 <script src="replay-trace.js" defer></script><script src="replay-events.js" defer></script><script src="replay-charts.js" defer></script><script src="replay-focus.js" defer></script><script src="replay.js" defer></script></head>
 <body><main>
 <nav><a id="back-to-matches" href="./">← All matches</a><a href="#process-panel">Explore the workflow ↓</a></nav>
@@ -25,10 +27,12 @@
 <button role="tab" id="tab-trace" aria-controls="view-trace" aria-selected="true">Workflow</button>
 <button role="tab" id="tab-events" aria-controls="view-events" aria-selected="false" tabindex="-1">Events</button>
 <button role="tab" id="tab-charts" aria-controls="view-charts" aria-selected="false" tabindex="-1">Match graphs</button>
+<button role="tab" id="tab-flow" aria-controls="view-flow" aria-selected="false" tabindex="-1">Event flow</button>
 </div>
 <div role="tabpanel" id="view-trace" aria-labelledby="tab-trace"><div id="trace-tree"></div></div>
 <div role="tabpanel" id="view-events" aria-labelledby="tab-events" hidden><div id="event-rail"></div></div>
 <div role="tabpanel" id="view-charts" aria-labelledby="tab-charts" hidden><div id="round-charts"></div></div>
+<div role="tabpanel" id="view-flow" aria-labelledby="tab-flow" hidden><div id="squad-flow"></div></div>
 </section>
 <aside class="match-details" aria-label="Round details">
 <section id="outcome" hidden><h2></h2><p></p></section>

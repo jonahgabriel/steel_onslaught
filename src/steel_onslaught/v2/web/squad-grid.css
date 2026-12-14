@@ -15,13 +15,23 @@
 #brief {background:#e6e9dc;max-width:720px;margin:20px 0;padding:16px 20px;border-left:4px solid #7b895f}
 #brief h2 {font-size:17px;margin-bottom:7px}#brief p+p {margin-top:7px}
 .grid-deck {margin-top:14px;display:grid;grid-template-columns:minmax(330px,1.55fr) minmax(260px,1fr);gap:16px;align-items:start}
+.grid-deck>aside {min-width:0;grid-template-columns:minmax(0,1fr)}
+#flow-panel {background:#18262a;border-radius:4px;color:#eff3ed;min-width:0}
+#flow-toggle {display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:9px 16px;background:transparent;border:0;font-weight:700}
+#flow-toggle svg {color:var(--accent)}
+#flow-toggle::after {content:"";margin-left:auto;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+#flow-toggle[aria-expanded=true]::after {transform:translateY(2px) rotate(225deg)}
+#flow-toggle:hover,#flow-toggle:focus-visible {color:var(--accent);outline-color:var(--accent);outline-offset:-4px}
+@media(max-width:690px){.grid-deck>aside {display:contents}#flow-panel {order:-1}}
 .map-bar label {display:flex;align-items:center;gap:6px;font-size:11px}
 .map-bar select {min-height:28px;padding:2px 5px;background:#e3e7da;color:var(--ink)}
 #map-scroll {overflow:auto;max-height:min(65vh,730px);background:#1a272c;overscroll-behavior:contain}
 #squad-board {display:block;min-width:0;width:100%;height:auto;aspect-ratio:1;border-radius:0}
 .squad-wall {background:#77868b;border:1px solid #3d484c}
 .squad-relay {border:2px solid #8d7229;background:#f0d069}
-.squad-route {height:0;border-top:2px dashed #7a473c}
+.squad-route {height:0;border-top:2px solid #7a473c}
+.squad-plan .squad-route {border-top-style:dashed}
+#map-key:not(.with-flow) .squad-plan {display:none}
 #roster {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .squad-tank {padding:10px 12px;border-bottom:1px solid var(--border);line-height:1.35}
 .squad-tank:nth-child(odd) {border-right:1px solid var(--border)}.squad-tank:nth-last-child(-n+2) {border-bottom:0}

@@ -8,6 +8,8 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/squad-grid.css">
+  <link rel="stylesheet" href="/squad-flow.css">
+  <script src="/squad-flow.js" defer></script>
   <script src="/squad-grid.js" defer></script>
 </head>
 <body>
@@ -40,7 +42,7 @@
         <section class="map-panel" aria-label="Tactical board">
           <div class="map-bar"><strong><i class="cross" aria-hidden="true"></i><span id="geometry"></span></strong><label>Zoom <select id="zoom"><option value="1">Fit</option><option value="2">2×</option><option value="3">3×</option></select></label></div>
           <div id="map-scroll" tabindex="0" aria-label="Tactical board. Scroll to pan when zoomed."><canvas id="squad-board" role="img" aria-describedby="map-key relay-goals"></canvas></div>
-          <div class="legend" id="map-key"><span><i class="key squad-wall"></i>Solid cover</span><span><i class="key squad-relay"></i>Relay</span><span><i class="key squad-route"></i>Travelled route</span><span>1 square = 1 cell</span></div>
+          <div class="legend" id="map-key"><span><i class="key squad-wall"></i>Solid cover</span><span><i class="key squad-relay"></i>Relay</span><span class="squad-plan"><i class="key squad-route"></i>Planned route</span><span><i class="key squad-route"></i>Travelled route</span><span>1 square = 1 cell</span></div>
           <div class="transport">
             <div class="transport-head"><label for="timeline">Round playback</label><output id="round-label" for="timeline"></output></div>
             <input id="timeline" aria-label="Replay round" type="range" min="0" max="0" value="0">
@@ -48,6 +50,15 @@
           </div>
         </section>
         <aside>
+          <section id="flow-panel" aria-labelledby="flow-toggle">
+            <button type="button" id="flow-toggle" aria-expanded="false" aria-controls="round-flow">
+              <svg width="24" height="16" viewBox="0 0 24 16" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                <path d="M5 12h4l4-8h5"/><circle cx="3" cy="12" r="2"/><circle cx="21" cy="4" r="2"/>
+              </svg>
+              Event flow
+            </button>
+            <div id="round-flow" hidden></div>
+          </section>
           <section id="outcome" class="panel" hidden><div class="panel-title"><h2></h2></div><p class="panel-body"></p></section>
           <section class="panel"><div class="panel-title"><h2>Squads</h2><span id="score"></span></div><p id="active-guilds" hidden></p><div id="roster"></div></section>
           <section class="panel"><div class="panel-title"><h2 id="feed-title">Deployment</h2></div><div id="feed" class="panel-body"></div></section>

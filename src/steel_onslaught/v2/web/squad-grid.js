@@ -32,10 +32,58 @@
   let pending = null;
   let lastTime = null, frameId = 0, phaseKey = "", floorKey = "";
   let layout = null;
+  const flowRoot=el("round-flow"), flowButton=el("flow-toggle");
+  const stages={orders:"Orders",move:"Movement",fire:"Fire",score:"Outcome"};
+  let flow=null, pinned=null;
 
   function record() { return index ? battle.rounds[index - 1] : null; }
   function before() { return index < 2 ? battle.initial : battle.rounds[index - 2].state; }
-  function phase() { return !index ? "Deployment" : progress < .60 ? "Movement" : progress < .82 ? "Fire" : "Outcome"; }
+  // A rejected move can have a step even if nobody travelled that far.
+  function lastStep(round) {
+    return Math.max(0,...round.events.map(event=>event.step || 0));
+  }
+  function travelledSteps(round) {
+    return Math.max(1,...Object.values(round.paths).map(path=>path.length));
+  }
+  function cursor() {
+    const round=record();
+    if(!round) return {phase:"orders",step:0,distance:0};
+    if(pinned) return pinned;
+    if(flowRoot.hidden) {
+      // Keep the ordinary replay's continuous movement and phase timing.
+      return {phase:progress<.60?"move":progress<.82?"fire":"score",
+        step:0,distance:Math.min(1,progress/.60)*travelledSteps(round)};
+    }
+    const n=lastStep(round);
+    if(progress>=.82) return {phase:"score",step:0,distance:n};
+    if(progress>=.60 && round.events.some(e=>e.kind==="shot")) return {phase:"fire",step:0,distance:n};
+    // Give the last movement its own beat before shots, including in reduced motion.
+    const step=Math.min(n,Math.floor(progress/.60*(n+1)));
+    return {phase:step?"move":"orders",step,distance:step};
+  }
+  function followFlow(round,phase,step) {
+    if(!battle || flowRoot.hidden) return;
+    stop();
+    index=round;
+    const n=index ? lastStep(record()) : 0;
+    pinned={phase,step,distance:phase==="orders"?0:phase==="move"?step:n};
+    progress=!index || phase==="score" ? 1 : phase==="fire" ? .60 : step/(n+1)*.60;
+    showHud(false);
+    draw();
+  }
+  function setFlow(open) {
+    flowButton.setAttribute("aria-expanded",String(open));
+    flowRoot.hidden=!open;
+    el("map-key").classList.toggle("with-flow",open);
+    if(open) flow ??= window.SquadFlow.mount(flowRoot,battle,followFlow);
+    else flow?.stop();
+    phaseKey="";
+  }
+  function resetFlow() {
+    flow?.destroy();
+    flow=null; pinned=null;
+    setFlow(false);
+  }
   function center([x,y]) { return [layout.pad + (x + .5) * layout.unit, layout.pad + (y + .5) * layout.unit]; }
   function line(layer, points, ink, width, dash = []) {
     if (points.length < 2) return;
@@ -139,22 +187,23 @@
     ctx.drawImage(base,0,0,side,side);
     const start=before(), round=record(), tankIds=Object.keys(start.tanks);
     const end=round?.state ?? start;
-    const maxPath=Math.max(1,...Object.values(round?.paths ?? {}).map(p=>p.length));
-    const steps=Math.min(1,progress/.60)*maxPath, points={};
+    const {phase,distance:steps}=cursor(), points={};
+    const planned=phase==="orders" || (phase==="move" && (!flowRoot.hidden || pinned));
     for(const id of tankIds) {
       const path=[start.tanks[id].position,...(round?.paths[id] || [])];
       points[id]=positionAlong(path,steps);
       const traced=[...path.slice(0,Math.min(path.length,Math.floor(steps)+1)),points[id]];
-      if (path.length>1) {
-        line(ctx,path.map(center),colors[team(id)]+"66",Math.max(1,u*.10),[3,4]);
+      const preview=planned ? [path[0],...(round?.orders[id]?.path || [])] : path;
+      if (preview.length>1) {
+        line(ctx,preview.map(center),colors[team(id)]+(planned?"aa":"66"),Math.max(1,u*.10),[3,4]);
         line(ctx,traced.map(center),colors[team(id)],Math.max(1.4,u*.13));
       }
     }
-    if(round && progress >= .60) {
+    if(round && (phase==="fire" || phase==="score")) {
       for (const event of round.events) {
         if(event.kind!=="shot" || !event.cell || event.reason==="out_of_range") continue;
         const a=center(end.tanks[event.tank_id].position), b=center(event.cell);
-        const bright=progress<.82;
+        const bright=phase==="fire";
         line(ctx,[a,b],bright?"#ffe29b":"#d1b573b0",bright?Math.max(2,u*.12):1.2,[4,3]);
         if(event.reason==="wall") {
           const k=Math.max(3,u*.25);
@@ -163,7 +212,8 @@
         }
       }
     }
-    for (const id of tankIds) drawTank(id,points[id],(progress >= .82 ? end : start).tanks[id].hull);
+    const damaged=phase==="score" || (phase==="fire" && (!flowRoot.hidden || pinned));
+    for (const id of tankIds) drawTank(id,points[id],(damaged ? end : start).tanks[id].hull);
   }
   function eventText(event) {
     const who = event.tank_id ? actor(event.tank_id) : "";
@@ -179,52 +229,59 @@
     if(event.kind === "contested") return title(event.team)+" contested the enemy relay with a defender still inside.";
     return null;
   }
-  function showFeed(round, start, stage) {
+  function showFeed(round, start, stage, step) {
     const feed=el("feed");
     if(!round) {
       el("feed-title").textContent="Deployment";
       feed.textContent="Use Play to watch the simultaneous routes, or Next round to inspect a resolved turn.";
       return;
     }
-    el("feed-title").textContent="Round "+round.number+" · "+stage;
+    el("feed-title").textContent="Round "+round.number+" · "+stage+(step?" · Step "+step:"");
+    const ordered=stage==="Orders" || stage==="Movement";
     const list=make("ul"), details=make("details"), routes=make("ul");
     for(const [id,order] of Object.entries(round.orders)) {
       const from=start.tanks[id].position, path=round.paths[id] || [];
-      const visiblePath=stage==="Movement" ? order.path : path;
+      const visiblePath=ordered ? order.path : path;
       const route=[from,...visiblePath].map(cell).join(" → ");
       const action=order.action==="Attack" ? "attack "+actor(order.target) : "hold fire";
       routes.append(make("li",actor(id)+" · "+route+" · "+action));
     }
-    details.append(make("summary",stage==="Movement"?"Ordered routes":"Resolved routes"),routes);
+    details.append(make("summary",ordered?"Ordered routes":"Resolved routes"),routes);
     for(const event of round.events) {
-      if(stage==="Movement" || (stage==="Fire" && !["shot","stop"].includes(event.kind))) continue;
+      if(stage==="Orders" || (stage==="Movement" && (event.kind!=="stop" || event.step>step))) continue;
+      if(stage==="Fire" && !["shot","stop"].includes(event.kind)) continue;
       const text=eventText(event);
       if(text) list.append(make("li",text));
     }
     if(!list.children.length) {
       const steps=Object.values(round.paths).reduce((n,path)=>n+path.length,0);
-      list.append(make("li",stage==="Movement" ? "Both squads are resolving their orders." :
+      list.append(make("li",stage==="Orders" ? "Both squads locked their routes. Dashed lines show intended moves." :
+        stage==="Movement" ? "Both squads are resolving their orders." :
         stage==="Fire" ? "No tank fired this round." : steps+" completed steps across the squads. No hits or relay points."));
     }
     feed.replaceChildren(list,details);
   }
-  function showHud() {
+  function showHud(syncFlow=true) {
     if(!battle) return;
-    const stage=phase(), start=before(), round=record();
+    const {phase,step}=cursor(), start=before(), round=record();
+    const stage=round ? stages[phase] : "Deployment";
     const state=round && stage==="Outcome" ? round.state : start;
     el("round-label").textContent=index ? "Round "+round.number : "Deployment";
     el("timeline").value=String(index);
     el("prev").disabled=index===0; el("next").disabled=index===battle.rounds.length;
     el("play").textContent=playing ? "Pause" : index===battle.rounds.length && progress===1 ? "Replay" : "Play";
-    const key=index+"/"+stage;
+    const key=index+"/"+stage+"/"+step;
     if(key===phaseKey) return;
     phaseKey=key;
-    const label=title(stage);
+    if(syncFlow && !flowRoot.hidden) flow.show(index,phase,step);
+    const label=title(stage)+(step?" step "+step:"");
     canvas.setAttribute("aria-label",battle.board.size+" by "+battle.board.size+" cell Freight Exchange map. "+el("round-label").textContent+". "+label+". Positions and routes are listed below.");
     el("score").textContent="Red "+state.scores.red+" · Blue "+state.scores.blue;
     const rows=["red-1","red-2","blue-1","blue-2"].map(id=>{
-      const tank=state.tanks[id], row=make("div");
-      const pos=stage==="Fire" ? round.state.tanks[id].position : tank.position;
+      const fire=stage==="Fire", row=make("div");
+      const tank=fire && (!flowRoot.hidden || pinned) ? round.state.tanks[id] : state.tanks[id];
+      const path=round?.paths[id] || [];
+      const pos=fire ? round.state.tanks[id].position : path[Math.min(step,path.length)-1] ?? tank.position;
       row.className="squad-tank"; row.dataset.id=id; row.dataset.team=team(id);
       row.append(make("h3",actor(id)+" · "+title(tank.loadout)),make("p",cell(pos)+" · "+(tank.hull ? tank.hull+" hull" : "Destroyed")));
       const stats=battle.effectiveStats?.[id];
@@ -236,7 +293,7 @@
       return row;
     });
     el("roster").replaceChildren(...rows);
-    showFeed(round,start,stage);
+    showFeed(round,start,stage,step);
     const final=index===battle.rounds.length && stage==="Outcome";
     const outcome=el("outcome"); outcome.hidden=!final;
     if(final) {
@@ -250,6 +307,7 @@
   }
   function stop() { playing=false; lastTime=null; cancelAnimationFrame(frameId); }
   function seek(value) {
+    flow?.stop(); pinned=null;
     stop(); index=Math.max(0,Math.min(value,battle.rounds.length)); progress=1;
     showHud(); draw();
   }
@@ -266,13 +324,24 @@
     frameId=requestAnimationFrame(tick);
   }
   function togglePlay() {
+    flow?.stop();
     if(playing) { stop(); showHud(); return; }
+    // The continuous clock reserves no beat for orders and applies damage at .82.
+    // Resuming a closed guide must not backtrack along a route or undo damage.
+    if(flowRoot.hidden && pinned?.phase==="move") {
+      progress=.60*Math.min(1,pinned.step/travelledSteps(record()));
+    }
+    if(flowRoot.hidden && pinned?.phase==="fire") progress=.82;
+    pinned=null;
     if(progress===1) { index=index===battle.rounds.length ? 1 : index+1; progress=0; }
     playing=true; lastTime=null; showHud(); draw();
     frameId=requestAnimationFrame(tick);
   }
-  function showBattle(data) {
-    battle=data; index=0; progress=1; floorKey=""; phaseKey="";
+  function showBattle(data,fromLink) {
+    const query=new URLSearchParams(location.search);
+    const open=fromLink ? query.get("flow")==="1" : !flowRoot.hidden;
+    resetFlow();
+    battle=data; index=0; progress=1; layout=null; floorKey=""; phaseKey="";
     if(!recorded) showDraftMovement();
     const board=data.board;
     el("brief").hidden=true; el("trial").hidden=false;
@@ -303,6 +372,11 @@
     }),make("small","Coordinates are (x, y), starting at (0, 0) in the upper-left corner. "+movement));
     el("status").textContent="";
     el("map-scroll").scrollTo(0,0);
+    setFlow(open);
+    const requested=Number(query.get("round"));
+    if(open && fromLink && Number.isInteger(requested) && requested>0 && requested<=data.rounds.length) {
+      index=requested; progress=0;
+    }
     showHud(); resize();
   }
   function trialParams(size) {
@@ -336,7 +410,9 @@
     pending?.abort();
     const request = new AbortController();
     pending = request;
-    running=true; stop(); if(battle) showHud(); el("run").disabled=true;
+    running=true; stop(); flow?.stop(); el("trial").inert=true;
+    if(battle) showHud();
+    el("run").disabled=true;
     el("retry-replay").hidden=true;
     el("status").textContent=recorded ? "Loading the recorded Luna match…" : "Running one "+size+" × "+size+" scripted trial…";
     try {
@@ -347,9 +423,12 @@
       if(request!==pending) return;
       if(!response.ok) throw Error(data.error || "The battle is unavailable.");
       if(!data.rounds.length || (!recorded && data.board.size!==size)) throw Error("The battle record is incomplete.");
-      showBattle(data);
+      showBattle(data,!saveLocation);
       if(saveLocation && params) {
         const url=new URL(location.href);
+        url.searchParams.delete("round");
+        if(flowRoot.hidden) url.searchParams.delete("flow");
+        else url.searchParams.set("flow","1");
         for(const key of ["size","redGuild","blueGuild"]) {
           if(params.has(key)) url.searchParams.set(key,params.get(key));
           else url.searchParams.delete(key);
@@ -359,10 +438,11 @@
     } catch(error) {
       if(request===pending) {
         el("status").textContent=(recorded ? "Could not load the recording. " : "Could not load the trial. ")+error.message;
+        resetFlow(); battle=null; layout=null; el("trial").hidden=true;
         el("retry-replay").hidden=!recorded;
       }
     } finally {
-      if(request===pending) { pending=null; running=false; el("run").disabled=false; }
+      if(request===pending) { pending=null; running=false; el("trial").inert=false; el("run").disabled=false; }
     }
   }
   function openLocation() {
@@ -385,7 +465,7 @@
       el("size").value=String(size); loadBattle(size,false); return;
     }
     pending?.abort(); pending=null; running=false; el("run").disabled=false;
-    stop(); battle=null; layout=null; el("size").value=validSize ? String(size) : "20";
+    stop(); resetFlow(); battle=null; layout=null; el("size").value=validSize ? String(size) : "20";
     showDraftMovement();
     el("brief").hidden=false; el("trial").hidden=true;
     el("status").textContent=guildError || (values.length || teams.some(s=>query.has(s+"Guild")) ? "Choose one whole-number grid size from 20 through 64." : "");
@@ -397,6 +477,7 @@
   el("prev").onclick=()=>seek(index-1); el("next").onclick=()=>seek(index+1);
   el("timeline").oninput=e=>seek(Number(e.target.value));
   el("play").onclick=togglePlay;
+  flowButton.onclick=()=>{ setFlow(flowRoot.hidden); showHud(); draw(); };
   el("zoom").onchange=()=>{ resize(); el("map-scroll").scrollTo(0,0); };
   new ResizeObserver(resize).observe(el("map-scroll").parentElement);
   window.addEventListener("resize",resize);

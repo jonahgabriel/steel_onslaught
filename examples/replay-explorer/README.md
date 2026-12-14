@@ -2,6 +2,13 @@
 
 Open a node to see what led to it. A round starts with an observation shared by both pilots. The referee waits for an accepted order from every living tank. Follow a lock into the resolution, then pick a move, blocked route, shot, hull loss, relay contest or result to highlight it on the board. Each round links to the opening observation of the next one.
 
+For a guided replay, use the **Event flow** link beside a match to start at the
+orders for its first scoring round. Matches without a relay point open at round
+one. Use **Play flow** to watch one round or the panel arrows to step through
+simultaneous events. Select **Workflow** to inspect the underlying records or
+**Events** to isolate one unit’s move. The board’s own playback controls follow
+the entire match. [Compare two openings, one cell apart](../../docs/event-flow.md).
+
 Run the built-in match from the repository root. The two scripted pilots play the match locally.
 
 ```sh

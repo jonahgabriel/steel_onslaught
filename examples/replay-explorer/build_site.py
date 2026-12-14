@@ -16,6 +16,7 @@ from rematch import export_rematches
 from steel_onslaught.v2.transfer_runner import run_lab
 
 HERE = Path(__file__).resolve().parent
+GAME_WEB = HERE.parents[1] / "src" / "steel_onslaught" / "v2" / "web"
 
 
 def add_case(path: Path, site: Path) -> Json:
@@ -46,6 +47,14 @@ def add_case(path: Path, site: Path) -> Json:
         "winner": result["winner"],
         "reason": result["reason"],
         "relay": result["rounds"][-1]["state"]["scores"],
+        "flowRound": next(
+            (
+                r["number"]
+                for r in result["rounds"]
+                if any(e["kind"] == "score" for e in r["events"])
+            ),
+            1,
+        ),
     }
 
 
@@ -58,7 +67,9 @@ def index_html(games: list[Json], *, rematches: bool) -> str:
         items.append(
             f'<li><p><a href="replay.html?game={case_id}">{pilots}</a></p>'
             f"<p>{escape(game['experimentId'])} · {case_id[:8]} · "
-            f"{game['rounds']} rounds · {outcome}</p></li>"
+            f"{game['rounds']} rounds · {outcome}</p>"
+            f'<a href="replay.html?game={case_id}&amp;view=flow&amp;round={game["flowRound"]}">'
+            f"Event flow · Round {game['flowRound']}</a></li>"
         )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -117,6 +128,8 @@ def build(
             export_rematches(site, rematch_manifest)
             for name in ("rematch.html", "rematch.css", "rematch.js"):
                 shutil.copyfile(HERE / name, site / name)
+        for name in ("squad-flow.js", "squad-flow.css"):
+            shutil.copyfile(GAME_WEB / name, site / name)
         for asset in HERE.glob("replay*"):
             if asset.suffix in {".html", ".css", ".js"}:
                 shutil.copyfile(asset, site / asset.name)

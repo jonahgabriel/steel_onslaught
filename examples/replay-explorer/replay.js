@@ -33,19 +33,32 @@
   let eventIndex = null, selectedNode = null, explorerView = "trace";
   let tree = null, rail = null, charts = null, focusKey = "";
   let nodes = new Map();
+  let flow = null, flowKey = "", ordersOnly = false;
 
   function record() { return index ? battle.rounds[index - 1] : null; }
   function before() { return index < 2 ? battle.initial : battle.rounds[index - 2].state; }
   function focusedEvent() { return eventIndex === null ? null : record()?.events[eventIndex]; }
   function planningFocus() {
-    return ["observation","plan","order","lock"].includes(selectedNode?.kind);
+    return ordersOnly || ["observation","plan","order","lock"].includes(selectedNode?.kind);
+  }
+  function movementStep() {
+    if (Number.isInteger(focusedEvent()?.step)) return focusedEvent().step;
+    if (explorerView!=="flow" || !record()) return null;
+    // A blocked step can follow the last completed move. Give each attempt a
+    // full beat, even without interpolation or any shots later in the turn.
+    const count=Math.max(0,...record().events.map(event=>event.step || 0));
+    return Math.min(count,Math.floor(progress/.60*(count+1)));
   }
   function phase() {
     if (!index) return ["briefing","context"].includes(selectedNode?.kind) ? "Briefing" : "Deployment";
-    if (planningFocus()) return selectedNode.kind === "lock" ? "Order locked" : "Planning";
+    if (planningFocus()) return selectedNode?.kind === "lock" ? "Order locked" : "Planning";
     const kind = focusedEvent()?.kind;
     if (kind === "move" || kind === "stop") return "Movement";
     if (kind === "shot") return "Fire";
+    if (explorerView==="flow" && progress<.82 &&
+        (progress<.60 || !record().events.some(event=>event.kind==="shot"))) {
+      return movementStep() ? "Movement" : "Planning";
+    }
     return progress < .60 ? "Movement" : progress < .82 ? "Fire" : "Outcome";
   }
   function sharePath() {
@@ -55,6 +68,11 @@
     if (eventIndex !== null) query.set("event",String(eventIndex));
     if (selectedNode && selectedNode.kind !== "event") query.set("node",selectedNode.id);
     if (explorerView !== "trace") query.set("view",explorerView);
+    if (ordersOnly) query.set("phase","orders");
+    else if (explorerView==="flow" && index && !selectedNode && eventIndex===null && phase()==="Outcome") {
+      // A bare round link opens on the orders. Retain resolved timeline selections.
+      query.set("phase","score");
+    }
     return "?"+query.toString();
   }
   function updateLink() {
@@ -65,15 +83,20 @@
     if (location.search !== path) history.replaceState(null,"",path+location.hash);
   }
   function setView(id, update=true) {
-    const ids = ["trace","events","charts"];
-    explorerView = ids.includes(id) ? id : "trace";
-    for (const name of ids) {
+    if (explorerView==="flow" && id!=="flow") flow?.stop();
+    explorerView = views.includes(id) ? id : "trace";
+    for (const name of views) {
       const active = name === explorerView, tab = el("tab-"+name);
       tab.tabIndex = active ? 0 : -1;
       tab.setAttribute("aria-selected", String(active));
       el("view-"+name).hidden = !active;
     }
-    if (update && battle) updateLink();
+    if (update && battle) {
+      phaseKey="";
+      showHud();
+      updateLink();
+      draw();
+    }
   }
   function center([x,y]) { return [layout.pad + (x + .5) * layout.unit, layout.pad + (y + .5) * layout.unit]; }
   function line(layer, points, ink, width, dash = []) {
@@ -181,17 +204,19 @@
     const end=round?.state ?? start;
     const maxPath=Math.max(1,...Object.values(round?.paths ?? {}).map(p=>p.length));
     const event=focusedEvent(), stage=phase();
-    const steps=planningFocus() ? 0 : event?.step ?? Math.min(1,progress/.60)*maxPath;
+    const steps=planningFocus() ? 0 : movementStep() ?? Math.min(1,progress/.60)*maxPath;
     const points={};
+    const allOrders=explorerView==="flow" && stage==="Planning" && (!selectedNode || selectedNode.kind==="observation");
     for(const id of tankIds) {
       const path=[start.tanks[id].position,...(round?.paths[id] || [])];
       points[id]=positionAlong(path,steps);
       const traced=[...path.slice(0,Math.min(path.length,Math.floor(steps)+1)),points[id]];
-      if (planningFocus() && ["order","lock"].includes(selectedNode.kind) && selectedNode.tank === id) {
+      if (allOrders || (["order","lock"].includes(selectedNode?.kind) && selectedNode.tank === id)) {
         const intent=round.orders[id]?.path ?? [];
         line(ctx,[start.tanks[id].position,...intent].map(center),colors[team(id)],Math.max(1.5,u*.12),[4,3]);
       } else if (!planningFocus() && path.length>1) {
-        line(ctx,path.map(center),colors[team(id)]+"66",Math.max(1,u*.10),[3,4]);
+        const preview=explorerView==="flow" && stage==="Movement" ? [path[0],...round.orders[id].path] : path;
+        line(ctx,preview.map(center),colors[team(id)]+"66",Math.max(1,u*.10),[3,4]);
         line(ctx,traced.map(center),colors[team(id)],Math.max(1.4,u*.13));
       }
     }
@@ -208,8 +233,20 @@
         }
       }
     }
-    for (const id of tankIds) drawTank(id,points[id],(stage==="Outcome" ? end : start).tanks[id].hull);
-    if (event || selectedNode) window.ReplayFocus.draw(ctx,{event,node:selectedNode,start,round,points,center,unit:u,board:battle.board});
+    const resolved=stage==="Outcome" || (stage==="Fire" && explorerView==="flow");
+    for (const id of tankIds) drawTank(id,points[id],(resolved ? end : start).tanks[id].hull);
+    // The trace has one node per event. The board shows all simultaneous changes.
+    if (event || selectedNode) {
+      const highlight=e=>window.ReplayFocus.draw(ctx,{event:e,node:selectedNode,start,round,points,center,unit:u,board:battle.board});
+      highlight(event);
+      if (explorerView==="flow" && event) {
+        for (const other of round.events) {
+          if (event===other) continue;
+          if ((stage==="Movement" && other.step===event.step) ||
+              (stage==="Outcome" && ["score","contested"].includes(other.kind))) highlight(other);
+        }
+      }
+    }
   }
   function eventText(event) {
     const who = event.tank_id ? actor(event.tank_id) : "";
@@ -237,9 +274,9 @@
       feed.textContent="Use Play to watch the simultaneous routes, or Next round to inspect a resolved turn.";
       return;
     }
-    if (planningFocus()) {
+    if (planningFocus() || stage==="Planning") {
       el("feed-title").textContent="Round "+round.number+" · "+stage;
-      feed.textContent=selectedNode.label+" · Positions and resources at the start of this round.";
+      feed.textContent=(selectedNode?.label || "Orders")+" · Positions and resources at the start of this round.";
       return;
     }
     el("feed-title").textContent="Round "+round.number+" · "+stage;
@@ -268,13 +305,14 @@
   }
   function showHud() {
     if(!battle) return;
+    mirrorFlow();
     const stage=phase(), start=before(), round=record();
     const state=round && stage==="Outcome" ? round.state : start;
     el("round-label").textContent=index ? "Round "+round.number : "Deployment";
     el("timeline").value=String(index);
     el("prev").disabled=index===0; el("next").disabled=index===battle.rounds.length;
     el("play").textContent=playing ? "Pause" : index===battle.rounds.length && progress===1 ? "Replay" : "Play";
-    const focus=[index,eventIndex,selectedNode?.id].join("/");
+    const focus=[index,eventIndex,selectedNode?.id,ordersOnly,explorerView==="flow" && stage==="Outcome"].join("/");
     if (focus !== focusKey) {
       focusKey=focus;
       tree?.select(index,eventIndex,selectedNode?.id);
@@ -287,18 +325,19 @@
       note.hidden=!note.textContent;
       updateLink();
     }
-    const key=focus+"/"+stage;
+    const step=movementStep();
+    const key=focus+"/"+stage+"/"+step;
     if(key===phaseKey) return;
     phaseKey=key;
     const label=title(stage);
     canvas.setAttribute("aria-label",battle.board.size+" by "+battle.board.size+" cell Freight Exchange map. "+el("round-label").textContent+". "+label+". "+el("selection-note").textContent+" Positions and routes are listed below.");
     let displayed=state;
-    const step=focusedEvent()?.step;
     if (round && (stage==="Fire" || (stage==="Movement" && Number.isInteger(step)))) {
       displayed={...state,tanks:Object.fromEntries(Object.entries(state.tanks).map(([id,tank])=>{
         const path=[tank.position,...(round.paths[id] || [])];
         const position=stage==="Fire" ? round.state.tanks[id].position : path[Math.min(step,path.length-1)];
-        return [id,{...tank,position}];
+        const current=stage==="Fire" && explorerView==="flow" ? round.state.tanks[id] : tank;
+        return [id,{...current,position}];
       }))};
     }
     el("score").textContent="Red "+state.scores.red+"  /  Blue "+state.scores.blue;
@@ -330,12 +369,44 @@
     }
   }
   function stop() { playing=false; lastTime=null; cancelAnimationFrame(frameId); }
-  function seek(value, selectedEvent=null, nodeId=null) {
+  function mirrorFlow() {
+    if (!flow || explorerView!=="flow") return;
+    const stage=phase();
+    let beat="orders", step=0;
+    if (stage==="Outcome") beat="score";
+    else if (stage==="Fire") beat="fire";
+    else if (stage==="Movement") {
+      step=movementStep();
+      beat="move";
+    }
+    const key=[index,beat,step].join("/");
+    if (flowKey===key) return;
+    flowKey=key;
+    flow.show(index,beat,step);
+  }
+  function flowStep(round,beat,step) {
+    // A guided step already moved the flow's own cursor. Only seek the host.
+    flowKey=[round,beat,step].join("/");
+    if (!round) return seek(0,null,null,true);
+    const turn=battle.rounds[round-1];
+    if (!turn) return;
+    if (beat==="orders") return seek(round,null,"r"+round+":observation",true);
+    const events=turn.events;
+    const slot=beat==="move" ? events.findIndex(e=>e.step===step && ["move","stop"].includes(e.kind))
+      : beat==="fire" ? events.findIndex(e=>e.kind==="shot")
+      : events.findLastIndex(e=>["score","contested","result"].includes(e.kind));
+    if (slot>=0) seek(round,slot,null,true);
+    else if (beat==="score") seek(round,null,"r"+round+":state",true);
+  }
+  function seek(value, selectedEvent=null, nodeId=null, fromFlow=false) {
+    if (!fromFlow) flow?.stop();
     stop();
     const node=nodes.get(nodeId);
     index=Math.max(0,Math.min(node?.round ?? (Number.isInteger(value) ? value : 0),battle.rounds.length));
     const turn=record();
     const slot=node?.kind==="event" ? node.eventIndex : selectedEvent;
+    // Recorded orders remain usable when the optional workflow trace is missing.
+    ordersOnly=!!turn && !node && slot===null && nodeId==="r"+index+":observation";
     eventIndex=(!node || node.kind==="event") && Number.isInteger(slot) && slot>=0 && slot<(turn?.events.length ?? 0) ? slot : null;
     selectedNode=node ?? (eventIndex===null ? null : nodes.get("r"+index+":e"+eventIndex) ?? null);
     const event=focusedEvent();
@@ -361,6 +432,8 @@
     frameId=requestAnimationFrame(tick);
   }
   function togglePlay() {
+    flow?.stop();
+    ordersOnly=false;
     if(playing) { stop(); showHud(); return; }
     eventIndex=null;
     selectedNode=null;
@@ -433,14 +506,20 @@
     }
     rail=window.ReplayEvents.mount(el("event-rail"),battle,(r,e)=>seek(r,e));
     charts=window.ReplayCharts.mount(el("round-charts"),battle,r=>seek(r));
+    flow=window.SquadFlow.mount(el("squad-flow"),battle,flowStep);
     setView(params.get("view"),false);
     el("status").hidden = true;
     el("trial").hidden = false;
     resize();
     const n = Number(params.get("round") || 0);
-    seek(n,params.has("event") && /^\d+$/.test(params.get("event")) ? Number(params.get("event")) : null,params.get("node"));
+    if (battle.rounds[n-1] && !params.has("node") && !params.has("event") &&
+        (params.get("phase")==="orders" || (explorerView==="flow" && !params.has("phase")))) {
+      seek(n,null,"r"+n+":observation");
+    } else {
+      seek(n,params.has("event") && /^\d+$/.test(params.get("event")) ? Number(params.get("event")) : null,params.get("node"));
+    }
   }
-  const views=["trace","events","charts"];
+  const views=["trace","events","charts","flow"];
   for (const [i,id] of views.entries()) {
     const tab=el("tab-"+id);
     tab.onclick=()=>setView(id);
