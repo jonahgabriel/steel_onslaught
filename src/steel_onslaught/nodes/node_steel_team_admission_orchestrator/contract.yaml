@@ -1,0 +1,21 @@
+---
+name: node_steel_team_admission_orchestrator
+contract_version: {major: 1, minor: 0, patch: 0}
+node_version: {major: 1, minor: 0, patch: 0}
+node_type: ORCHESTRATOR_GENERIC
+description: Validate a complete captain submission against one frozen seat view before admission.
+input_model: steel_onslaught.nodes.node_steel_team_admission_orchestrator.models.model_steel_team_request.ModelSteelTeamRequest
+output_model: steel_onslaught.nodes.node_steel_team_admission_orchestrator.models.model_steel_team_lock.ModelSteelTeamLock
+handler:
+  module: steel_onslaught.nodes.node_steel_team_admission_orchestrator.handlers.handler_steel_team_admission
+  class: HandlerSteelTeamAdmission
+  input_model: steel_onslaught.nodes.node_steel_team_admission_orchestrator.models.model_steel_team_request.ModelSteelTeamRequest
+handler_routing:
+  default_handler: steel_onslaught.nodes.node_steel_team_admission_orchestrator.handlers.handler_steel_team_admission:HandlerSteelTeamAdmission
+descriptor:
+  node_archetype: orchestrator
+  purity: pure
+  idempotent: true
+event_bus:
+  subscribe_topics: []
+  publish_topics: []

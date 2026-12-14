@@ -1,0 +1,21 @@
+---
+name: node_steel_opening_compute
+contract_version: {major: 1, minor: 0, patch: 0}
+node_version: {major: 1, minor: 0, patch: 0}
+node_type: COMPUTE_GENERIC
+description: Bind a 5v5 league, draw and team purchases to a single opening state.
+input_model: steel_onslaught.nodes.node_steel_opening_compute.models.model_steel_opening_request.ModelSteelOpeningRequest
+output_model: steel_onslaught.nodes.node_steel_match_manifest_compute.models.model_steel_manifest_request.ModelSteelManifestRequest
+handler:
+  module: steel_onslaught.nodes.node_steel_opening_compute.handlers.handler_steel_opening
+  class: HandlerSteelOpening
+  input_model: steel_onslaught.nodes.node_steel_opening_compute.models.model_steel_opening_request.ModelSteelOpeningRequest
+handler_routing:
+  default_handler: steel_onslaught.nodes.node_steel_opening_compute.handlers.handler_steel_opening:HandlerSteelOpening
+descriptor:
+  node_archetype: compute
+  purity: pure
+  idempotent: true
+event_bus:
+  subscribe_topics: []
+  publish_topics: []

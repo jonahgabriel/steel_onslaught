@@ -1,0 +1,21 @@
+---
+name: node_steel_match_ledger_effect
+contract_version: {major: 1, minor: 0, patch: 0}
+node_version: {major: 1, minor: 0, patch: 0}
+node_type: EFFECT_GENERIC
+description: Commit one private match record or acknowledge an exact retry.
+input_model: steel_onslaught.nodes.node_steel_match_ledger_effect.models.model_steel_ledger_entry.ModelSteelLedgerEntry
+output_model: builtins.bool
+handler:
+  module: steel_onslaught.nodes.node_steel_match_ledger_effect.handlers.handler_steel_match_ledger
+  class: HandlerSteelMatchLedger
+  input_model: steel_onslaught.nodes.node_steel_match_ledger_effect.models.model_steel_ledger_entry.ModelSteelLedgerEntry
+handler_routing:
+  default_handler: steel_onslaught.nodes.node_steel_match_ledger_effect.handlers.handler_steel_match_ledger:HandlerSteelMatchLedger
+descriptor:
+  node_archetype: effect
+  purity: effectful
+  idempotent: true
+event_bus:
+  subscribe_topics: []
+  publish_topics: []

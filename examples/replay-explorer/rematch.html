@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compare rematches · Steel Onslaught</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="rematch.css">
+<script src="rematch.js" defer></script>
+</head>
+<body>
+<main>
+<nav><a href="./">← Match list</a></nav>
+<header><h1>Compare rematches</h1></header>
+<p id="status" role="status">Loading match records…</p>
+<div id="viewer" hidden>
+<section class="selectors" aria-label="Match selection">
+<label>Head-to-head<select id="pair"></select></label>
+<label>Watch squad<select id="team"></select></label>
+<label>Match A<select id="left"></select></label>
+<label>Match B<select id="right"></select></label>
+</section>
+<section aria-labelledby="round-title">
+<div class="round-bar">
+<div><h2 id="round-title">Locked orders</h2><p id="divergence"></p></div>
+<div class="controls"><button id="first-change" type="button">First changed order</button><label>Round<select id="round"></select></label></div>
+</div>
+<div class="round-rail" id="round-rail" role="group" aria-label="Rounds and changed orders"></div>
+<p id="difference" aria-live="polite"></p>
+<div id="comparison"></div>
+<p id="legend"><span class="key one"></span>Slot 1 <span class="key two"></span>Slot 2 <span class="key foe"></span>Opponent <span>Solid lines show ordered routes. Dashed lines point to the target’s starting cell. The enemy relay is on the right.</span></p>
+</section>
+<section class="context" aria-labelledby="context-title">
+<h2 id="context-title">Conditions for this decision</h2>
+<p id="world"></p>
+<table><thead><tr><th>Squad and match</th><th id="col-left">Match A</th><th id="col-right">Match B</th></tr></thead><tbody id="context-rows"></tbody></table>
+</section>
+</div>
+</main>
+</body>
+</html>

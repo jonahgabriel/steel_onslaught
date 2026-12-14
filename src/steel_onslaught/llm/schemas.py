@@ -17,7 +17,7 @@ from pydantic import (
     StrictStr,
 )
 
-from steel_onslaught.contracts.application import ModelSOThinkingBinding
+from steel_onslaught.contracts.application import ModelSOChatTemplateKwargs, ModelSOThinkingBinding
 from steel_onslaught.contracts.pilot import SODisplaySalience
 
 if TYPE_CHECKING:
@@ -71,6 +71,9 @@ class ModelSOLlmCompletionRequest(_ClosedStrictModel):
     temperature: StrictFloat = Field(ge=0.0, le=2.0, allow_inf_nan=False)
     json_mode: StrictBool
     evidence_context: ModelSOLlmEvidenceContext | None
+    chat_template_kwargs: ModelSOChatTemplateKwargs | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     # Present only on the V-IMG arm of the vision-representation experiment
     # (2026-07-24). ``None`` for every other call site, which is what keeps
     # ``OpenAICompatibleClient.complete`` emitting a byte-identical string
@@ -160,6 +163,9 @@ class ModelSOOpenAIChatRequest(_ClosedStrictModel):
     # top-level object only when set. ``None`` (every non-GLM arm) is excluded by
     # ``model_dump(exclude_none=True)``, so the wire body stays byte-identical.
     thinking: ModelSOThinkingBinding | None = None
+    chat_template_kwargs: ModelSOChatTemplateKwargs | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class _StrictWireResponseModel(BaseModel):

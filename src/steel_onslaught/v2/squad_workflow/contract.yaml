@@ -1,0 +1,29 @@
+---
+name: squad_round_admission
+contract_version: {major: 1, minor: 0, patch: 0}
+node_version: {major: 1, minor: 0, patch: 0}
+node_type: ORCHESTRATOR_GENERIC
+description: >
+  Admit one private tank order and resolve a Freight Exchange round when every living
+  tank has locked. A single terminal batch contains all facts to commit together.
+input_model: steel_onslaught.v2.squad_workflow.models.Submission
+output_model: steel_onslaught.v2.squad_workflow.models.Batch
+terminal_event: onex.evt.steel-onslaught.squad-batch.v1
+event_bus:
+  subscribe_topics:
+    - onex.cmd.steel-onslaught.squad-order.v1
+    - onex.evt.steel-onslaught.squad-admission.v1
+  publish_topics:
+    - onex.evt.steel-onslaught.squad-batch.v1
+handler_routing:
+  default_handler: steel_onslaught.v2.squad_workflow.handler:AdmitOrder
+  version: {major: 1, minor: 0, patch: 0}
+  routing_strategy: payload_type_match
+  handlers:
+    - subscribe_topic: onex.cmd.steel-onslaught.squad-order.v1
+      event_model: {module: steel_onslaught.v2.squad_workflow.models, name: Submission}
+      handler: {module: steel_onslaught.v2.squad_workflow.handler, name: AdmitOrder}
+      output_events: [Decision]
+    - subscribe_topic: onex.evt.steel-onslaught.squad-admission.v1
+      event_model: {module: steel_onslaught.v2.squad_workflow.models, name: Decision}
+      handler: {module: steel_onslaught.v2.squad_workflow.handler, name: ResolveReadyRound}

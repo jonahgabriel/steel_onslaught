@@ -1,0 +1,103 @@
+{
+  "schema": "steel.presentation/1",
+  "base": {
+    "spacing_xs": "0.25rem",
+    "spacing_sm": "0.5rem",
+    "spacing_md": "1rem",
+    "spacing_lg": "1.5rem",
+    "spacing_xl": "2rem",
+    "font_family_base": "system-ui, sans-serif",
+    "font_size_sm": "0.875rem",
+    "font_size_md": "1rem",
+    "font_size_lg": "1.125rem",
+    "font_weight_normal": "400",
+    "font_weight_bold": "700",
+    "border_radius_sm": "4px",
+    "border_radius_md": "7px",
+    "border_radius_lg": "14px"
+  },
+  "themes": {
+    "field": {
+      "name": "Field",
+      "scheme": "dark",
+      "revision": "1.0.0",
+      "tokens": {
+        "color_background_primary": "#0a1515",
+        "color_background_secondary": "#112220",
+        "color_background_elevated": "#1a302c",
+        "color_text_primary": "#f1f4e7",
+        "color_text_secondary": "#b0c7be",
+        "color_text_disabled": "#94b5a8",
+        "color_accent_primary": "#d1f499",
+        "color_accent_secondary": "#dac9ff",
+        "color_status_success": "#91ecb2",
+        "color_status_warning": "#ffda95",
+        "color_status_error": "#ffb49c",
+        "color_status_info": "#8cdfff",
+        "color_border_default": "#324840",
+        "color_border_strong": "#608377"
+      },
+      "board": {
+        "field": "#1b3932", "field-alt": "#102622", "base": "#0c1b1b",
+        "grid": "#669886", "cover": "#536e64", "cover-top": "#789489", "cover-edge": "#9eb3aa",
+        "display": "system-ui, sans-serif"
+      }
+    },
+    "foundry": {
+      "name": "Foundry",
+      "scheme": "dark",
+      "revision": "1.0.0",
+      "tokens": {
+        "color_background_primary": "#181412",
+        "color_background_secondary": "#251e1b",
+        "color_background_elevated": "#392d24",
+        "color_text_primary": "#fff1ce",
+        "color_text_secondary": "#dbc8ab",
+        "color_text_disabled": "#c3ab8f",
+        "color_accent_primary": "#ffcb75",
+        "color_accent_secondary": "#e3bbff",
+        "color_status_success": "#a7edbd",
+        "color_status_warning": "#fff59a",
+        "color_status_error": "#ff9880",
+        "color_status_info": "#70e0ed",
+        "color_border_default": "#5b4432",
+        "color_border_strong": "#9c7952",
+        "border_radius_md": "3px",
+        "border_radius_lg": "5px"
+      },
+      "board": {
+        "field": "#3c3126", "field-alt": "#28201d", "base": "#1d1816",
+        "grid": "#a17e52", "cover": "#87643d", "cover-top": "#c9975b", "cover-edge": "#ffdc99",
+        "display": "Rockwell, Georgia, serif"
+      }
+    },
+    "blueprint": {
+      "name": "Blueprint",
+      "scheme": "light",
+      "revision": "1.0.0",
+      "tokens": {
+        "color_background_primary": "#edf4fa",
+        "color_background_secondary": "#ffffff",
+        "color_background_elevated": "#e1eef8",
+        "color_text_primary": "#0e2941",
+        "color_text_secondary": "#304d68",
+        "color_text_disabled": "#47617a",
+        "color_accent_primary": "#134a96",
+        "color_accent_secondary": "#6a2aa2",
+        "color_status_success": "#006353",
+        "color_status_warning": "#864100",
+        "color_status_error": "#a51c3d",
+        "color_status_info": "#00569e",
+        "color_border_default": "#b4cadc",
+        "color_border_strong": "#67839d",
+        "border_radius_md": "4px",
+        "border_radius_lg": "8px"
+      },
+      "board": {
+        "field": "#f9fcff", "field-alt": "#ddebf6", "base": "#f2f8ff",
+        "grid": "#739bbf", "cover": "#6282a0", "cover-top": "#9cb4cf", "cover-edge": "#34546f",
+        "display": "ui-monospace, Menlo, Consolas, monospace"
+      }
+    }
+  }
+}

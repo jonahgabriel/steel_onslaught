@@ -1,0 +1,7 @@
+{
+  "original": {"reserveSteps": false, "releaseTurn": null, "preferRelay": false},
+  "routes": {"reserveSteps": true, "releaseTurn": null, "preferRelay": false},
+  "release": {"reserveSteps": true, "releaseTurn": 5, "preferRelay": false},
+  "arrival": {"reserveSteps": true, "releaseTurn": null, "preferRelay": true},
+  "mobile": {"reserveSteps": true, "releaseTurn": 5, "preferRelay": true}
+}

@@ -1,0 +1,10 @@
+---
+name: node_steel_opening_compute
+version: "1.0.0"
+node_role: compute
+description: Bind a 5v5 league, draw and team purchases to a single opening state.
+omnibase_core_compat: ">=0.46.8,<0.47.0"
+capabilities:
+  requires_network: false
+  requires_secrets: false
+  side_effect_class: none

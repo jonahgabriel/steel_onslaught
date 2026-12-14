@@ -1,0 +1,11 @@
+{
+ "version":"context-v1",
+ "windows":[2048,4096,8192,16384,32768,131072,1000000],
+ "reserve":240,
+ "strategies":["Full","Compressed","Indexed","Adaptive"],
+ "sourceBatches":["five","terrain/scatter18","wide64/cup"],
+ "tokenizerSha256":"aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+ "tokenizer":"Qwen/Qwen3-8B",
+ "seed":4982,
+ "liveCases":[["s20261213-veil",6,"blue"],["s20261213-veil",7,"blue"],["s20261213-veil",8,"blue"],["s20261214-veil-scatter-18",7,"red"]]
+}

@@ -30,3 +30,7 @@ src/steel_onslaught/llm/providers.local.yaml
 # a `git add -A` + pre-commit stash cycle over a LIVE WAL database corrupts it
 # mid-write (observed 2026-07-22 during the L-GATE-2 adaptation battery).
 .onex_state/
+# Operator-only 5v5 journals contain private orders and replay draw keys.
+*.sqlite3
+*.sqlite3-*
+/examples/five-arena/private/
