@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1d2325">
+  <title>Freight Exchange · Steel Onslaught</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/squad-grid.css">
+  <link rel="stylesheet" href="/squad-flow.css">
+  <script src="/squad-flow.js" defer></script>
+  <script src="/squad-grid.js" defer></script>
+</head>
+<body>
+  <header class="mast"><div class="mast-inner">
+    <a href="/" class="wordmark" aria-label="Steel Onslaught home"><i class="mark" aria-hidden="true"><b></b><b></b><b></b></i> STEEL ONSLAUGHT <small>V2</small></a>
+    <a href="/" class="back">← Duel lobby</a>
+  </div></header>
+  <main>
+    <header class="trial-head">
+      <div><p class="kicker" id="kicker">2v2</p><h1>Freight Exchange</h1><p id="match-intro"></p><a id="squad-mode-link" hidden></a></div>
+      <form id="setup" hidden>
+        <label for="size">Grid size <span>20–64 cells per side</span></label>
+        <div><input id="size" type="number" min="20" max="64" step="1" value="20" required inputmode="numeric" aria-describedby="scale-note"><button id="run" class="cta submit" type="submit">Run trial <span aria-hidden="true">↗</span></button></div>
+        <p id="scale-note">12-round limit · <span id="movement-note">Move up to 4 cells</span><br>Brawler range 1–3 · Sniper range 4–8</p>
+        <details id="guild-setup">
+          <summary>Guilds</summary>
+          <p id="guild-help">A neutral Brawler moves up to 4 steps. A neutral Sniper spends 3 pressure per shot. Both start with 6 hull. Courier adjusts the Brawler. Foundry adjusts the Sniper.</p>
+          <label for="red-guild">Red guild</label>
+          <select id="red-guild" aria-describedby="guild-help"></select>
+          <label for="blue-guild">Blue guild</label>
+          <select id="blue-guild" aria-describedby="guild-help"></select>
+        </details>
+      </form>
+    </header>
+    <p id="status" class="status" role="status"></p>
+    <button id="retry-replay" hidden>Retry replay</button>
+    <div id="brief" hidden><h2>Capture the enemy relay</h2><p>Finish a round on the enemy relay without a surviving defender there to score one point. First to three points wins. Eliminations and the round limit can also decide a match.</p><p>A larger grid spreads out the deployments and cover. At 64 × 64, tanks still have twelve rounds to cross the board.</p></div>
+    <section id="trial" aria-label="Squad battle playback" hidden>
+      <div class="grid-deck">
+        <section class="map-panel" aria-label="Tactical board">
+          <div class="map-bar"><strong><i class="cross" aria-hidden="true"></i><span id="geometry"></span></strong><label>Zoom <select id="zoom"><option value="1">Fit</option><option value="2">2×</option><option value="3">3×</option></select></label></div>
+          <div id="map-scroll" tabindex="0" aria-label="Tactical board. Scroll to pan when zoomed."><canvas id="squad-board" role="img" aria-describedby="map-key relay-goals"></canvas></div>
+          <div class="legend" id="map-key"><span><i class="key squad-wall"></i>Solid cover</span><span><i class="key squad-relay"></i>Relay</span><span class="squad-plan"><i class="key squad-route"></i>Planned route</span><span><i class="key squad-route"></i>Travelled route</span><span>1 square = 1 cell</span></div>
+          <div class="transport">
+            <div class="transport-head"><label for="timeline">Round playback</label><output id="round-label" for="timeline"></output></div>
+            <input id="timeline" aria-label="Replay round" type="range" min="0" max="0" value="0">
+            <div class="transport-buttons"><button id="prev" aria-label="Previous round" title="Previous round">◀</button><button id="play">Play</button><button id="next" aria-label="Next round" title="Next round">▶</button><label>Speed <select id="speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label></div>
+          </div>
+        </section>
+        <aside>
+          <section id="flow-panel" aria-labelledby="flow-toggle">
+            <button type="button" id="flow-toggle" aria-expanded="false" aria-controls="round-flow">
+              <svg width="24" height="16" viewBox="0 0 24 16" stroke="currentColor" stroke-width="1.7" fill="none" aria-hidden="true">
+                <path d="M5 12h4l4-8h5"/><circle cx="3" cy="12" r="2"/><circle cx="21" cy="4" r="2"/>
+              </svg>
+              Event flow
+            </button>
+            <div id="round-flow" hidden></div>
+          </section>
+          <section id="outcome" class="panel" hidden><div class="panel-title"><h2></h2></div><p class="panel-body"></p></section>
+          <section class="panel"><div class="panel-title"><h2>Squads</h2><span id="score"></span></div><p id="active-guilds" hidden></p><div id="roster"></div></section>
+          <section class="panel"><div class="panel-title"><h2 id="feed-title">Deployment</h2></div><div id="feed" class="panel-body"></div></section>
+          <section class="panel"><div class="panel-title"><h2>Relay targets</h2></div><div class="panel-body" id="relay-goals"></div></section>
+        </aside>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

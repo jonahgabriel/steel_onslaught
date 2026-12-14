@@ -1,0 +1,21 @@
+version: squad-lab.v1
+id: luna-cover-prompt
+evaluation:
+  id: freight-cover-40
+  size: 40
+  guilds:
+    red: {version: squad-guild.v1, guild: courier, tier: 1}
+    blue: {version: squad-guild.v1, guild: courier, tier: 1}
+receiver: {kind: codex, model: gpt-6-luna}
+opponent: {kind: scripted}
+seat_swaps: true
+repeats: 2
+arms:
+  - id: control
+    context_bytes: 0
+  - id: advance-under-cover
+    context_bytes: 0
+    strategy_prompt: >-
+      When advancing your brawler toward the enemy relay, prefer a legal destination
+      where a wall blocks the enemy sniper's line of sight. If no such move makes
+      progress, choose the best available order.

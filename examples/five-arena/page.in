@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloak and radar · Steel Onslaught</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.48 var(--font);font-variant-numeric:tabular-nums}
+main{max-width:1270px;margin:auto;padding:var(--onex-spacing-md) var(--onex-spacing-lg) 44px}
+h1,h2,h3,p{margin:0}h1,h2{font-family:var(--display)}h1{font-size:clamp(32px,4.2vw,49px);letter-spacing:-.055em;line-height:1.05}h2{font-size:23px;letter-spacing:-.035em;line-height:1.18}h3{font-size:var(--onex-font-size-md);line-height:1.25}
+p{color:var(--soft);max-width:75ch}b,strong{font-weight:640;color:var(--ink)}a{color:var(--mint);text-underline-offset:4px}
+.red{color:var(--red)}.blue{color:var(--blue)}.gold{color:var(--gold)}.mint{color:var(--mint)}.mono{font-family:var(--mono)}.small,details{font-size:var(--onex-font-size-sm)}
+nav,header,footer,.row,.switch,.buttonbar,.legend,.transport,.badges,.scoreline,.links{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+nav,header,footer,.row,.scoreline{justify-content:space-between}
+nav,footer{font-size:var(--onex-font-size-sm)}nav{padding-bottom:13px;border-bottom:1px solid var(--line)}
+.kicker,.tag{font:600 11.5px/1.4 var(--mono);letter-spacing:.075em;text-transform:uppercase}.kicker{color:var(--mint)}.tag{color:var(--soft)}
+header{padding:17px 0 16px;gap:14px}header p{font-size:var(--onex-font-size-sm);margin-top:7px}header>div{min-width:0}
+button,select,.jump{color:inherit;background:var(--control);border:1px solid var(--strong);font:600 13px var(--font);cursor:pointer;border-radius:var(--radius);min-height:38px;padding:8px 12px;max-width:100%;touch-action:manipulation}
+button,select,input,a,summary{ -webkit-tap-highlight-color:transparent }
+select{padding-right:6px} :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+button:hover:not(:disabled),select:hover,.jump:hover{border-color:var(--mint)}
+button[aria-pressed=true],#play{background:var(--mint);border-color:var(--mint);color:var(--on)}
+button[aria-pressed=true][data-view=red]{background:var(--red);border-color:var(--red)}
+button[aria-pressed=true][data-view=blue]{background:var(--blue);border-color:var(--blue)}
+button:disabled{opacity:.42;cursor:default}
+[hidden]{display:none!important}
+.switch,.buttonbar,.badges{gap:6px}
+.grid{display:grid;grid-template-columns:minmax(0,1.57fr) minmax(332px,1fr);align-items:start;gap:18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden;min-width:0}
+#arena{max-width:100%;isolation:isolate;display:flex;flex-direction:column}
+#arena>*{min-width:0}
+#board,.legend,#cue{order:2}
+#cue{padding:9px 14px 0;font:600 12px/1.45 var(--mono);color:var(--mint)}
+.controls{padding:10px 13px;border-bottom:1px solid var(--line)}
+.controls button{min-height:34px;padding:7px 11px}
+#board{display:block;overflow:hidden;width:100%;height:auto;aspect-ratio:1/1;background:var(--base);user-select:none;touch-action:pan-y}
+#board.zoom{touch-action:none;cursor:grab}#board.drag{cursor:grabbing}
+#board [data-unit]{cursor:pointer}#board [data-unit]:focus-visible{outline:none}#board [data-unit]:focus-visible .focus{opacity:1}
+#board text{font-family:var(--mono);user-select:none}
+.legend{font-size:12px;color:var(--soft);padding:10px 14px;gap:7px 15px;border-top:1px solid var(--line)}.legend i{display:inline-block;vertical-align:middle;width:10px;height:10px;margin-right:5px;border-radius:2px}
+.wall{background:var(--cover-top)}.relay{border:2px solid var(--mint)}
+i.path,i.shot{height:0;width:17px;border-radius:0;border-top:2px dashed var(--soft)}i.shot{border-top:2px solid var(--gold)}
+.scoreline{padding:14px 17px 12px;background:var(--lift);border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:14px}
+.team strong{color:inherit;font-size:23px;letter-spacing:-.03em;line-height:1.12}.team:last-child{text-align:right}
+.marks{display:flex;gap:4px;margin-top:7px}.marks i{flex:1;height:5px;background:var(--line);border-radius:2px}.marks .scored{background:currentColor}
+.turnmark{text-align:center;min-width:78px}.turnmark b{display:block;font:700 17px/1.25 var(--mono)}
+.transport{flex-wrap:nowrap;gap:6px;padding:12px 14px 8px}
+.transport button{padding:7px 10px;min-height:35px}#play{min-width:73px}
+#seek{flex:1;width:100%;min-width:35px;margin-left:4px;accent-color:var(--mint);cursor:pointer}
+#timeline{display:grid;grid-template-columns:repeat(var(--turns),minmax(0,1fr));gap:6px 4px;padding:3px 15px 12px}#timeline button{min-width:0;min-height:24px;padding:0;border:0;background:transparent;color:var(--dim);border-radius:0;font:500 11px var(--mono)}
+#timeline button:before{content:"";background:var(--mark,var(--strong));display:block;height:5px;border-radius:2px;margin-bottom:4px}
+#timeline button[aria-current=true],#timeline button:hover{color:var(--ink)}
+#timeline button[aria-current=true]:before{outline:2px solid var(--ink);outline-offset:1px}
+.stack{display:grid;gap:14px;min-width:0}.block{padding:16px 18px}.block+.block{border-top:1px solid var(--line)}.block h2{margin:6px 0 8px}.block h3{margin:0}.block p{font-size:var(--onex-font-size-sm)}
+#facts{padding:0;list-style:none;margin:10px 0 0}#facts li{display:flex;gap:9px;font-size:13px;color:var(--soft);padding:6px 0;border-top:1px solid var(--line)}#facts li:first-child{border:0}
+#facts li>span:first-child{min-width:42px;font:600 11px/1.75 var(--mono);letter-spacing:.02em;text-transform:uppercase}
+.pill{display:inline-block;vertical-align:middle;border-radius:4px;padding:2px 6px;font:600 11px/1.4 var(--mono);background:var(--lift);color:var(--soft);letter-spacing:.02em}
+.pill.radar{color:var(--radar)}.pill.cloak{color:var(--cloak)}
+.unitlist{display:grid;gap:4px;margin:10px 0 0}
+.unit{display:grid;grid-template-columns:1fr auto;text-align:left;border-color:transparent;border-radius:var(--radius);padding:9px 11px;background:var(--base);align-items:center;font-size:13px;gap:3px 10px;width:100%}
+.unit strong{font-weight:700;font-size:var(--onex-font-size-sm)}.unit em{font-size:12px;color:var(--soft);font-style:normal;font-weight:470;grid-column:1/-1}
+.unit[aria-current=true]{border-color:var(--mint);background:var(--lift)}
+.unit .hp{font:600 12px var(--mono);color:var(--soft)}
+.unit .role{font-size:12px;color:var(--soft);font-weight:470;margin-left:6px}
+#inspect{background:var(--lift);border-left:3px solid var(--mint);padding:10px 13px;margin-top:10px;border-radius:0 7px 7px 0}
+.line{border-top:1px solid var(--line);padding:22px 0;margin-top:21px}.line p{font-size:var(--onex-font-size-sm);margin:8px 0 0}
+#compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,242px),1fr));gap:11px;margin-top:15px}
+.card{border:1px solid var(--line);border-radius:11px;padding:15px 17px;background:var(--panel)}
+.card.chosen{border-color:var(--mint)}.card h3{margin:7px 0}.card button{margin-top:12px}.card p{font-size:13px}
+details{color:var(--soft);padding:16px 0;border-top:1px solid var(--line)}
+summary{font-size:15px;color:var(--ink);font-weight:600;cursor:pointer}
+details p{margin-top:10px}footer{border-top:1px solid var(--line);padding-top:15px}
+.details{font-size:13px;color:var(--soft);word-break:break-word}
+#difference{padding:10px 15px;margin-bottom:15px;gap:8px 14px}
+#difference p{flex:1 1 240px;max-width:none}
+#facts .roll{padding:5px 0 1px;border:0}
+#facts .roll summary{font-size:12px;color:var(--mint)}
+#facts .roll p{font-size:13px;margin-top:5px}
+#receipts pre{overflow-wrap:anywhere;white-space:pre-wrap}
+@media(min-width:941px){#cue{display:none}#board{max-height:clamp(395px,calc(100vh - 420px),720px);margin:auto;border-top:1px solid var(--line)}}
+@media(max-width:940px){.grid{grid-template-columns:1fr}.stack{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}main{padding:15px 20px 35px}}
+@media(max-width:680px){main{padding:14px 13px 35px}.grid,.stack{gap:12px}.stack{grid-template-columns:1fr}.block{padding:14px}nav,footer{gap:7px}nav .kicker{order:-1;flex-basis:100%}header{padding:15px 0 13px;gap:10px}header p{font-size:var(--onex-font-size-sm)}
+header>div,header select{width:100%}
+button,select{padding:8px 10px;font-size:13px}.controls{gap:7px;padding:9px}.controls button{padding:7px 9px;min-height:35px}.switch,.buttonbar{gap:4px}
+.scoreline{padding:12px 13px;gap:11px}.team strong{font-size:19px}.turnmark b{font-size:15px}.tag,.kicker{font-size:11px}
+.transport{padding:11px 10px 9px;gap:5px}.transport button{padding:6px 9px}.legend{font-size:11.5px;padding:9px 11px;gap:5px 10px}
+#timeline{grid-template-columns:repeat(var(--compact-turns),minmax(0,1fr));gap:6px 3px;padding:3px 11px 8px}#timeline button{font-size:10px}
+#play{min-width:62px}.card{padding:14px}
+}
+@media(max-width:450px){.controls button{font-size:12px;padding:7px 8px}.controls{gap:6px}.tag,.kicker{letter-spacing:.045em}header select{flex:1;min-width:130px;font-size:12px}#pair{font-size:12px;padding-inline:8px}.legend{order:3}#cue{padding:9px 11px}.transport{padding-inline:8px;gap:4px}#speed{min-width:46px;width:49px;padding-inline:4px}.transport button{padding-inline:7px}#play{min-width:57px}}
+</style></head>
+<body><main>
+<nav><span class="kicker">Steel Onslaught　/　5 vs 5</span><a href="#record" id="evidence">Decision records ↓</a><!--STEEL_THEME--></nav>
+<header>
+<div><h1>Cloak and radar</h1><p id="intro"></p></div>
+<div class="switch"><select id="game" aria-label="Choose a recorded match"></select><button id="pair">Switch pair</button></div>
+</header>
+<div class="panel row small" id="difference" hidden>
+<p id="contrast" aria-live="polite"></p><button id="diverge">First difference</button>
+</div>
+<div class="grid">
+<section class="panel" id="arena" aria-label="Replay">
+<div class="scoreline" id="score"></div>
+<div class="row controls">
+<div class="switch" role="group" aria-label="Perspective"><button data-view="referee">Referee</button><button data-view="red">Red</button><button data-view="blue">Blue</button></div>
+<div class="buttonbar"><button id="zoom" aria-label="Change map zoom">Zoom in</button><button id="resetMap" aria-label="Reset map zoom and center" title="Center the map">Fit</button></div>
+</div>
+<svg id="board" role="group" aria-label="Freight Exchange battlefield" xmlns="http://www.w3.org/2000/svg"></svg>
+<div class="legend"><span><i class="steel-marker red"></i>Red</span><span><i class="steel-marker blue"></i>Blue</span><span><i class="wall"></i>Cover</span><span><i class="relay"></i>Relay</span><span><i class="path"></i>Route</span><span><i class="shot"></i>Shot</span><span style="color:var(--radar)">◎ Radar</span><span style="color:var(--cloak)">◌ Cloak</span></div>
+<div id="cue"></div>
+<div class="transport">
+<button id="restart" aria-label="Restart match" title="Restart">↺</button><button id="play">Play</button>
+<button id="prev" aria-label="Previous phase">←</button><button id="next" aria-label="Next phase">→</button>
+<input type="range" min="0" step="1" value="0" id="seek" aria-label="Replay position">
+<select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value=".5">½×</option></select>
+</div>
+<div id="timeline" role="group" aria-label="Jump to turn"></div>
+</section>
+<div class="stack">
+<article class="panel">
+<div class="block" style="background:var(--lift)">
+<div class="row"><span class="kicker" id="phase"></span><a id="permalink" class="small" href="#">Link to phase ↗</a></div>
+<h2 id="stage" aria-live="polite"></h2><p id="caption"></p>
+<ul id="facts"></ul>
+</div>
+<div class="block"><h3 id="watch">Match highlights</h3><p id="chain" style="margin-top:8px"></p><div id="jumps" class="buttonbar" style="margin-top:10px"></div>
+<p class="small" style="margin-top:10px" id="visibility"></p></div>
+</article>
+<article class="panel">
+<div class="block">
+<div class="row"><h3>Squad orders</h3><div class="switch" id="roster" role="group" aria-label="Squad orders"><button data-side="red">Red</button><button data-side="blue">Blue</button></div></div>
+<p class="small" id="guild" style="margin-top:8px"></p>
+<div id="orders" class="unitlist"></div>
+<div id="inspect" hidden></div>
+</div>
+</article>
+</div>
+</div>
+<section class="line" id="shop">
+<div class="row"><h2>What did the captains buy?</h2><span class="tag">One credit per team</span></div>
+<p id="comparison"></p><p id="usage"></p><div id="evidenceLinks" class="buttonbar"></div>
+<div id="compare"></div>
+</section>
+<details><summary>Rules, roles and visibility</summary><p id="profile" hidden></p><div id="rules"></div></details>
+<details id="record"><summary>Decision records</summary><div class="details" id="receipts"></div></details>
+<footer><a href="#arena" onclick="event.preventDefault();document.getElementById('arena').scrollIntoView()">Return to match ↑</a><a href="results.json" id="download">Match records ↗</a></footer>
+</main>
+<script>
+'use strict';
+const D=/*REPORT*/;
+const experiment=D.experiment;
+const cfg=D.protocol, $=id=>document.getElementById(id);
+const teams=['red','blue'], colors={red:'var(--red)',blue:'var(--blue)'}, other=s=>s==='red'?'blue':'red';
+const team=id=>id.split('-')[0],short=id=>id[0].toUpperCase()+id.split('-')[1];
+const cap=s=>s[0].toUpperCase()+s.slice(1),cell=p=>p.join(','),coord=p=>'('+p.join(', ')+')';
+const phases=['lock','move','resolve'], phaseName=['Orders locked','Movement','Resolution'];
+const escapeHtml=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inProgress=g=>!g.rounds.at(-1).after.winner;
+const label=g=>experiment?g.title:(inProgress(g)?'Through T'+g.rounds.length+' · ':'')+'Seed '+g.draw.seed+' · '+(g.draw.veil?'Cloak':'Standard');
+const all=sel=>Array.from(document.querySelectorAll(sel));
+let game,view='referee',side='red',focus='',index=0,timer=null,zoom=0,center=null,mapScale=1,drag=null;
+const row=()=>game.rounds[Math.floor(index/3)],phase=()=>phases[index%3];
+const isRef=()=>view==='referee', state=()=>phase()==='resolve'?row().after:row().before;
+const last=()=>game.rounds.length*3-1;
+const info=id=>game.draw.teams[team(id)].units[id],name=id=>short(id)+' '+info(id).role;
+const who=id=>'<b class="'+team(id)+'">'+name(id)+'</b>';
+const events=kind=>row().events.filter(e=>e.kind===kind);
+const active=t=>Object.keys(t.tanks).filter(k=>t.tanks[k].hull>0);
+const known=id=>isRef()||team(id)===view||(phase()==='lock'&&row().views[view].visible.includes(id));
+const gear=(id,r=row())=>({cloaked:r.cloaked.includes(id),revealed:r.views[other(team(id))].radar.includes(id)});
+const endPoint=id=>row().paths[id]?.at(-1)||row().before.tanks[id].position;
+const findGame=id=>D.games.find(g=>g.draw.id===id);
+const findPair=g=>D.games.find(t=>t.draw.seed===g.draw.seed&&(experiment?t!==g:t.draw.veil!==g.draw.veil));
+function hash(){
+ return '#game='+game.draw.id+'&turn='+row().turn+'&phase='+phase()+'&view='+view+(focus?'&unit='+focus:'')+SteelTheme.link();
+}
+function sync(){
+ const h=hash();$('permalink').href=h;
+ if(location.hash!==h)try{history.replaceState(null,'',h)}catch(e){}
+}
+function startFromLink(){
+ stop();
+ const q=new URLSearchParams(location.hash.slice(1));
+ SteelTheme.read(q);
+ game=findGame(q.get('game'))||D.games.find(g=>g.draw.veil)||D.games[0];
+ view=teams.includes(q.get('view'))?q.get('view'):'referee';
+ side=isRef()?game.draw.tested:view;
+ index=Math.max(0,game.rounds.findIndex(r=>r.turn===Number(q.get('turn'))))*3+Math.max(0,phases.indexOf(q.get('phase')));
+ const id=q.get('unit');
+ focus=id&&Object.hasOwn(game.initial.tanks,id)&&known(id)?id:'';
+ if(focus&&isRef())side=team(focus);
+ center=null;zoom=0;render();
+}
+function scorePanel(){
+ const s=state(),r=row(),target=cfg.target;
+ function panel(t){
+  const n=s.scores[t],activeCount=active(s).filter(k=>team(k)===t).length;
+  const gain=phase()==='resolve'&&turnChange(r,t);
+  return '<div class="team '+t+'"><strong'+(gain?' class="steel-gain"':'')+'>'+cap(t)+' '+n+'</strong><div class="marks" aria-hidden="true">'+Array.from({length:target},(_,i)=>'<i class="'+(i<n?'scored':'')+'"></i>').join('')+'</div><div style="font-size:12px;margin-top:4px">'+(isRef()||view===t?activeCount+' active · '+game.kits[t]:'Opponent')+'</div></div>';
+ }
+ $('score').innerHTML=panel('red')+'<div class="turnmark"><span class="tag">Turn</span><b>'+r.turn+' / '+cfg.roundLimit+'</b><span style="font-size:12px;color:var(--soft)">First to '+target+'</span></div>'+panel('blue');
+}
+function pathFor(id){
+ const r=row(),home=r.before.tanks[id].position;
+ return [home,...(phase()==='lock'?r.orders[id]?.path||[]:r.paths[id]||[])];
+}
+function units(){
+ const r=row(),out=[];
+ for(const id of active(r.before)){
+  if(!known(id))continue;
+  if(!isRef()&&team(id)!==view){
+   const c=r.views[view].contacts[id];
+   if(c)out.push({id,p:c.position,hp:c.hull,radar:r.views[view].radar.includes(id),cloak:false});
+   continue;
+  }
+  const t=state().tanks[id],g=gear(id);
+  out.push({id,p:phase()==='move'?endPoint(id):t.position,hp:t.hull,radar:isRef()&&g.revealed,cloak:g.cloaked});
+ }
+ return out;
+}
+function terrainFacing(game,owner){
+ const near=game.board.enemyRelays?.[other(owner)]||(owner==='red'?'west':'east');
+ return game.board[near];
+}
+function unitContacts(){
+ const r=row(),views=isRef()?teams:[view];
+ return views.map(s=>{
+   const v=r.views[s];
+   const names=v.visible.map(k=>short(k)+(v.radar.includes(k)?' ◎':'')).join(', ');
+   return '<b class="'+s+'">'+cap(s)+'</b> saw '+(names||'no opponents')+' at lock.';
+ }).join(' ');
+}
+function diagram(){
+ const map=$('board'),W=Math.round(map.clientWidth),H=Math.round(map.clientHeight);
+ if(!W||!H)return;
+ const b=game.board,n=b.size,list=units(),routes=list.filter(u=>isRef()||team(u.id)===view);
+ const spots=[...b.west,...b.east,...list.map(u=>u.p),...routes.flatMap(u=>pathFor(u.id))];
+ const xx=spots.map(p=>p[0]),yy=spots.map(p=>p[1]),minX=Math.min(...xx),maxX=Math.max(...xx),minY=Math.min(...yy),maxY=Math.max(...yy);
+ const pad=W<430?10:19,fit=Math.min((W-pad*2)/(maxX-minX+5),(H-pad*2)/(maxY-minY+6));
+ const c=mapScale=zoom===2?(Math.min(W,H)-2*pad)/n:zoom===1?Math.max(fit*1.85,Math.min(W,H)/16):fit;
+ const bound=(k,v)=>v>=n?(n-1)/2:Math.min(n-.5-v/2,Math.max(v/2-.5,k));
+ const auto=[(minX+maxX)/2,(minY+maxY)/2];
+ const ctr=zoom===1?(center||list.find(u=>u.id===focus)?.p||auto):zoom===2?[(n-1)/2,(n-1)/2]:auto;
+ const cx=bound(ctr[0],W/c),cy=bound(ctr[1],H/c);
+ const X=x=>W/2+(x-cx)*c,Y=y=>H/2+(y-cy)*c;
+ const inside=p=>X(p[0])>=-c&&X(p[0])<W+c&&Y(p[1])>=-c&&Y(p[1])<H+c;
+ const pos=p=>X(p[0])+','+Y(p[1]);
+ map.setAttribute('viewBox','0 0 '+W+' '+H);
+ map.classList.toggle('zoom',zoom===1);
+ map.dataset.cx=cx;map.dataset.cy=cy;
+ $('zoom').textContent=zoom===0?'Zoom in':zoom===1?'Full map':'Zoom in';
+ const parts=['<defs><radialGradient id="field"><stop stop-color="var(--field)"/><stop offset="1" stop-color="var(--field-alt)"/></radialGradient><linearGradient id="slab" x2="0.3" y2="1"><stop stop-color="var(--cover-top)"/><stop offset="1" stop-color="var(--cover)"/></linearGradient><pattern id="grid" x="'+X(-.5)+'" y="'+Y(-.5)+'" width="'+c+'" height="'+c+'" patternUnits="userSpaceOnUse"><path d="M0 '+c+'V0H'+c+'" stroke="var(--grid)" stroke-opacity=".36" stroke-width=".9" fill="none"/></pattern><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><path d="M0 0 V8" stroke="var(--ink)" stroke-width="2" opacity=".15"/></pattern></defs>'];
+ const field='x="'+X(-.5)+'" y="'+Y(-.5)+'" width="'+n*c+'" height="'+n*c+'"';
+ parts.push('<rect '+field+' fill="url(#field)"/><rect '+field+' fill="url(#grid)"/>');
+ for(let i=0;i<=n;i+=4)parts.push('<path d="M'+X(i-.5)+' '+Y(-.5)+'v'+n*c+'M'+X(-.5)+' '+Y(i-.5)+'h'+n*c+'" stroke="var(--grid)" stroke-opacity=".2" fill="none"/>');
+ const labels=[],relayBoxes=[];
+ for(const side of teams){
+  const cells=terrainFacing(game,side),color=colors[side],xs=cells.map(p=>p[0]),ys=cells.map(p=>p[1]);
+  const x=X(Math.min(...xs)-.5),y=Y(Math.min(...ys)-.5),w=(Math.max(...xs)-Math.min(...xs)+1)*c,h=(Math.max(...ys)-Math.min(...ys)+1)*c;
+  const rect='x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="3"';
+  const scored=phase()==='resolve'&&turnChange(row(),other(side));
+  parts.push('<rect '+rect+' fill="'+color+'" fill-opacity="'+(scored ? .55 : .28)+'" stroke="'+(scored?'var(--mint)':color)+'" stroke-width="'+(scored?3:2)+'"/><rect '+rect+' fill="url(#hatch)"/>');
+  labels.push([x+w/2,y,h,side,scored?cap(other(side)).toUpperCase()+' +1':cap(side).toUpperCase()+' RELAY',scored?'var(--mint)':color]);
+  relayBoxes.push([x,y,w,h]);
+ }
+ const inset=Math.max(.65,c*.065),tile=SteelMaterials.svg(parts,'replay-cover');
+ for(const w of b.walls){
+  if(!inside(w))continue;
+  const x=X(w[0])-.5*c+inset,y=Y(w[1])-.5*c+inset,d=c-2*inset,lift=Math.max(1,.13*c);
+  if(tile){tile(x,y,d);continue}
+  parts.push('<rect x="'+x+'" y="'+y+'" width="'+d+'" height="'+d+'" rx="2" fill="var(--base)"/><rect x="'+x+'" y="'+y+'" width="'+d+'" height="'+(d-lift)+'" rx="2" fill="url(#slab)"/><path d="M'+(x+1)+' '+(y+1)+'h'+(d-2)+'" stroke="var(--cover-edge)" stroke-opacity=".63"/>');
+ }
+ for(const u of routes){
+  const path=pathFor(u.id);
+  if(path.length<2)continue;
+  const ink=colors[team(u.id)],points=path.map(pos).join(' '),width=focus===u.id?4:2.5;
+  parts.push('<polyline points="'+points+'" fill="none" stroke="var(--base)" stroke-width="'+(width+2)+'" stroke-linejoin="round"/><polyline data-route="'+u.id+'" points="'+points+'" fill="none" stroke="'+ink+'" stroke-width="'+width+'" stroke-dasharray="5 3" stroke-linejoin="round"/>');
+  const p=phase()==='lock'?path.at(-1):path[0];
+  parts.push('<circle cx="'+X(p[0])+'" cy="'+Y(p[1])+'" r="'+Math.max(2.3,c*.16)+'" fill="var(--base)" stroke="'+ink+'" stroke-width="1.6"/>');
+ }
+ if(phase()==='resolve'&&isRef())for(const e of events('shot')){
+   const start=endPoint(e.tank_id),end=e.cell||endPoint(e.target),hit=e.reason==='hit';
+   const line='x1="'+X(start[0])+'" y1="'+Y(start[1])+'" x2="'+X(end[0])+'" y2="'+Y(end[1])+'"';
+   parts.push('<line '+line+' stroke="var(--base)" stroke-width="5"/><line data-shot="'+e.tank_id+'" '+line+' stroke="'+(hit?'var(--gold)':'var(--route)')+'" stroke-width="2.5" '+(hit?'':'stroke-dasharray="3 5"')+'/>');
+ }
+ const shown=list.filter(u=>inside(u.p)).sort((a,b)=>Number(b.id===focus)-Number(a.id===focus)||Number(b.radar||b.cloak)-Number(a.radar||a.cloak));
+ const radius=Math.min(18,Math.max(5,c*.46)),boxes=shown.map(u=>[X(u.p[0])-radius-2,Y(u.p[1])-radius-2,radius*2+4,radius*2+4]);
+ function vacant(x,y,w,h){
+  if(x<4||y<4||x+w>W-4||y+h>H-4)return false;
+  if(boxes.some(([a,b,c,d])=>x<a+c+1&&a<x+w+1&&y<b+d+1&&b<y+h+1))return false;
+  boxes.push([x,y,w,h]);return true;
+ }
+ for(const [x,y,h,owner,label,ink] of labels){
+  const w=label.length*6.2+8;
+  const sign=owner==='red'?-1:1;
+  const options=[[x,y-7],[x,y+h+16],[x,y-21],[x,y+h+30],[x+sign*(c+w/2+3),y+h/2+3],[x+sign*c,y-7],[x+sign*c,y+h+16]];
+  const point=options.find(([a,b])=>vacant(a-w/2,b-12,w,15));
+  if(point)parts.push('<text x="'+point[0]+'" y="'+point[1]+'" text-anchor="middle" font-size="10.5" font-weight="700" fill="'+ink+'" stroke="var(--base)" stroke-width="4" paint-order="stroke">'+label+'</text>');
+ }
+ boxes.push(...relayBoxes);
+ // Leave paths and end markers visible under the role labels.
+ for(const u of routes){
+   const path=pathFor(u.id);
+   for(let i=1;i<path.length;i++){
+    const [x,y]=path[i],[a,b]=path[i-1];
+    boxes.push([X(Math.min(x,a))-2,Y(Math.min(y,b))-2,Math.abs(x-a)*c+4,Math.abs(y-b)*c+4]);
+   }
+ }
+ for(const u of shown){
+   const {id,p,hp,cloak,radar}=u,x=X(p[0]),y=Y(p[1]),s=team(id),ink=colors[s];
+   const brief=short(id)+' '+info(id).role, title=brief+' · '+coord(p)+' · '+hp+' hull'+(radar?' · radar':'')+(cloak?' · cloak':'');
+   const r=radius,selected=id===focus;
+   if(!hp){
+     parts.push('<path d="M'+(x-r*.65)+' '+(y-r*.65)+'l'+1.3*r+' '+1.3*r+'m0 -'+1.3*r+'l-'+1.3*r+' '+1.3*r+'" stroke="'+ink+'" stroke-width="3"/>');
+     continue;
+   }
+   const marks=(cloak?'◌ ':'')+(radar?'◎ ':'');
+   const drawLabel=W>=450||zoom===1||selected||cloak||radar||r<9;
+   let label='';
+   if(drawLabel){
+    const font=W<440?10.5:11.4;
+    for(const text of [marks+brief,marks+short(id)]){
+     if(label)break;
+     const w=Math.ceil(text.length*font*.62)+9,h=17;
+     const dx=r+5,dy=r+5;
+     const stack=[[x+dx,y-h/2],[x-dx-w,y-h/2]];
+     if(s==='red')stack.reverse();
+     for(const [a,b] of [...stack,[x-w/2,y-dy-h],[x-w/2,y+dy],[x+dx,y+dy],[x-dx-w,y-dy-h]]){
+      if(!vacant(a,b,w,h))continue;
+      label='<path d="M'+x+' '+y+' L'+(a+w/2)+' '+(b+h/2)+'" stroke="'+ink+'" stroke-opacity=".6"/><rect x="'+a+'" y="'+b+'" rx="4" width="'+w+'" height="'+h+'" fill="var(--base)" stroke="'+(selected?'var(--mint)':'var(--strong)')+'"/><text x="'+(a+w/2)+'" y="'+(b+12)+'" font-size="'+font+'" font-weight="650" fill="'+ink+'" text-anchor="middle">'+text+'</text>';
+      break;
+     }
+    }
+   }
+   parts.push('<g data-unit="'+id+'" role="button" tabindex="0" aria-label="'+title+'"><title>'+title+'</title>'+label+'<g transform="translate('+x+' '+y+')">');
+   if(radar)parts.push('<circle r="'+(r+6)+'" stroke="var(--radar)" stroke-width="2.4" fill="var(--radar)" fill-opacity=".12"/>');
+   if(cloak)parts.push('<circle r="'+(r+3)+'" stroke="var(--cloak)" stroke-width="2" stroke-dasharray="3 3" fill="none"/>');
+   parts.push('<circle class="focus" r="'+(r+9)+'" fill="none" stroke="var(--focus)" stroke-width="2" opacity="'+(selected?1:0)+'"/>');
+   parts.push('<path d="'+SteelTheme.path(s,r)+'" stroke="var(--base)" stroke-width="1.7" fill="'+ink+'"/>');
+   parts.push('<text text-anchor="middle" y="'+r*.34+'" fill="var(--on)" font-size="'+Math.min(14,Math.max(8,r*1.07))+'" font-weight="800">'+(r<8?id.slice(-1):short(id))+'</text>');
+   const amount=Math.min(1,hp/game.initial.tanks[id].hull);
+   if(r>7&&own(id))parts.push('<path d="M-'+r+' '+(r+1)+'h'+2*r+'" stroke="var(--base)" stroke-width="4"/><path d="M-'+r+' '+(r+1)+'h'+2*r*amount+'" stroke="'+ink+'" stroke-width="2.3"/>');
+   parts.push('</g></g>');
+ }
+ const stride=c<14?8:4;
+ for(let i=0;i<n;i+=stride){
+   const attrs=' text-anchor="middle" font-size="10" fill="var(--dim)" stroke="var(--base)" stroke-width="3" paint-order="stroke"';
+   if(X(i)>18&&X(i)<W-13)parts.push('<text x="'+X(i)+'" y="'+(H-6)+'"'+attrs+'>'+i+'</text>');
+   if(Y(i)>13&&Y(i)<H-21)parts.push('<text x="10" y="'+(Y(i)+4)+'"'+attrs+'>'+i+'</text>');
+ }
+ map.innerHTML=parts.join('');
+ map.setAttribute('aria-label',(isRef()?'Referee':cap(view))+' map, turn '+row().turn+', '+phaseName[index%3]+'. '+list.map(u=>name(u.id)+(u.hp?' '+coord(u.p):' out')).join('. '));
+}
+const own=id=>isRef()||team(id)===view;
+const causes={enemy_relay:'relay target',round_limit_hull:'hull tiebreak',round_limit_points:'points at time',round_limit_tie:'level on points and hull',elimination:'elimination',mutual_destruction:'mutual elimination',simultaneous_relay_target:'simultaneous relay target'};
+const reason=s=>causes[s]||String(s||'').replaceAll('_',' ');
+const result=s=>!s.winner?'In progress':s.winner==='draw'?'Draw':cap(s.winner)+' wins';
+const tally=s=>s.scores.red+'–'+s.scores.blue;
+function describeShot(e){
+ if(e.reason==='wall')return 'blocked by cover';
+ if(e.reason==='out_of_range')return 'out of range';
+ if(e.reason==='miss')return 'missed the hit roll';
+ return (e.roll?.critical?'critical hit for ':'hit for ')+e.amount;
+}
+const isRecovery=e=>e.kind==='support'||e.kind==='capacitor';
+const credit=e=>e.kind==='support'?short(e.tank_id)+' supplied '+e.amount+' pressure to '+short(e.target):short(e.target)+' gained '+e.amount+' pressure from Capacitor';
+const signed=n=>n>0?'+'+n:String(n);
+function rollDetails(e){
+ const a=e.roll;
+ if(!a||!isRef())return '';
+ const hit=a.hit_roll<=a.hit_chance;
+ let text='<details class="roll"><summary>Rolled '+a.hit_roll+' · needed '+a.hit_chance+' or less</summary>'+
+  '<p>'+cap(a.skill)+' skill '+a.base_skill+'% at distance '+a.distance+'. '+short(e.tank_id)+' moved '+a.attacker_steps+(a.attacker_steps===1?' step':' steps')+' ('+signed(a.movement_accuracy)+' accuracy). '+
+  short(e.target)+' moved '+a.target_steps+(a.target_steps===1?' step':' steps')+' ('+a.base_evasion+' base evasion, '+signed(a.movement_evasion)+' from movement). Final chance '+a.hit_chance+'%.</p>';
+ if(hit){
+  text+='<p>Critical roll '+a.critical_roll+' · needed '+a.critical_chance+' or less. '+(a.critical?'Bonus '+signed(a.critical_bonus)+'.':'No bonus.')+'</p>'+
+   '<p>Base damage '+a.base_damage+' · movement '+signed(a.movement_damage)+' · target movement '+signed(-a.movement_reduction)+' · critical '+signed(a.critical_bonus)+' · variation '+signed(a.variation)+' → <b>'+a.damage+' damage</b>.</p>';
+ }
+ return text+'</details>';
+}
+// Compare recorded consequences. Different odds alone can still produce the same result.
+function change(a,b,step){
+ const units=Object.keys(a.before.tanks);
+ const order=(r,id)=>[r.orders[id]?.path,r.orders[id]?.target];
+ if(step===0){
+  const changed=units.find(id=>JSON.stringify(order(a,id))!==JSON.stringify(order(b,id)));
+  return changed?short(changed)+' received different orders.':'';
+ }
+ if(step===1){
+  const moved=units.find(id=>JSON.stringify(a.paths[id])!==JSON.stringify(b.paths[id]));
+  return moved?short(moved)+' followed a different route.':'';
+ }
+ const pair=findPair(game);
+ const compare=(x,y)=>game.title+' · '+x+' / '+pair.title+' · '+y;
+ if(a.after.winner!==b.after.winner||tally(a.after)!==tally(b.after)){
+  const status=r=>result(r.after)+' '+tally(r.after);
+  return compare(status(a),status(b));
+ }
+ const shots=r=>r.events.filter(e=>e.kind==='shot').map(e=>short(e.tank_id)+' → '+short(e.target)+' '+describeShot(e));
+ const grants=r=>r.events.filter(isRecovery).map(credit);
+ for(const extract of [shots,grants]){
+  const left=extract(a),right=extract(b);
+  for(let i=0;i<Math.max(left.length,right.length);i++){
+   if(left[i]!==right[i])return compare(left[i]||'no matching event',right[i]||'no matching event');
+  }
+ }
+ for(const id of units){
+  const x=a.after.tanks[id],y=b.after.tanks[id];
+  for(const key of ['hull','pressure'])if(x[key]!==y[key])return short(id)+' · '+compare(x[key]+' '+key,y[key]+' '+key);
+ }
+ return '';
+}
+function compareRules(pair){
+ const show=isRef()&&!!pair;
+ $('difference').hidden=!show;
+ $('contrast').textContent='';
+ $('diverge').onclick=null;
+ $('diverge').textContent='';
+ if(!show)return;
+ const otherTurn=pair.rounds[Math.floor(index/3)];
+ const same=['The squads chose the same orders.','The routes match.','The results match for this phase.'];
+ const end=pair.rounds.at(-1);
+ const msg=otherTurn?(change(row(),otherTurn,index%3)||same[index%3]):pair.title+' ended on turn '+end.turn+' · '+result(end.after)+' '+tally(end.after)+'.';
+ $('contrast').textContent='T'+row().turn+' · '+msg;
+ const first=game.rounds.findIndex((r,i)=>pair.rounds[i]&&[0,1,2].some(p=>change(r,pair.rounds[i],p)));
+ $('diverge').hidden=first<0;
+ if(first>=0){
+  const step=[0,1,2].find(p=>change(game.rounds[first],pair.rounds[first],p));
+  $('diverge').textContent='First difference · T'+game.rounds[first].turn+' ↗';
+  $('diverge').onclick=()=>seek(first*3+step);
+ }
+}
+const shots=r=>r.events.filter(e=>e.kind==='shot'&&own(e.tank_id));
+const radarList=r=>(isRef()?teams:[view]).flatMap(s=>r.views[s].radar);
+const radarOrders=r=>shots(r).filter(e=>radarList(r).includes(e.target));
+const onRelay=(s,t)=>active(s).filter(id=>terrainFacing(game,t).some(p=>cell(s.tanks[id].position)===cell(p)));
+const turnChange=(r,t)=>r.after.scores[t]-r.before.scores[t];
+function story(){
+ const r=row(),at=phase(),lock=at==='lock',ended=at==='resolve'&&r.after.winner;
+ const seen=radarList(r),direct=radarOrders(r),orders=Object.entries(r.orders).filter(([k])=>own(k));
+ const lines=[];
+ const note=(tag,msg,css='mint')=>lines.push('<li><span class="'+css+'">'+tag+'</span><span>'+msg+'</span></li>');
+ const movers=orders.filter(([k,v])=>v.path.length),stops=events('stop').filter(e=>own(e.tank_id));
+ const teamShots=shots(r),points=events('score');
+ let title,body;
+ if(lock){
+  title=seen.length?'Radar picks up '+seen.map(short).join(', '):'Orders locked';
+  body='Dashed lines show planned routes. Each squad chose from the contacts it could see before anyone moved.';
+  const hunt=r.cloaked.filter(id=>own(id));
+  for(const id of hunt){
+   const sighted=r.views[other(team(id))].visible.includes(id);
+   note('Cloak',who(id)+(isRef()?(sighted?' is visible to '+cap(other(team(id)))+'.':' is hidden from '+cap(other(team(id)))+'.'):' has Cloak active.'),'gold');
+  }
+  for(const id of seen){
+   const aim=orders.filter(([k,o])=>o.target===id).map(([k])=>who(k));
+   const c=D.analysis.contacts.find(c=>c.case===game.draw.id&&c.turn===r.turn&&c.target===id);
+   if(c?.cause==='cloak')note('Sight',short(id)+' would be hidden by Cloak without Radar. '+c.eligible.length+(c.eligible.length===1?' ally can':' allies can')+' target it.');
+   note('Radar',who(id)+' only appeared on Radar. '+(aim.length?aim.join(' and ')+' '+(aim.length===1?'targets':'target')+' '+short(id)+'.':'No order targets '+short(id)+'.'));
+  }
+  if(!seen.length)note('Plan',movers.length+' routes · '+orders.filter(([k,o])=>o.action==='Attack').length+' attack orders.');
+  if(isRef()&&r.turn===1)note('Goal','Red scores at the blue relay on the right. Blue scores on the left. A defender on the same relay denies the point.','gold');
+ }else if(at==='move'){
+  title=stops.length?stops.length+(stops.length===1?' route cut short':' routes cut short'):'Movement complete';
+  body='The dots mark starting cells. Dashed lines show actual travel before attacks and scoring.';
+  note('Move',orders.filter(([k])=>r.paths[k]?.length).length+' units moved. '+teamShots.length+' attacks await resolution.');
+  for(const e of stops)note('Stop',who(e.tank_id)+' stopped at '+coord(endPoint(e.tank_id))+(isRef()?' · '+reason(e.reason):'')+'.','gold');
+  for(const t of teams){
+   const ids=active(r.before).filter(k=>own(k)&&terrainFacing(game,t).some(p=>cell(endPoint(k))===cell(p)));
+   if(ids.length)note('Relay',ids.map(who).join(', ')+' on the '+t+' relay.',t);
+  }
+ }else{
+  title=ended?result(r.after)+' · '+tally(r.after):points.length?points.map(e=>cap(e.team)+' +'+e.amount).join(' · '):events('contested').length?'Relay contested':'No relay points';
+  body=(ended?cap(reason(r.after.reason))+'. ':'')+'Red–Blue '+tally(r.before)+' → '+tally(r.after)+'. '+(isRef()?'Solid lines show hits. Dotted lines show misses.':'Only your squad’s attack outcomes are listed.');
+  for(const t of teams){
+   if(!turnChange(r,t))continue;
+   const ids=onRelay(r.after,other(t)).filter(k=>team(k)===t);
+   note('+'+turnChange(r,t),(isRef()||t===view?ids.map(who).join(', '):cap(t))+' scored at the undefended '+other(t)+' relay.',t);
+  }
+  for(const e of events('contested'))note('Block',isRef()?onRelay(r.after,other(e.team)).map(who).join(', ')+' shared the '+other(e.team)+' relay.':'A defender denied '+cap(e.team)+' a point.','gold');
+  const lost=events('destroyed').filter(e=>own(e.tank_id));
+  if(lost.length)note('Out',lost.map(e=>who(e.tank_id)).join(', ')+'.','gold');
+  for(const e of [...direct,...teamShots.filter(e=>!direct.includes(e))]){
+   const aided=direct.includes(e);
+   note(aided?'◎ Shot':'Shot',who(e.tank_id)+' → '+who(e.target)+' · '+describeShot(e)+(aided?' on a Radar-only contact.':'.')+rollDetails(e),aided?'mint':e.reason==='hit'?'gold':'tag');
+  }
+  if(!teamShots.length&&!points.length&&!lost.length)note('Hold','No attacks ordered'+(isRef()?'':' by '+cap(view))+'.');
+  if(experiment){
+   for(const e of r.events.filter(e=>isRecovery(e)&&own(e.tank_id)))note(e.kind==='support'?'Aid':'Kit',credit(e)+'.');
+  }else for(const k of ['support','capacitor']){
+   const regen=events(k).filter(e=>own(e.tank_id));
+   if(regen.length)note(k==='support'?'Aid':'Kit',cap(k)+' restored '+regen.reduce((n,e)=>n+e.amount,0)+' pressure across '+regen.map(e=>short(e.target)).join(', ')+'.');
+  }
+ }
+ $('phase').textContent='T'+r.turn+' / '+phaseName[index%3];
+ $('stage').textContent=title;
+ $('caption').textContent=body;
+ $('facts').innerHTML=lines.join('');
+ $('cue').textContent='T'+r.turn+' · '+phaseName[index%3]+(title===phaseName[index%3]?'':'  /  '+title);
+ $('visibility').innerHTML=unitContacts()+(isRef()?' Switch perspective to inspect a squad’s information.':' Enemy markers appear only at order lock. The next lock refreshes contacts.');
+}
+function highlights(){
+ const items=[];
+ const add=(label,predicate,step)=>{
+  const i=game.rounds.findIndex(predicate);
+  if(i>=0)items.push('<button data-index="'+(i*3+step)+'">T'+game.rounds[i].turn+' · '+label+'</button>');
+ };
+ $('watch').textContent=isRef()?'Match highlights':'Current turn';
+ $('chain').hidden=!isRef();$('chain').innerHTML='';
+ if(isRef()&&experiment){
+  $('chain').textContent='Switch rules to compare this phase across games. '+(game.rounds.some(r=>shots(r).some(e=>e.roll))?'Expand a roll at resolution to see how completed steps affected the odds.':'Check recovery credit and shot outcomes at resolution.');
+  add('First roll',r=>shots(r).some(e=>e.roll),2);
+  add('Miss',r=>shots(r).some(e=>e.reason==='miss'),2);
+  add('Critical hit',r=>shots(r).some(e=>e.roll?.critical),2);
+  add('First aid',r=>r.events.some(e=>e.kind==='support'),2);
+  add('First point',r=>r.events.some(e=>e.kind==='score'),2);
+  add('Finish',r=>r.after.winner,2);
+ }else if(isRef()){
+  const picked=game.rounds.find(r=>radarOrders(r).length);
+  const first=game.rounds.find(r=>radarList(r).length);
+  const hidden=r=>r.cloaked.some(id=>!r.views[other(team(id))].visible.includes(id));
+  const unseen=game.rounds.find(hidden);
+  let chain='';
+  if(picked){
+   const e=radarOrders(picked)[0],s=team(e.tank_id);
+   chain='T'+picked.turn+' · Radar gave '+cap(s)+' a target. '+who(e.tank_id)+' aimed at '+who(e.target)+' and '+(e.amount?'hit for '+e.amount:e.reason==='wall'?'hit cover':'missed after movement')+'.';
+   const point=game.rounds.find(r=>r.turn>=picked.turn&&turnChange(r,s));
+   if(point)chain+=' '+cap(s)+' scored '+(point===picked?'that turn':'on T'+point.turn)+'.';
+  }else if(first){
+   chain='Radar found '+radarList(first).map(who).join(', ')+' on T'+first.turn+'. Neither squad has aimed at a Radar-only contact in these turns.';
+  }else if(unseen){
+   const k=unseen.cloaked.find(id=>!unseen.views[other(team(id))].visible.includes(id));
+   chain='T'+unseen.turn+' · '+who(k)+' was cloaked and missing from '+cap(other(team(k)))+'’s contacts.';
+  }else chain=Object.values(game.kits).includes('Radar')?'Radar added no contacts beyond normal sight.':'Neither captain bought Radar.';
+  $('chain').innerHTML=chain;
+  add('Hidden Hunter',hidden,0);
+  add('Radar contact',r=>radarList(r).length,0);
+  add('Radar target',r=>radarOrders(r).length,2);
+  if(!game.rounds.some(r=>radarOrders(r).length))add('First shots',r=>shots(r).length,2);
+  add('Blocked point',r=>r.events.some(e=>e.kind==='contested'),2);
+  add('First point',r=>r.events.some(e=>e.kind==='score'),2);
+  add('Finish',r=>r.after.winner,2);
+ }else for(const [i,v] of ['Orders','Move','Resolve'].entries())items.push('<button data-index="'+(index-index%3+i)+'" aria-pressed="'+(index%3===i)+'">'+v+'</button>');
+ $('jumps').innerHTML=items.join('');
+}
+function unitRows(){
+ const r=row(),s=game.draw.teams[side],at=phase();
+ $('roster').hidden=!isRef();
+ all('[data-side]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.side===side)));
+ $('guild').textContent=cap(side)+' · '+cap(s.guild)+' tier '+s.tier+' · '+game.kits[side];
+ $('orders').innerHTML=Object.keys(s.units).map(id=>{
+  const before=r.before.tanks[id],u=state().tanks[id],g=gear(id),o=r.orders[id];
+  const badge=g.cloaked?' <span class="pill cloak">◌ Cloak</span>':'';
+  const contact=isRef()&&g.revealed?' <span class="pill radar">◎ Radar</span>':'';
+  const shot=events('shot').find(e=>e.tank_id===id);
+  let text='Out of play';
+  if(before.hull&&o){
+   if(at==='lock')text=(o.path.length?'Move to '+coord(o.path.at(-1)):'Stay')+(o.target?' · target '+short(o.target):' · hold fire');
+   if(at==='move')text=(o.path.length?'Arrived at ':'Stayed at ')+coord(endPoint(id))+(events('stop').some(e=>e.tank_id===id)?' · stopped early':'');
+   if(at==='resolve')text=(shot?'→ '+short(shot.target)+' · '+describeShot(shot):'Held fire')+(u.hull?' · '+u.pressure+' pressure':' · out');
+  }
+  const hp=before.hull===u.hull?u.hull:before.hull+' → '+u.hull;
+  return '<button class="unit" data-focus="'+id+'" aria-current="'+(focus===id)+'"><span><strong class="'+side+'">'+short(id)+'</strong><span class="role">'+info(id).role+'</span>'+badge+contact+'</span><span class="hp">'+hp+' HP</span><em>'+text+'</em></button>';
+ }).join('');
+ $('inspect').hidden=!focus;
+ if(!focus){$('inspect').innerHTML='';return;}
+ const id=focus,from=r.before.tanks[id],now=state().tanks[id];
+ let text;
+ if(!own(id)){
+  const c=r.views[view].contacts[id];
+  text='Contact at '+coord(c.position)+' · '+c.hull+' hull · '+cap(c.loadout)+' · '+(r.views[view].radar.includes(id)?'Radar only':'normal sight')+'.';
+ }else{
+  const o=r.orders[id];
+  const p=at==='move'?endPoint(id):now.position;
+  text=cap(now.loadout)+' · '+coord(p)+' · '+now.hull+' hull · '+(at==='move'?from.pressure+' starting':now.pressure)+' pressure.';
+  if(o&&from.hull){
+   text+='<br>Selected “'+escapeHtml(r.choices[id]||o.action)+'”.';
+   if(at!=='lock'&&o.path.length)text+='<br>Moved '+(r.paths[id]?.length||0)+' of '+o.path.length+' steps from '+coord(from.position)+'.';
+   if(at==='resolve'){
+    const shot=events('shot').find(e=>e.tank_id===id);
+    if(shot)text+='<br>Attack on '+short(shot.target)+' · '+describeShot(shot)+'.';
+    for(const e of r.events.filter(e=>isRecovery(e)&&(e.target===id||e.tank_id===id)))text+='<br>'+credit(e)+'.';
+   }
+  }
+ }
+ $('inspect').innerHTML='<h3>'+who(id)+'</h3><p style="margin-top:5px">'+text+'</p>';
+}
+function purchases(){
+ $('evidence').hidden=$('record').hidden=$('shop').hidden=$('download').hidden=!isRef();
+ if(experiment){
+  $('shop').hidden=$('download').hidden=true;
+  $('receipts').innerHTML=isRef()?'<p>Rules hash · '+escapeHtml(game.behavior)+'</p><p>Source hash · '+escapeHtml(game.source)+'</p>'+
+   '<p>Turn '+row().turn+' · '+row().events.length+' events in order</p><pre>'+escapeHtml(JSON.stringify(row().events,null,2))+'</pre>':'';
+  return;
+ }
+ if(!isRef()){
+  for(const id of ['compare','comparison','receipts','usage','evidenceLinks'])$(id).innerHTML='';
+  return;
+ }
+ const sampled=D.shops.filter(s=>s.tested),seeds=[...new Set(sampled.map(s=>s.seed))];
+ const pairs=seeds.map(seed=>[false,true].map(veil=>sampled.find(s=>s.seed===seed&&s.draw.veil===veil))).filter(pair=>pair.every(Boolean));
+ const stats=D.analysis, use=stats.totals.cloak;
+ $('usage').textContent='In the played pairs, removing Radar from the same positions would hide a cloaked Hunter on '+use.contacts+' turns. The opposing captain had an attack available on '+use.targetable+' of those turns and targeted the Hunter on '+use.targeted+'. Contacts also hidden by walls are excluded.';
+ $('evidenceLinks').innerHTML=stats.contacts.filter(c=>c.cause==='cloak').map(c=>'<a href="#game='+c.case+'&turn='+c.turn+'&phase=lock&view='+c.side+'&unit='+c.target+SteelTheme.link()+'" class="tag">'+findGame(c.case).draw.seed+' · T'+c.turn+' · '+cap(c.side)+' · '+c.ordered.length+'/'+c.eligible.length+' aimed ↗</a>').join('');
+ $('comparison').textContent='Captains chose Radar in '+stats.plainRadar+'/'+pairs.length+' against the standard roster and '+stats.veilRadar+'/'+pairs.length+' against Cloak. Each paired offer changed only the Hunter’s equipment. '+(D.heldPurchases?'Purchases came from the Classic matches. Both captains chose fresh orders.':'Each purchase was an independent decision. Different choices can also result from sampling variation.');
+ $('compare').innerHTML=pairs.map(([a,b])=>{
+  const buyer=a.side,played=D.games.filter(g=>g.draw.seed===a.seed);
+  return '<div data-seed="'+a.seed+'" class="card'+(a.seed===game.draw.seed?' chosen':'')+'"><span class="tag">Seed '+a.seed+' · '+(played.length?(played.some(inProgress)?'In progress':'Played'):cfg.matchSeeds.includes(a.seed)?'Waiting':'Shop only')+'</span><h3 class="'+buyer+'">'+cap(buyer)+' bought '+a.kit+' → '+b.kit+'</h3>'+
+  [a,b].map(s=>{
+    const g=played.find(t=>t.draw.veil===s.draw.veil);
+    const status=g?g.rounds.at(-1).after:null;
+    return '<p><b>'+(s.draw.veil?'Cloak':'Standard')+'</b> · '+s.kit+(g?'<br>'+cap(other(buyer))+' bought '+g.kits[other(buyer)]+'.<br>'+result(status)+' · Red–Blue '+tally(status):'')+'</p>';
+  }).join('')+'<div class="buttonbar">'+played.map(g=>'<button data-game="'+g.draw.id+'" aria-pressed="'+(g===game)+'">'+(g.draw.veil?'Cloak':'Standard')+'</button>').join('')+'</div></div>';
+ }).join('');
+ $('receipts').innerHTML='<p>Current match · '+game.draw.id+'. Each captain chose a team’s orders separately. The records show each choice. No explanation was requested.</p>'+
+ D.shops.filter(s=>s.case===game.draw.id).map(s=>'<p>'+cap(s.side)+' shop · '+escapeHtml(s.runId)+'</p>').join('')+
+ game.rounds.map(r=>'<p>Turn '+r.turn+'<br>'+teams.map(t=>cap(t)+' · '+escapeHtml(r.calls[t])).join('<br>')+'</p>').join('');
+}
+function render(){
+ if(focus&&!known(focus))focus='';
+ if(!isRef())side=view;
+ if(index>=last())stop();
+ $('game').value=game.draw.id;
+ const pair=findPair(game);
+ $('pair').disabled=!pair;
+ $('pair').textContent=experiment?'Switch rules':pair?'See '+(pair.draw.veil?'Cloak':'Standard'):'No pair';
+ all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)));
+ if(experiment){
+  $('intro').textContent=cfg.size+' × '+cfg.size+' · Seed '+game.draw.seed+' · Scripted '+experiment.mode+' · Fixed '+cap(experiment.policy)+' policy, fresh orders each turn.';
+  $('profile').hidden=!isRef();
+  $('profile').textContent=isRef()?game.title+' · '+game.rules:'';
+  compareRules(pair);
+ }else $('intro').textContent=(inProgress(game)?'In progress · '+game.rounds.length+(game.rounds.length===1?' turn':' turns')+' recorded · ':'')+(game.draw.terrain?cap(game.draw.terrain)+' '+game.draw.mapSeed:'Freight Exchange')+' · '+cfg.size+' × '+cfg.size+' · '+cap(game.draw.tested)+' faces '+(game.draw.veil?'a Hunter with Cloak.':'a standard Hunter.');
+ $('seek').max=last();$('seek').value=index;
+ $('seek').setAttribute('aria-valuetext','Turn '+row().turn+' · '+phaseName[index%3]);
+ $('play').textContent=timer?'Pause':index===last()?'Replay':'Play';
+ $('prev').disabled=!index;$('next').disabled=index===last();
+ const timeline=$('timeline'),n=game.rounds.length;
+ timeline.style.setProperty('--turns',Math.min(n,20));
+ timeline.style.setProperty('--compact-turns',n<=12?n:10);
+ timeline.innerHTML=game.rounds.map((r,i)=>{
+   const score=r.events.filter(e=>e.kind==='score');
+   const mark=!isRef()?'':score.length?score.length>1?'var(--mint)':colors[score[0].team]:radarList(r).length?'var(--radar)':shots(r).some(e=>e.amount)?'var(--gold)':'';
+   return '<button data-turn="'+r.turn+'" aria-current="'+(i===Math.floor(index/3))+'" aria-label="Turn '+r.turn+'"'+(mark?' style="--mark:'+mark+'"':'')+'>'+r.turn+'</button>';
+ }).join('');
+ scorePanel();diagram();story();highlights();unitRows();purchases();sync();
+ SteelTheme.cue(row().turn+'-'+phase(),phase()==='resolve'&&teams.some(t=>turnChange(row(),t)));
+}
+function stop(){
+ if(timer!==null)clearTimeout(timer);
+ timer=null;
+}
+function seek(n){
+ stop();index=Math.min(last(),Math.max(0,n));render();
+}
+function tick(){
+ stop();
+ if(index<last())timer=setTimeout(()=>{index++;tick()},[2200,1600,3200][index%3]/Number($('speed').value));
+ render();
+}
+function chooseMatch(g,preserve){
+ if(!g)return;
+ const idx=preserve?index:0;
+ game=g;
+ if(!experiment){side=isRef()?g.draw.tested:view;zoom=0;center=null;focus='';}
+ seek(idx);
+}
+function selectUnit(id){
+ if(!known(id))return;
+ focus=focus===id?'':id;
+ if(isRef())side=team(id);
+ center=null;seek(index);
+}
+$('rules').innerHTML='<p>Orders lock simultaneously. Movement resolves first, then attacks and damage, then points. Occupying an enemy relay earns one point per turn if no defender survives there. Reach '+cfg.target+' points or eliminate the opposing squad. On turn '+cfg.roundLimit+', compare points, then surviving hull.</p>'+
+ '<p>Scouts see '+cfg.scoutExtra+' steps farther than the usual '+cfg.sight+' and trade '+cfg.scoutCost+' hull for that reach. A Support unit that holds fire helps allies '+(experiment?'nearby regain pressure':'within '+cfg.supportRadius+' steps regain '+cfg.supportRegen+' pressure')+'. Other roles describe assignments. Couriers favor brawler movement and Foundries reduce sniper costs.</p>'+
+ '<p>Cloak hides a Hunter beyond '+cfg.breakRange+' steps of normal sight unless it attacked last turn. Radar spots all opponents within '+cfg.radarRadius+' steps, even through cover. A solid ring marks a contact that only Radar supplied at lock. A dashed ring shows active Cloak. Only contacts can be targeted. A target may still move out of range or behind cover.</p>'+
+ '<p>Each team has one upgrade. Plating adds '+cfg.armor+' starting hull per unit. Capacitor restores '+(experiment?'':'up to '+cfg.capacitor+' ')+'extra pressure per turn. Radar adds shared contacts. Team views show only that side’s equipment and current contacts. Choose Referee to follow both squads.</p>'+
+ '<p>Select any unit for its order. Zoom in to drag the map, then select Fit to recenter. Use the left and right arrows to step through the replay.</p>';
+if(experiment){
+ document.title='Rule comparison · Steel Onslaught';
+ document.querySelector('h1').textContent='Rule comparison';
+ $('evidence').textContent='Turn evidence ↓';
+ $('record').querySelector('summary').textContent='Turn evidence';
+ $('game').setAttribute('aria-label','Choose rules');
+}
+$('game').innerHTML=D.games.map(g=>'<option value="'+escapeHtml(g.draw.id)+'">'+escapeHtml(label(g))+'</option>').join('');
+$('game').onchange=e=>chooseMatch(findGame(e.target.value),!!experiment);
+$('pair').onclick=()=>chooseMatch(findPair(game),true);
+$('play').onclick=()=>{if(timer!==null)seek(index);else {if(index===last())index=0;tick();}};
+$('prev').onclick=()=>seek(index-1);$('next').onclick=()=>seek(index+1);
+$('restart').onclick=()=>{center=null;zoom=0;focus='';seek(0)};
+$('seek').oninput=e=>seek(Number(e.target.value));
+$('speed').onchange=()=>{if(timer!==null)tick()};
+$('zoom').onclick=()=>{zoom=zoom===1?2:1;center=null;diagram()};
+$('resetMap').onclick=()=>{zoom=0;center=null;diagram()};
+all('[data-view]').forEach(b=>b.onclick=()=>{
+ view=b.dataset.view;side=isRef()?game.draw.tested:view;
+ focus='';center=null;zoom=0;seek(index);
+});
+all('[data-side]').forEach(b=>b.onclick=()=>{if(isRef()){side=b.dataset.side;focus='';seek(index)}});
+$('jumps').onclick=e=>{const b=e.target.closest('[data-index]');if(b)seek(+b.dataset.index)};
+$('timeline').onclick=e=>{const b=e.target.closest('[data-turn]');if(b)seek(game.rounds.findIndex(r=>r.turn===+b.dataset.turn)*3)};
+$('orders').onclick=e=>{const b=e.target.closest('[data-focus]');if(b)selectUnit(b.dataset.focus)};
+$('compare').onclick=e=>{const b=e.target.closest('[data-game]');if(b){chooseMatch(findGame(b.dataset.game),false);$('arena').scrollIntoView({block:'start'});}};
+const map=$('board');
+let moved=false;
+map.onpointerdown=e=>{
+ moved=false;
+ if(zoom!==1||e.button!==0)return;
+ drag={x:e.clientX,y:e.clientY,cx:+map.dataset.cx,cy:+map.dataset.cy,id:e.pointerId};
+};
+map.onpointermove=e=>{
+ if(!drag||e.pointerId!==drag.id)return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(Math.hypot(dx,dy)<5&&!moved)return;
+ moved=true;
+ if(!map.hasPointerCapture(e.pointerId))map.setPointerCapture(e.pointerId);
+ map.classList.add('drag');center=[drag.cx-dx/mapScale,drag.cy-dy/mapScale];diagram();
+};
+map.onpointerup=map.onpointercancel=map.onlostpointercapture=()=>{drag=null;map.classList.remove('drag')};
+map.onclick=e=>{const b=e.target.closest('[data-unit]');if(!moved&&b)selectUnit(b.dataset.unit)};
+map.onkeydown=e=>{
+ const b=e.target.closest('[data-unit]');
+ if(b&&['Enter',' '].includes(e.key)){e.preventDefault();selectUnit(b.dataset.unit);}
+};
+window.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.closest('input,select,textarea'))return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault();seek(index+(e.key==='ArrowLeft'?-1:1));
+ }
+});
+window.addEventListener('steel-theme',()=>{diagram();purchases();sync()});
+window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#game=')){startFromLink();$('arena').scrollIntoView()}});
+$('evidenceLinks').onclick=()=>{setTimeout(()=>$('arena').scrollIntoView(),0)};
+$('evidence').onclick=e=>{e.preventDefault();$('record').open=true;$('record').scrollIntoView()};
+startFromLink();
+new ResizeObserver(()=>diagram()).observe(map);
+</script>
+</body></html>

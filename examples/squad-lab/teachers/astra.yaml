@@ -1,0 +1,13 @@
+version: squad-lab.v1
+id: teach-astra
+evaluation:
+  id: astra-practice-24
+  size: 24
+  mirrored: true
+receiver: {kind: codex, model: gpt-6.2-astra}
+opponent: {kind: scripted}
+seat_swaps: false
+repeats: 1
+arms:
+  - id: control
+    context_bytes: 0

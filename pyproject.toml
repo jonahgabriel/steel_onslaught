@@ -75,7 +75,7 @@ packages = ["src/steel_onslaught"]
 omnibase-core = { git = "https://github.com/OmniNode-ai/omnibase_core", rev = "3f2998b3337e4050b4758e0dd2a0fe1061ce0d98" }
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "examples/five-arena"]
 # OMN-15493 -- DO NOT "tidy" --strict-markers into an `addopts` entry here.
 # CI passes it on the command line (.github/workflows/ci.yml) because on the
 # pinned pytest 9.0.3 the addopts form silently does not take effect:

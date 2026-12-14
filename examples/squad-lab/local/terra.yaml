@@ -1,0 +1,20 @@
+version: squad-lab.v1
+id: local-against-terra
+evaluation:
+  id: heldout-mirrored-neutral-20
+  size: 20
+  mirrored: true
+receiver:
+  kind: local
+  model: Qwen4-35B-A3B
+  endpoint_env: STEEL_LOCAL_ENDPOINT
+  generation:
+    enable_thinking: false
+opponent:
+  kind: codex
+  model: gpt-6.1-terra
+seat_swaps: true
+repeats: 1
+arms:
+  - id: none
+    context_bytes: 0
