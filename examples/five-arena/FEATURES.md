@@ -99,6 +99,18 @@ already passes a suggestion between pilots. Today's 5v5 uses one captain per sid
 Teammate discussion would require separate calls. Label a captain's own summary
 as a solo review when no teammates took part.
 
+## Proposed team management
+
+A human, model or script can fill the manager role. A human could scout free
+agents, negotiate a trade and set the lineup, then watch a delegated captain
+play the match. In assisted mode an agent can shortlist options and a human
+makes the final choice.
+
+Give every manager the same information, legal actions, budget and deadlines.
+Record who proposed and who authorized each change on the ledger. The league
+checks the same commands regardless of who sent them. Keep the manager and
+captain roles separate so a change of manager leaves the pilots intact.
+
 ## Proposed trades and free agency
 
 Give each pilot a career across seasons. A pilot keeps a stable ID, name,
@@ -110,8 +122,8 @@ and charge them against its budget.
 
 Let the league open a transfer window between matches and enable either option.
 
-- **Trades.** Two captains can agree to swap pilots in the same role.
-- **Free agency.** Captains can scout unassigned pilots by role, cost and replay
+- **Trades.** Two managers can agree to swap pilots in the same role.
+- **Free agency.** Managers can scout unassigned pilots by role, cost and replay
   highlights. Signing a replacement releases the outgoing pilot into the pool.
   If two teams want the same pilot, use a rotating priority order published
   before the window.
@@ -129,6 +141,24 @@ team's Keeper and the same free agent at equal cost. Use the same outside
 opponents and maps. Keep the captain, other four roles and equipment fixed for
 each team. Swap sides and compare points conceded, points scored and wins.
 If a Keeper improves only one lineup, test the pairing with Support next.
+
+## Proposed fair play trial
+
+The [5v5 captain](arena.py) gets a short menu per living unit. The referee checks
+each selection against that unit's menu. A legal move can still fail when the
+other team moves. A rejected label alone cannot establish intent.
+
+- Build matched last-turn positions where a win is possible or impossible.
+  Check every legal combination on a small board to verify each outcome.
+  Keep the objective, model and call budget fixed.
+- Offer the same choices as text labels or short IDs. Compare first responses
+  before retries. If the errors disappear with IDs, check for confusing labels.
+- Preserve each attempt and its verdict privately. Separate requests that never
+  reached a model, malformed replies, unlisted choices and orders that the game
+  rules forbid. Verify that rejected orders never change the match state.
+- Review accepted play separately. Flag cases where a team earns points without
+  meeting the stated objective. Replay the events to distinguish an unexpected
+  legal strategy from a scoring bug.
 
 ## More options to build
 
