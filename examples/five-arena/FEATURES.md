@@ -99,6 +99,37 @@ already passes a suggestion between pilots. Today's 5v5 uses one captain per sid
 Teammate discussion would require separate calls. Label a captain's own summary
 as a solo review when no teammates took part.
 
+## Proposed trades and free agency
+
+Give each pilot a career across seasons. A pilot keeps a stable ID, name,
+individual play style and public match record when changing teams. The team
+keeps its equipment, playbook and private discussions. A league could allow
+a pilot to bring personal lessons verified against public replay events.
+Include those lessons in the new team's [starting memory](README.md#league-starting-memory)
+and charge them against its budget.
+
+Let the league open a transfer window between matches and enable either option.
+
+- **Trades.** Two captains can agree to swap pilots in the same role.
+- **Free agency.** Captains can scout unassigned pilots by role, cost and replay
+  highlights. Signing a replacement releases the outgoing pilot into the pool.
+  If two teams want the same pilot, use a rotating priority order published
+  before the window.
+
+Record each move on the ledger with the pilot, old and new team, and effective
+match. Check each team's budget and five distinct starters before locking
+lineups for memory registration. A pilot can represent only one team at a time.
+[Earlier replays](../replay-explorer/README.md#compare-encounters-across-seasons)
+keep the lineup that played.
+
+**First comparison.** Does a great Keeper make any team better? Today's 5v5
+captain orders the entire squad. Give the Keeper independent decisions first.
+In separate trials, let two teams each try their current Keeper, the other
+team's Keeper and the same free agent at equal cost. Use the same outside
+opponents and maps. Keep the captain, other four roles and equipment fixed for
+each team. Swap sides and compare points conceded, points scored and wins.
+If a Keeper improves only one lineup, test the pairing with Support next.
+
 ## More options to build
 
 These are proposed 5v5 features. Some have prototypes in other modes. Each row
