@@ -1,0 +1,10 @@
+---
+name: node_steel_round_resolve_compute
+version: "1.0.0"
+node_role: compute
+description: Resolve all living units' orders and ordered 5v5 recovery in a single Round.
+omnibase_core_compat: ">=0.46.8,<0.47.0"
+capabilities:
+  requires_network: false
+  requires_secrets: false
+  side_effect_class: none

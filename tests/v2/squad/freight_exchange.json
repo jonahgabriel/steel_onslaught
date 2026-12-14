@@ -1,0 +1,52 @@
+{
+  "case_name": "golden_cover_collision_and_enemy_relay",
+  "rounds": [
+    {
+      "orders": {
+        "red-1": {"path": [[4,8],[4,9],[5,9],[6,9]], "action": "Hold"},
+        "red-2": {"path": [[5,12]], "action": "Attack", "target": "blue-1"},
+        "blue-1": {"path": [[14,12],[13,12]], "action": "Hold"},
+        "blue-2": {"path": [[15,8],[15,9]], "action": "Hold"}
+      },
+      "expected_events": [{"kind": "shot", "tank_id":"red-2", "target":"blue-1", "reason":"wall", "cell":[7,12], "amount":0}],
+      "red_points": 0
+    },
+    {
+      "orders": {
+        "red-1": {"path": [[7,9],[8,9],[9,9],[10,9]], "action": "Hold"},
+        "blue-1": {"path": [[14,12],[15,12],[15,11],[15,10]], "action":"Hold"},
+        "blue-2": {"path": [[15,10]], "action":"Hold"}
+      },
+      "expected_events": [{"kind":"stop","tank_id":"blue-1","cell":[15,10],"step":4,"reason":"occupied"}],
+      "red_points": 0
+    },
+    {
+      "orders": {
+        "red-1": {"path": [[11,9],[12,9],[13,9],[14,9]], "action":"Hold"},
+        "blue-2": {"path": [[15,9]], "action":"Hold"}
+      },
+      "expected_events": [],
+      "red_points": 0
+    },
+    {
+      "orders": {"red-1": {"path": [[14,10],[15,10]], "action":"Hold"}},
+      "expected_events": [{"kind":"contested","team":"red","reason":"home_defender_present"}],
+      "red_points": 0
+    },
+    {
+      "orders": {"blue-2": {"path": [[16,9],[17,9]], "action":"Hold"}},
+      "expected_events": [{"kind":"score","team":"red","amount":1,"reason":"enemy_relay"}],
+      "red_points": 1
+    },
+    {
+      "orders": {},
+      "expected_events": [{"kind":"score","team":"red","amount":1,"reason":"enemy_relay"}],
+      "red_points": 2
+    },
+    {
+      "orders": {},
+      "expected_events": [{"kind":"score","team":"red","amount":1,"reason":"enemy_relay"},{"kind":"result","reason":"enemy_relay"}],
+      "red_points": 3
+    }
+  ]
+}

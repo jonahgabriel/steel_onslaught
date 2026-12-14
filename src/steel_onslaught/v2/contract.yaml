@@ -1,0 +1,25 @@
+---
+name: switchyard_relay_round_compute
+contract_version: {major: 1, minor: 0, patch: 0}
+node_type: compute
+node_version: {major: 1, minor: 0, patch: 0}
+description: Resolve two locked Switchyard Relay orders from one immutable planning snapshot.
+handler:
+  module: steel_onslaught.v2.rules
+  class: RelayRoundCompute
+  input_model: steel_onslaught.v2.rules.RoundRequest
+handler_routing:
+  default_handler: rules:RelayRoundCompute
+descriptor:
+  node_archetype: compute
+  purity: pure
+  idempotent: true
+  timeout_ms: 100
+event_bus:
+  subscribe_topics: []
+  publish_topics: []
+metadata:
+  transport_type: in_process
+  rules_version: switchyard-relay.v1
+  request: steel_onslaught.v2.rules:RoundRequest
+  response: steel_onslaught.v2.rules:Round

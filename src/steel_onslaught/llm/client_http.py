@@ -230,6 +230,7 @@ class OpenAICompatibleClient:
             # every other arm, so ``model_dump(exclude_none=True)`` keeps the wire
             # body byte-identical.
             thinking=self._config.thinking,
+            chat_template_kwargs=request.chat_template_kwargs,
         )
 
         headers = self._headers()

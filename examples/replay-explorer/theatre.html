@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b2325">
+  <meta name="description" content="Replay three complete Steel Onslaught matches. Follow both squads from their first orders through the events that decided the game.">
+  <title>Steel Onslaught · Match replay</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="theatre.css">
+  <script src="squad-flow.js" defer></script>
+  <script src="theatre-board.js" defer></script>
+  <script src="theatre.js" defer></script>
+</head>
+<body>
+<header class="mast">
+  <h1><img src="steel-onslaught.jpg" width="2172" height="724" alt="Steel Onslaught"></h1>
+  <div class="picker">
+    <label for="game">Match replay</label>
+    <select id="game" disabled>
+      <option value="luna">Luna vs Luna</option>
+      <option value="opening">The relay race</option>
+      <option value="rematch">One cell short</option>
+    </select>
+  </div>
+  <nav><button id="help">How to watch</button><button id="copy" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 8l3-3a4.25 4.25 0 1 1 6 6l-3 3M14 16l-3 3a4.25 4.25 0 0 1-6-6l3-3"/></svg>
+    <span aria-live="polite">Copy link</span>
+  </button></nav>
+</header>
+<main>
+  <p id="status" role="status">Loading the match…</p>
+  <noscript>Enable JavaScript to play the recordings.</noscript>
+  <div id="scene" hidden>
+    <section class="console" aria-label="Replay board">
+      <div class="scoreline">
+        <span class="red">Red <b id="red-score">0</b></span>
+        <div><h2>Freight Exchange</h2><p id="board-info"></p></div>
+        <span class="blue"><b id="blue-score">0</b> Blue</span>
+      </div>
+      <canvas id="board" role="img" aria-label="Freight Exchange board"></canvas>
+      <div class="transport">
+        <div class="timing"><label for="timeline" id="moment"></label><span id="progress"></span></div>
+        <input type="range" id="timeline" aria-label="Match timeline" min="0" max="1" value="0">
+        <div class="controls">
+          <button id="restart" aria-label="Restart match" title="Restart match">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8.2 8.2 0 1 1 2 8"/></svg>
+          </button>
+          <button id="previous" aria-label="Previous step" title="Previous step (left arrow)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5L8 12l10 7z" fill="currentColor"/></svg>
+          </button>
+          <button id="play"></button>
+          <button id="next" aria-label="Next step" title="Next step (right arrow)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l10 7-10 7z" fill="currentColor"/></svg>
+          </button>
+          <select id="speed" aria-label="Playback speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+        </div>
+      </div>
+    </section>
+    <section class="ledger" aria-label="Event chain">
+      <div class="rounds"><h2>Event chain</h2><select id="round" aria-label="Jump to round"></select></div>
+      <div id="stages" aria-label="Round phases" role="group">
+        <button data-phase="orders"><i></i>Orders</button>
+        <button data-phase="move"><i></i>Move</button>
+        <button data-phase="fire"><i></i>Fire</button>
+        <button data-phase="score"><i></i>Score</button>
+      </div>
+      <div class="story" aria-live="polite" aria-atomic="true"><h3 id="headline"></h3><p id="summary"></p></div>
+      <section class="entries">
+        <h3 id="events-title"></h3>
+        <div id="events"></div>
+      </section>
+      <section id="evidence" hidden aria-label="Linked records">
+        <h3 id="node-name"></h3>
+        <div id="connections"></div>
+        <details><summary>Record details</summary><p id="source"></p><pre id="record"></pre></details>
+      </section>
+      <div class="key"><span>Planned route</span><span>Movement</span><span>Hull</span></div>
+      <div class="links"><a id="workflow">Explore full chain</a><a id="graphs">Match graphs</a></div>
+    </section>
+  </div>
+</main>
+<footer><span id="archive"></span><a href="https://github.com/jonahgabriel/steel_onslaught">Steel Onslaught on GitHub</a></footer>
+<dialog id="guide" aria-labelledby="guide-title">
+  <form method="dialog"><button aria-label="Close instructions">Close</button></form>
+  <h2 id="guide-title">How to watch</h2>
+  <p>Red scores at East. Blue scores at West. A surviving defender can deny the point. Three relay points or eliminating the other squad can end a match.</p>
+  <p><b>Play match</b> runs every round. Drag the timeline, choose a round or use the left and right arrow keys. Space pauses or resumes.</p>
+  <p>Dashed routes show orders. Solid trails show movement. Each step groups events that happened together. Pick a record to see its causes and effects, then follow a connection or open the full chain.</p>
+  <p>The Luna match uses recorded AI orders. The other matches use scripted pilots. All three play without an account or a live model. The referee reconstructs order locks from the recordings.</p>
+</dialog>
+</body>
+</html>
