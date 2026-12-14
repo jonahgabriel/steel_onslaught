@@ -14,6 +14,40 @@ orders uses that policy as a suggestion. Each side sees its own roster, current 
 and stale sightings. The full turn history opens at the end. Play another round or save the
 match JSON before stopping the server. No model service is required for this mode.
 
+### Choose a view
+
+Field, Foundry and Blueprint each set the page, board and event colors. Switch
+between Classic and Crests to change the Red and Blue silhouettes independently.
+Shuffle draws a new combination. Switching mid-turn preserves the current orders,
+camera and playback. Map comparisons pass the choice to the play link.
+
+In a replay or terrain comparison, copy the address to share the turn and its
+appearance. A shuffled link includes a separate `themeSeed` and the resolved IDs.
+The IDs take precedence so a saved link still works when the catalog grows.
+The visual seed is an unsigned 32-bit integer. It never selects a roster or terrain.
+
+An application can pass `window.SteelTheme.schema` to a presentation agent and
+give the returned object to `window.SteelTheme.choose`. For example, either of
+these calls works in a rendered 5v5 client.
+
+```js
+window.SteelTheme.choose({theme: "foundry", markers: "crests"})
+window.SteelTheme.choose({themeSeed: 42})
+```
+
+The client rejects unknown choices and extra fields. The selector itself makes
+no model calls. Presentation stays out of captain requests, match JSON, event
+chains and memory commitments.
+
+To build another palette, add an entry to [themes.json](themes.json), give it a
+stable key and revision, then restart the game server or regenerate the HTML.
+[presentation.py](presentation.py) checks the merged base tokens against Core's
+`ModelRendererThemeContract` v1.0.0. It emits OmniUI's `--onex-*` properties and
+theme identity. [presentation.css](presentation.css) maps those properties to
+game roles. Board texture tokens and unit silhouettes belong to the client.
+The Canvas game and SVG replays draw the same team paths, with text labels and
+a matching legend. Exported pages work offline.
+
 ### Change one decision
 
 **Watch both pilots** simulates a match using the selected policy on each side.
@@ -188,6 +222,15 @@ uv run --frozen pytest --strict-markers -q tests/test_five_roster.py examples/fi
 uv run --frozen playwright install chromium
 uv run --frozen python examples/five-arena/test_human.py
 uv run --frozen python examples/five-arena/check_replay.py "file://$PWD/$out/replay/index.html"
+```
+
+To exercise all three clients together, start the local game and generate a
+terrain comparison as shown below. Use a completed replay for the first URL.
+
+```sh
+uv run --frozen python examples/five-arena/check_themes.py \
+  "file://$PWD/$out/replay/index.html" \
+  --maps "file://$PWD/.onex_state/maps/index.html" --play http://127.0.0.1:8807/
 ```
 
 The browser scripts check desktop and phone layouts. Run the human browser check in a

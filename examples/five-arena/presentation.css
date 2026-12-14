@@ -1,0 +1,22 @@
+/*THEME_CSS*/
+:root{
+ --bg:var(--onex-color-background-primary);--panel:var(--onex-color-background-secondary);
+ --lift:var(--onex-color-background-elevated);--control:var(--lift);
+ --line:var(--onex-color-border-default);--strong:var(--onex-color-border-strong);
+ --ink:var(--onex-color-text-primary);--soft:var(--onex-color-text-secondary);--dim:var(--onex-color-text-disabled);
+ --mint:var(--onex-color-accent-primary);--cloak:var(--onex-color-accent-secondary);
+ --red:var(--onex-color-status-error);--blue:var(--onex-color-status-info);--gold:var(--onex-color-status-warning);
+ --radar:var(--onex-color-status-success);--focus:var(--ink);--route:var(--soft);--on:var(--bg);
+ --font:var(--onex-font-family-base);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+ --radius:var(--onex-border-radius-md);--radius-lg:var(--onex-border-radius-lg)
+}
+.steel-marker{display:inline-block;width:.93em;height:.93em;vertical-align:middle}
+.steel-marker svg{width:100%;height:100%;display:block;fill:currentColor}
+.steel-looks{display:flex;align-items:center;gap:var(--onex-spacing-xs);max-width:100%;font:600 13px var(--font);color:var(--soft)}
+.steel-looks select,.steel-looks button{font:inherit;min-width:0;min-height:34px;padding:6px 7px;color:var(--ink)}
+.steel-looks button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.steel-looks select:hover,.steel-looks button:hover{color:var(--mint)}
+.steel-looks svg{width:17px;height:17px}
+.steel-looks .steel-caption{margin-right:var(--onex-spacing-xs)}
+@media(max-width:740px){.steel-looks .steel-caption{display:none}}
+@media(max-width:480px){.steel-looks{width:100%}.steel-looks select{flex:auto}.steel-looks button{padding-inline:10px}.steel-looks button span{display:none}}

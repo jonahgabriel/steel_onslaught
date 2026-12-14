@@ -12,12 +12,13 @@ import draft
 import matches
 import pilot
 import prematch
+import presentation
 
 import evidence
 
 
 def render(report):
-    template = Path(__file__).with_name("page.in").read_text()
+    template = presentation.client(Path(__file__).with_name("page.in"))
     pilot.check(template.count("/*REPORT*/") == 1, "Missing replay template marker")
     data = json.dumps(report, separators=(",", ":"), allow_nan=False)
     return template.replace("/*REPORT*/", data.replace("<", r"\u003c"))

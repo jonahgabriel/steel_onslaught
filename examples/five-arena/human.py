@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import arena
+import presentation
 from draft import CFG, SIDES, other, shop, spec
 
 from steel_onslaught.v2 import squad_rules as rules
@@ -370,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?", 1)[0] in ("/", "/index.html"):
-            self.reply(PAGE.read_bytes(), mime="text/html")
+            self.reply(presentation.client(PAGE).encode(), mime="text/html")
         else:
             self.reply({"error": "Unknown page"}, 404)
 

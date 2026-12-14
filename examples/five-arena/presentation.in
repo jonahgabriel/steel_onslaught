@@ -1,0 +1,95 @@
+<div class="steel-looks" role="group" aria-label="Appearance">
+<label class="steel-caption" for="steel-theme">Theme</label>
+<select id="steel-theme" aria-label="Theme"></select>
+<select id="steel-markers" aria-label="Unit markers"><option value="classic">Classic</option><option value="crests">Crests</option></select>
+<button type="button" id="steel-roll" aria-label="Shuffle appearance" title="Shuffle appearance">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3-1 5-4m4-5c1-2 3-3 4-3h3m-3-3 3 3-3 3"/>
+</svg><span>Shuffle</span></button>
+</div>
+<script>
+window.SteelTheme=(()=>{
+ 'use strict';
+ const catalog=/*THEMES*/;
+ const root=document.documentElement, theme=document.getElementById('steel-theme');
+ const markers=document.getElementById('steel-markers'), roll=document.getElementById('steel-roll');
+ const palettes=Object.keys(catalog), symbols=Array.from(markers.options,o=>o.value);
+ for(const id of palettes)theme.add(new Option(catalog[id].name,id));
+ const validSeed=n=>Number.isInteger(n)&&n>=0&&n<2**32;
+ let seed=null;
+ // This stream is independent of all simulation and map randomness.
+ function sample(n){
+  let x=Math.imul(n^(n>>>16),0x7feb352d);
+  x=Math.imul(x^(x>>>15),0x846ca68b);
+  const i=(x^(x>>>16))>>>0;
+  return {theme:palettes[i%palettes.length],markers:symbols[Math.floor(i/palettes.length)%symbols.length]};
+ }
+ function path(team,r){
+  const polygon=points=>'M'+points.map(([x,y])=>[x*r,y*r].join(' ')).join('L')+'Z';
+  if(markers.value==='crests'){
+   return polygon(team==='red'?
+    [[-1,0],[-.55,-1],[.55,-1],[1,0],[.55,1],[-.55,1]]:
+    [[-1,-1],[1,-1],[.91,.44],[0,1.15],[-.91,.44]]);
+  }
+  if(team==='red')return 'M-'+r+' 0a'+r+' '+r+' 0 1 0 '+2*r+' 0a'+r+' '+r+' 0 1 0 -'+2*r+' 0Z';
+  return polygon([[-1,-1],[1,-1],[1,1],[-1,1]]);
+ }
+ function legend(){
+  for(const icon of document.querySelectorAll('.steel-marker')){
+   const d=path(icon.classList.contains('red')?'red':'blue',10);
+   icon.innerHTML='<svg aria-hidden="true" viewBox="-11 -11 22 23"><path d="'+d+'"/></svg>';
+  }
+ }
+ function apply(choice,n){
+  const info=catalog[choice.theme];
+  theme.value=choice.theme;markers.value=choice.markers;seed=n;
+  Object.assign(root.dataset,{onexColorScheme:info.scheme,onexTheme:info.id,
+    onexThemeRevision:info.revision,onexThemeDigest:info.digest,steelMarkers:choice.markers});
+  roll.title=n===null?'Shuffle appearance':'Shuffle appearance · Current visual seed '+n;
+  legend();
+ }
+ function read(q){
+  const raw=q.get('themeSeed'), n=/^(0|[1-9]\d{0,9})$/.test(raw)&&validSeed(+raw)?+raw:null;
+  const choice=n===null?{theme:'field',markers:'classic'}:sample(n);
+  // Resolved links also survive a catalog expansion. Never interpret URL values as CSS.
+  if(palettes.includes(q.get('theme')))choice.theme=q.get('theme');
+  if(symbols.includes(q.get('markers')))choice.markers=q.get('markers');
+  apply(choice,n);
+ }
+ function link(){
+  if(seed===null&&theme.value==='field'&&markers.value==='classic')return '';
+  return '&theme='+theme.value+'&markers='+markers.value+(seed===null?'':'&themeSeed='+seed);
+ }
+ function choose(input){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new TypeError('Expected an appearance choice');
+  const seeded=Object.hasOwn(input,'themeSeed');
+  if(seeded?Object.keys(input).length!==1||!validSeed(input.themeSeed):
+    Object.keys(input).length!==2||!palettes.includes(input.theme)||!symbols.includes(input.markers))
+   throw new TypeError('Unknown appearance choice');
+  apply(seeded?sample(input.themeSeed):input,seeded?input.themeSeed:null);
+  const params=new URLSearchParams(location.hash.slice(1));
+  for(const key of ['theme','markers','themeSeed'])params.delete(key);
+  const hash=[params.toString(),link().slice(1)].filter(Boolean).join('&');
+  try{history.replaceState(null,'',hash?'#'+hash:location.pathname+location.search)}catch{}
+  window.dispatchEvent(new Event('steel-theme'));
+ }
+ theme.onchange=markers.onchange=()=>choose({theme:theme.value,markers:markers.value});
+ roll.onclick=()=>{
+  let n,proposed;
+  do{
+   n=crypto.getRandomValues(new Uint32Array(1))[0];proposed=sample(n);
+  }while(proposed.theme===theme.value&&proposed.markers===markers.value);
+  choose({themeSeed:n});
+ };
+ read(new URLSearchParams(location.hash.slice(1)));
+ document.addEventListener('DOMContentLoaded',legend,{once:true});
+ // Give agents a closed vocabulary. Only a client ever resolves it to paint.
+ const schema={oneOf:[
+  {type:'object',additionalProperties:false,required:['theme','markers'],
+   properties:{theme:{enum:[...palettes]},markers:{enum:[...symbols]}}},
+  {type:'object',additionalProperties:false,required:['themeSeed'],
+   properties:{themeSeed:{type:'integer',minimum:0,maximum:4294967295}}}
+ ]};
+ return Object.freeze({schema,choose,read,link,path,color:name=>getComputedStyle(root).getPropertyValue('--'+name).trim()});
+})();
+</script>

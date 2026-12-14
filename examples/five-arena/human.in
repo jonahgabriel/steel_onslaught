@@ -1,21 +1,137 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Squad command · Steel Onslaught</title><link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;--bg:#0a1615;--ink:#eff6e9;--soft:#adc2b8;--line:#314b43;--panel:#112420;--wash:#1b332c;--lime:#d1f499;--red:#ffac8b;--blue:#8adfff;--violet:#d6b2ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 system-ui,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}main{width:min(1260px,100%);margin:auto;padding:21px 28px 40px}h1,h2,h3,p{margin:0}h1{letter-spacing:-.055em;font-size:clamp(30px,4vw,47px);line-height:1.1}h2{font-size:21px;letter-spacing:-.03em}h3{font-size:16px}p,small,summary{color:var(--soft)}small{font-size:13px}header,.row,.tools,.options,.turn,.strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px}header,.row,.turn{justify-content:space-between}header{padding:6px 0 17px;gap:12px}header p{margin-top:5px}.brand{font:650 12px/1.3 ui-monospace,monospace;letter-spacing:.12em;color:var(--lime);padding-bottom:12px;margin-bottom:13px;border-bottom:1px solid var(--line)}
-button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332e;font:600 14px system-ui;color:var(--ink);min-height:38px;padding:8px 12px;max-width:100%}button,select,summary{cursor:pointer}button:hover:not(:disabled),button:focus-visible,select:focus-visible,input:focus-visible{border-color:var(--lime);outline:1px solid var(--lime)}button[aria-pressed=true]{border-color:var(--lime);background:#2f4931}button.primary{color:#12221a;background:var(--lime);border-color:var(--lime)}button:disabled{opacity:.42;cursor:default}button small{display:block;font-weight:450}input[type=number]{width:140px}input[type=range]{flex:1;min-width:80px;padding:0;accent-color:var(--lime)}[hidden]{display:none!important}.red{color:var(--red)}.blue{color:var(--blue)}.cloak{color:var(--violet)}.radar{color:var(--lime)}
-.panel{border:1px solid var(--line);background:var(--panel);min-width:0;border-radius:13px;overflow:hidden}.pad,.block{padding:16px 18px}.block+.block{border-top:1px solid var(--line)}.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(355px,1fr);gap:16px;align-items:start}.stack{display:grid;gap:13px;min-width:0}.shopgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}.table{display:grid;gap:0;margin-top:12px}.roster{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line)}.roster>span:nth-child(2){color:var(--soft)}.roster>span:last-child{text-align:right}.kitlist{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 15px}.kit{text-align:left;padding:15px;font-size:17px;line-height:1.3}.kit small{font-size:14px;margin-top:6px;line-height:1.45}.kit[aria-pressed=true]::before{content:'✓ ';color:var(--lime)}.settings{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.settings label{display:grid;gap:6px;color:var(--soft);font-size:13px}.turn{padding:14px 16px;background:var(--wash)}.turn strong{font-size:23px;line-height:1.2;letter-spacing:-.03em}.turn b{text-align:center}.turn small{display:block;font-weight:500}.turn>div:last-child{text-align:right}.legend{padding:11px 15px;border-top:1px solid var(--line);font-size:13px;display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--soft)}#board{width:100%;display:block;aspect-ratio:1;cursor:pointer;touch-action:manipulation;max-height:67vh;object-fit:contain}#mapWrap{background:#0c1b19}#mission{margin-top:8px;max-width:78ch}.stack .block h2{margin-bottom:8px}.unit{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;text-align:left;margin-top:6px;background:#10201e;border-color:var(--line)}.unit small{grid-column:1/-1;line-height:1.3}.unit span:last-of-type{font:600 12px ui-monospace,monospace;align-self:center}.options{margin-top:9px;gap:6px}.options button{font-size:13px;padding:7px 9px}#orders p{margin-top:10px}#orders small{display:block}#lock{width:100%;margin-top:12px;min-height:45px;font-size:15px}.err{color:#ffd091;padding:8px 0}.foot{font-size:14px;margin-top:14px}.log{list-style:none;padding:0;margin:6px 0;line-height:1.45;font-size:14px}.log li{padding:6px 0;border-top:1px solid var(--line)}.replay{margin-bottom:13px}.replay .tools{margin-top:9px}.hint{font-size:13px;color:var(--soft);margin-top:6px}.danger{color:#ffcf83}.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.actions>*{flex:1}.strip{padding:10px 14px;border-bottom:1px solid var(--line);justify-content:space-between}.strip button{font-size:13px;min-height:32px}.em{color:var(--lime)}details{margin:10px 0}details>p{margin:8px 0}#status{padding:5px 0 13px;color:var(--red)}.badge{font-size:12px;font-weight:650;letter-spacing:.025em;padding:4px 8px;border-radius:5px;background:#203c31}#summary{font-size:15px;margin-top:5px}
-@media(max-width:950px){main{padding:14px 18px 26px}.grid{grid-template-columns:minmax(0,1fr)}.stack{grid-template-columns:repeat(2,minmax(0,1fr))}.stack>:first-child{grid-row:span 2}.kit{padding:12px}}
-@media(max-width:650px){main{padding:12px}.shopgrid,.kitlist,.stack{grid-template-columns:minmax(0,1fr)}.block,.pad{padding:13px}.roster{font-size:13px}.settings{gap:12px 7px}.turn strong{font-size:20px}.turn,.strip{padding:10px 12px}.turn small{font-size:12px}.strip{gap:6px}.options button{font-size:12px}.grid{gap:12px}.kit small{font-size:13px}.kit{font-size:15px}button,select,input{padding:8px 10px;font-size:13px}.legend{gap:5px 9px;font-size:12px}.brand{font-size:11px}#board{max-height:none}}
-#recap{font-size:14px;background:#20382f;color:#edfac8;border-bottom:1px solid var(--line);padding:10px 15px}#inspectMap{display:none}#orderTitle{margin-bottom:5px}#orderTitle h2{margin:0}#mapWrap,#orders{scroll-margin-top:10px}
-@media(min-width:951px) and (min-height:690px){#mapWrap{position:sticky;top:10px}#board{max-height:min(67vh,calc(100vh - 260px))}}
-@media(max-width:950px){#inspectMap{display:inline-block}#recap{font-size:13px;padding:8px 12px}}
-.setup{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:16px;align-items:center}
-#mapPreview{display:block;width:100%;max-width:256px;margin:auto;background:#0a1615;border:1px solid #436156;border-radius:8px}
-#mapInfo{margin-top:11px}.settings+.settings{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-@media(max-width:800px){.setup{grid-template-columns:minmax(0,1fr)}}
-#pivots a{color:var(--lime);text-underline-offset:3px}#finish{width:100%;margin-top:8px}#intent:empty{display:none}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:15px/1.5 var(--font);color:var(--ink);font-variant-numeric:tabular-nums}
+main{width:min(1260px,100%);margin:auto;padding:21px 28px 40px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--display)}
+h1{letter-spacing:-.055em;font-size:clamp(30px,4vw,47px);line-height:1.1}
+h2{font-size:21px;letter-spacing:-.03em}
+h3{font-size:var(--onex-font-size-md)}
+p,small,summary{color:var(--soft)}
+small{font-size:13px}
+header,.row,.tools,.options,.turn,.strip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--onex-spacing-sm)}
+header,.row,.turn{justify-content:space-between}
+header{padding:6px 0 17px;gap:12px}
+header p{margin-top:5px}
+.topline{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--onex-spacing-sm);padding-bottom:12px;margin-bottom:13px;border-bottom:1px solid var(--line)}
+.brand{font:650 12px/1.3 var(--mono);letter-spacing:.12em;color:var(--mint)}
+button,select,input{border-radius:var(--radius);border:1px solid var(--strong);background:var(--control);font:600 var(--onex-font-size-sm) var(--font);color:var(--ink);min-height:38px;padding:var(--onex-spacing-sm) 12px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover:not(:disabled){border-color:var(--mint)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--mint);background:color-mix(in srgb,var(--mint) 10%,var(--panel))}
+button.primary{color:var(--on);background:var(--mint);border-color:var(--mint)}
+button:disabled{opacity:.42;cursor:default}
+button small{display:block;font-weight:450}
+input[type=number]{width:140px}
+input[type=range]{flex:1;min-width:80px;padding:0;accent-color:var(--mint)}
+[hidden]{display:none!important}
+.red{color:var(--red)}
+.blue{color:var(--blue)}
+.cloak{color:var(--cloak)}
+.radar{color:var(--radar)}
+.panel{border:1px solid var(--line);background:var(--panel);min-width:0;border-radius:var(--radius-lg);overflow:hidden}
+.pad,.block{padding:var(--onex-spacing-md)}
+.block+.block{border-top:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(355px,1fr);gap:var(--onex-spacing-md);align-items:start}
+.stack{display:grid;gap:13px;min-width:0}
+.shopgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+.table{display:grid;gap:0;margin-top:12px}
+.roster{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--onex-spacing-sm);padding:9px 0;border-top:1px solid var(--line)}
+.roster>span:nth-child(2){color:var(--soft)}
+.roster>span:last-child{text-align:right}
+.kitlist{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 15px}
+.kit{text-align:left;padding:15px;font-size:17px;line-height:1.3}
+.kit small{font-size:var(--onex-font-size-sm);margin-top:6px;line-height:1.45}
+.kit[aria-pressed=true]::before{content:'✓ ';color:var(--mint)}
+.settings{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.settings label{display:grid;gap:6px;color:var(--soft);font-size:13px}
+.turn{padding:14px 16px;background:var(--lift)}
+.turn strong{font-size:23px;line-height:1.2;letter-spacing:-.03em}
+.turn b{text-align:center}
+.turn small{display:block;font-weight:500}
+.turn>div:last-child{text-align:right}
+.legend{padding:11px 15px;border-top:1px solid var(--line);font-size:13px;display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--soft)}
+#board{width:100%;display:block;aspect-ratio:1;cursor:pointer;touch-action:manipulation;max-height:67vh;object-fit:contain}
+#mapWrap{background:var(--base)}
+#mission{margin-top:8px;max-width:78ch}
+.stack .block h2{margin-bottom:8px}
+.unit{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;text-align:left;margin-top:6px;background:var(--control);border-color:var(--line)}
+.unit small{grid-column:1/-1;line-height:1.3}
+.unit span:last-of-type{font:600 12px var(--mono);align-self:center}
+.options{margin-top:9px;gap:6px}
+.options button{font-size:13px;padding:7px 9px}
+#orders p{margin-top:10px}
+#orders small{display:block}
+#lock{width:100%;margin-top:12px;min-height:45px;font-size:15px}
+.err{color:var(--gold);padding:8px 0}
+.foot{font-size:var(--onex-font-size-sm);margin-top:14px}
+.log{list-style:none;padding:0;margin:6px 0;line-height:1.45;font-size:var(--onex-font-size-sm)}
+.log li{padding:6px 0;border-top:1px solid var(--line)}
+.replay{margin-bottom:13px}
+.replay .tools{margin-top:9px}
+.hint{font-size:13px;color:var(--soft);margin-top:6px}
+.danger{color:var(--gold)}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.actions>*{flex:1}
+.strip{padding:10px 14px;border-bottom:1px solid var(--line);justify-content:space-between}
+.strip button{font-size:13px;min-height:32px}
+.em{color:var(--mint)}
+details{margin:10px 0}
+details>p{margin:8px 0}
+#status{padding:5px 0 13px;color:var(--red)}
+.badge{font-size:12px;font-weight:650;letter-spacing:.025em;padding:var(--onex-spacing-xs) var(--onex-spacing-sm);border-radius:var(--onex-border-radius-sm);background:var(--lift)}
+#summary{font-size:15px;margin-top:5px}
+@media(max-width:950px){main{padding:14px 18px 26px}
+.grid{grid-template-columns:minmax(0,1fr)}
+.stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stack>:first-child{grid-row:span 2}
+.kit{padding:12px}
+}
+@media(max-width:650px){main{padding:12px}
+.shopgrid,.kitlist,.stack{grid-template-columns:minmax(0,1fr)}
+.block,.pad{padding:13px}
+.roster{font-size:13px}
+.settings{gap:12px 7px}
+.turn strong{font-size:20px}
+.turn,.strip{padding:10px 12px}
+.turn small{font-size:12px}
+.strip{gap:6px}
+.options button{font-size:12px}
+.grid{gap:12px}
+.kit small{font-size:13px}
+.kit{font-size:15px}
+button,select,input{padding:8px 10px;font-size:13px}
+.legend{gap:5px 9px;font-size:12px}
+.brand{font-size:11px}
+#board{max-height:none}
+}
+#recap{font-size:var(--onex-font-size-sm);background:var(--lift);color:var(--mint);border-bottom:1px solid var(--line);padding:10px 15px}
+#inspectMap{display:none}
+#orderTitle{margin-bottom:5px}
+#orderTitle h2{margin:0}
+#mapWrap,#orders{scroll-margin-top:10px}
+@media(min-width:951px) and (min-height:690px){#mapWrap{position:sticky;top:10px}
+#board{max-height:min(67vh,calc(100vh - 260px))}
+}
+@media(max-width:950px){#inspectMap{display:inline-block}
+#recap{font-size:13px;padding:var(--onex-spacing-sm) 12px}
+}
+.setup{display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:var(--onex-spacing-md);align-items:center}
+#mapPreview{display:block;width:100%;max-width:256px;margin:auto;background:var(--base);border:1px solid var(--strong);border-radius:var(--radius)}
+#mapInfo{margin-top:11px}
+.settings+.settings{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:800px){.setup{grid-template-columns:minmax(0,1fr)}
+}
+#pivots a{color:var(--mint);text-underline-offset:3px}
+#finish{width:100%;margin-top:8px}
+#intent:empty{display:none}
 </style></head><body><main>
-<div class="brand">STEEL ONSLAUGHT　/　FREIGHT EXCHANGE　/　5 V 5</div>
+<div class="topline">
+<span class="brand">STEEL ONSLAUGHT　/　FREIGHT EXCHANGE　/　5 V 5</span>
+<!--STEEL_THEME-->
+</div>
 <header><div><h1 id="title">Squad command</h1><p id="sub">Pick a squad and a team upgrade. Your opponent uses a scripted pilot.</p></div><div class="tools"><button id="return" hidden>Original replay</button><button id="back" hidden>Resume match</button><button id="new" hidden>New match</button></div></header>
 <p role="alert" id="status" hidden></p>
 <section id="lobby">
@@ -33,7 +149,7 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 </div>
 <p id="pilotNote" class="hint"></p>
 <p class="hint" id="pivots">Change one order as Blue · <a href="?terrain=screens&amp;mapSeed=1003&amp;seed=3&amp;side=blue&amp;watch=mobile&amp;turn=5">Screens, turn 5</a> · <a href="?terrain=scatter&amp;mapSeed=1006&amp;seed=6&amp;side=blue&amp;watch=mobile&amp;turn=6">Scatter, turn 6</a></p>
-<p id="mapInfo" aria-live="polite"></p><p class="hint">Changing terrain keeps both rosters and equipment offers. Dots show your starts, outlines mark relays and shaded cells block sight and shots.</p>
+<p id="mapInfo" aria-live="polite"></p><p class="hint">Changing terrain keeps both rosters and equipment offers. Team markers show your starts, outlines mark relays and shaded cells block sight and shots.</p>
 </form><canvas id="mapPreview" width="480" height="480" role="img" aria-label="Map preview"></canvas></div>
 <div id="rosters" class="shopgrid"></div>
 <div class="panel pad"><div class="row"><h2>Choose one upgrade</h2><span class="badge">1 team credit</span></div><div id="kits" class="kitlist"></div><div class="row"><p id="summary"></p><button id="start" class="primary" disabled>Start match</button></div></div>
@@ -45,7 +161,7 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 <div class="strip"><span id="focus"></span><button id="zoom">Full map</button></div>
 <div id="recap" aria-live="polite" hidden></div>
 <canvas id="board" width="960" height="960" role="img" aria-label="Freight Exchange"></canvas>
-<div class="legend"><span class="red">● Red</span><span class="blue">◆ Blue</span><span style="color:#c9d8c0">▧ Relay</span><span class="radar">◎ Radar</span><span class="cloak">◌ Cloak</span><span>◇ Last seen</span><span>▰ Cover</span></div>
+<div class="legend"><span class="red"><i class="steel-marker red" aria-hidden="true"></i> Red</span><span class="blue"><i class="steel-marker blue" aria-hidden="true"></i> Blue</span><span>▧ Relay</span><span class="radar">◎ Radar</span><span class="cloak">◌ Cloak</span><span>◇ Last seen</span><span>▰ Cover</span></div>
 </div>
 <div class="stack">
 <div class="panel" id="command">
@@ -55,9 +171,9 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 <div class="panel" id="contacts"></div>
 <div class="panel block" id="events" hidden><h2 id="eventTitle"></h2><ul class="log" id="log"></ul></div>
 </div></div></section>
-<details class="foot"><summary>How to play</summary><p id="rules"></p><p>Press advances toward the opposing relay. Guard returns home. Flank takes a side route. Check investigates a last sighting. Close approaches a contact. Aim combines movement and an attack. Wait holds position. Each step costs one pressure. You regain three after a turn, up to six. Both sides move before attacks resolve. Occupied cells, swaps and collisions can stop movement.</p><p>Only current contacts are targetable. Walls block vision and shots. A brawler deals three damage at distances 1–3. A sniper deals two at 4–8. Scouts see farther. Support restores pressure nearby when holding fire. Cloak hides a Hunter at distance unless it fired last turn. Radar can reveal a cloaked Hunter. A violet ring shows your active cloak. A green ring marks radar-only contacts.</p><p>Fill open orders plans around your queued moves. An amber outline marks the first predicted clash between allies, including units that finish moving early. You can revise orders or lock anyway. The opponent independently chooses its kit and uses a scripted guard, advance and attack policy. The referee reveals its orders in the completed replay.</p><p>Watch both pilots runs a scripted game with the selected pilot style on both sides. It uses your chosen upgrade or the first offer. During replay, take command to reopen the displayed turn with your orders filled in. Your new game starts from the same position with normal visibility. The original replay stays available in this tab.</p></details>
+<details class="foot"><summary>How to play</summary><p id="rules"></p><p>Press advances toward the opposing relay. Guard returns home. Flank takes a side route. Check investigates a last sighting. Close approaches a contact. Aim combines movement and an attack. Wait holds position. Each step costs one pressure. You regain three after a turn, up to six. Both sides move before attacks resolve. Occupied cells, swaps and collisions can stop movement.</p><p>Only current contacts are targetable. Walls block vision and shots. A brawler deals three damage at distances 1–3. A sniper deals two at 4–8. Scouts see farther. Support restores pressure nearby when holding fire. Cloak hides a Hunter at distance unless it fired last turn. Radar can reveal a cloaked Hunter. A dashed ring shows your active cloak. A solid ring around an opponent marks a radar-only contact.</p><p>Fill open orders plans around your queued moves. A square outline marks the first predicted clash between allies, including units that finish moving early. You can revise orders or lock anyway. The opponent independently chooses its kit and uses a scripted guard, advance and attack policy. The referee reveals its orders in the completed replay.</p><p>Watch both pilots runs a scripted game with the selected pilot style on both sides. It uses your chosen upgrade or the first offer. During replay, take command to reopen the displayed turn with your orders filled in. Your new game starts from the same position with normal visibility. The original replay stays available in this tab.</p></details>
 </main><script>
-const $=id=>document.getElementById(id), cap=s=>s.charAt(0).toUpperCase()+s.slice(1), team=k=>k.split('-')[0],other=s=>s==='red'?'blue':'red',tag=k=>k[0].toUpperCase()+k.at(-1),xy=p=>'('+p.join(', ')+')',col={red:'#ffac8b',blue:'#8adfff'};
+const $=id=>document.getElementById(id), cap=s=>s.charAt(0).toUpperCase()+s.slice(1), team=k=>k.split('-')[0],other=s=>s==='red'?'blue':'red',tag=k=>k[0].toUpperCase()+k.at(-1),xy=p=>'('+p.join(', ')+')';
 let game=null,offer=null,chosen='',busy=false,queued={},active='',full=false,hover=null,index=0,timer=null,hitAreas=[];
 const word=s=>s.replaceAll('_',' '),short=s=>s.replace(/(red|blue)-(\d)/g,m=>tag(m)).replace(/ hit (?=[RB][1-5]$)/,' → ');
 let source=null;
@@ -85,19 +201,35 @@ function configureMap(){
  if(!fixed&&!$('mapSeed').value)$('mapSeed').value=crypto.getRandomValues(new Uint32Array(1))[0];
 }
 function mapTitle(d){return cap(d.terrain)+(d.terrain==='classic'?'':' · Map '+d.mapSeed)}
+function canvasPalette(){
+ const names=['red','blue','base','field','field-alt','soft','cover','cover-top','cover-edge','mint','gold','route','focus','radar','cloak','on'];
+ return Object.fromEntries(names.map(name=>[name,SteelTheme.color(name)]));
+}
+function updatePivots(){
+ const hash=SteelTheme.link().slice(1);
+ for(const link of document.querySelectorAll('#pivots a'))link.hash=hash;
+}
+updatePivots();
+window.addEventListener('steel-theme',()=>{
+ updatePivots();
+ if(offer&&!$('lobby').hidden)overview(offer);
+ if(game&&!$('match').hidden)draw();
+});
 function overview(d){
+ const col=canvasPalette();
  const b=d.preview,c=$('mapPreview').getContext('2d'),step=480/b.size;
- c.fillStyle='#0a1615';c.fillRect(0,0,480,480);
- c.fillStyle='#809c8a';
+ c.fillStyle=col.base;c.fillRect(0,0,480,480);
+ c.fillStyle=col.cover;
  for(const [x,y] of b.walls)c.fillRect(x*step,y*step,step,step);
  c.lineWidth=2.5;
  for(const area of ['west','east']){
   c.strokeStyle=col[area==='west'?'red':'blue'];
   for(const [x,y] of b[area])c.strokeRect(x*step,y*step,step,step);
  }
+ const marker=new Path2D(SteelTheme.path(d.side,step*.48));
  c.fillStyle=col[d.side];
  for(const [x,y] of Object.values(b.starts)){
-  c.beginPath();c.arc((x+.5)*step,(y+.5)*step,step*.52,0,Math.PI*2);c.fill();
+  c.save();c.translate((x+.5)*step,(y+.5)*step);c.fill(marker);c.restore();
  }
  const summary=mapTitle(d)+' · '+b.size+' × '+b.size+' · '+b.walls.length+' cover cells';
  $('mapInfo').textContent=summary;
@@ -218,6 +350,8 @@ if(final){
 }
 $('seek').max=game.rounds.length;$('seek').value=index;$('prev').disabled=index===0;$('next').disabled=index===game.rounds.length;$('frame').textContent=index?'After turn '+r.turn:'Opening';$('focus').textContent='Referee · both squads';$('eventTitle').textContent='Turn '+r.turn+' events';log(index?describeEvents(r):[])}else{score(game.scores,game.turn);$('focus').textContent='Your sight · '+game.sight.visible.length+' contacts';planning();$('eventTitle').textContent='Turn '+(game.turn-1)+' recap';log(game.last.map(short))}contacts();draw()}
 function draw(){
+const col=canvasPalette(),mono=getComputedStyle(document.documentElement).getPropertyValue('--mono');
+const markers={red:new Path2D(SteelTheme.path('red',.37)),blue:new Path2D(SteelTheme.path('blue',.37))};
 const c=$('board').getContext('2d'),board=game.board,r=game.winner?replayRow():null;
 const tanks=r?(index?r.after:r.before).tanks:{...game.own,...game.sight.contacts},memory=r?{}:game.sight.memory;
 const goals=[...board.east,...board.west],pts=[...goals,...Object.values({...tanks,...memory}).map(t=>t.position)];
@@ -227,14 +361,14 @@ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),lo=Math.min,hi=Math.max;
 const span=full?board.size:lo(board.size,hi(18,hi(...xs)-lo(...xs)+5,hi(...ys)-lo(...ys)+5));
 const start=arr=>hi(0,lo(board.size-span,Math.floor((lo(...arr)+hi(...arr)-span+1)/2))),x0=start(xs),y0=start(ys);
 const d=912/span,point=([x,y])=>[30+(x-x0+.5)*d,30+(y-y0+.5)*d];
-$('zoom').textContent=full?'Focus squad':'Full map';hitAreas=[];c.fillStyle='#0c1b19';c.fillRect(0,0,960,960);
-c.save();c.translate(30,30);c.scale(d,d);c.textAlign='center';c.textBaseline='middle';c.font='500 '+Math.min(.53,19/d)+'px monospace';
+$('zoom').textContent=full?'Focus squad':'Full map';hitAreas=[];c.fillStyle=col.base;c.fillRect(0,0,960,960);
+c.save();c.translate(30,30);c.scale(d,d);c.textAlign='center';c.textBaseline='middle';c.font='500 '+Math.min(.53,19/d)+'px '+mono;
 for(let x=0;x<span;x++)for(let y=0;y<span;y++){
-c.fillStyle=((x+x0+y+y0)%2)?'#16312b':'#152e29';c.fillRect(x+.018,y+.018,.96,.96);
-if(!y&&(!((x+x0)%(span>32?4:2)))){c.fillStyle='#b2cdbf';c.fillText(x+x0,x+.5,-14/d)}
-if(!x&&(!((y+y0)%(span>32?4:2)))){c.fillStyle='#b2cdbf';c.fillText(y+y0,-15/d,y+.5)}}
+c.fillStyle=((x+x0+y+y0)%2)?col.field:col['field-alt'];c.fillRect(x+.018,y+.018,.96,.96);
+if(!y&&(!((x+x0)%(span>32?4:2)))){c.fillStyle=col.soft;c.fillText(x+x0,x+.5,-14/d)}
+if(!x&&(!((y+y0)%(span>32?4:2)))){c.fillStyle=col.soft;c.fillText(y+y0,-15/d,y+.5)}}
 c.beginPath();c.rect(0,0,span,span);c.clip();
-for(const [a,b] of board.walls){const x=a-x0,y=b-y0;c.fillStyle='#566c66';c.fillRect(x+.04,y+.04,.92,.92);c.fillStyle='#84998c';c.fillRect(x+.04,y+.04,.92,.12);c.fillStyle='#364943';c.fillRect(x+.04,y+.82,.92,.14)}
+for(const [a,b] of board.walls){const x=a-x0,y=b-y0;c.fillStyle=col.cover;c.fillRect(x+.04,y+.04,.92,.92);c.fillStyle=col['cover-top'];c.fillRect(x+.04,y+.04,.92,.12);c.fillStyle=col['cover-edge'];c.fillRect(x+.04,y+.82,.92,.14)}
 for(const seat of ['red','blue']){const cells=board[board.enemyRelays[other(seat)]],x=lo(...cells.map(p=>p[0]))-x0,y=lo(...cells.map(p=>p[1]))-y0;
 c.fillStyle=col[seat]+'30';c.fillRect(x,y,2,2);c.strokeStyle=col[seat];c.lineWidth=.065;c.strokeRect(x,y,2,2);
 c.save();c.beginPath();c.rect(x,y,2,2);c.clip();c.strokeStyle=col[seat]+'50';c.lineWidth=.04;
@@ -244,27 +378,27 @@ function line(points,color,dash,width){c.strokeStyle=color;c.lineWidth=width;c.l
 function ring(p,r,color,width,dash=[]){c.beginPath();c.arc(...point(p),r*d,0,Math.PI*2);c.strokeStyle=color;c.lineWidth=width*d;c.setLineDash(dash);c.stroke();c.setLineDash([])}
 if(!r){
 for(const [k,label] of Object.entries(hover?{...queued,[active]:hover}:queued)){
-const order=game.actions[k][label],start=tanks[k].position,end=order.path.at(-1)||start,color=k===active?'#e4ffa9':'#d4e8d7aa';
-line([start,...order.path],color,[],d*.095);ring(end,.18,color,.07);if(order.target)line([end,tanks[order.target].position],'#ffd281',[d*.19,d*.13],d*.07)}
+const order=game.actions[k][label],start=tanks[k].position,end=order.path.at(-1)||start,color=k===active?col.mint:col.route+'aa';
+line([start,...order.path],color,[],d*.095);ring(end,.18,color,.07);if(order.target)line([end,tanks[order.target].position],col.gold,[d*.19,d*.13],d*.07)}
 if(!hover||hover===queued[active])for(const cell of alliedConflict()?.cells||[]){
  const [x,y]=point(cell);
- c.strokeStyle='#ffbf58';c.lineWidth=Math.max(3,d*.11);
+ c.strokeStyle=col.gold;c.lineWidth=Math.max(3,d*.11);
  c.strokeRect(x-d*.49,y-d*.49,d*.98,d*.98);
 }
 }else if(index){
 for(const [k,path] of Object.entries(r.paths))line([r.before.tanks[k].position,...path],col[team(k)]+'aa',[],d*.08);
-for(const e of r.events)if(e.kind==='shot')line([tanks[e.tank_id].position,tanks[e.target].position],e.amount?'#ffe28c':'#bacfc299',[d*.19,d*.14],d*.06)}
-for(const x of Object.values(memory)){const [a,b]=x.position;line([[a,b-.35],[a-.35,b],[a,b+.35],[a+.35,b],[a,b-.35]],'#adc2b8',[d*.12,d*.06],.06*d)}
+for(const e of r.events)if(e.kind==='shot')line([tanks[e.tank_id].position,tanks[e.target].position],e.amount?col.gold:col.soft+'99',[d*.19,d*.14],d*.06)}
+for(const x of Object.values(memory)){const [a,b]=x.position;line([[a,b-.35],[a-.35,b],[a,b+.35],[a+.35,b],[a,b-.35]],col.soft,[d*.12,d*.06],.06*d)}
 for(const [k,t] of Object.entries(tanks)){
 const p=t.position,[x,y]=point(p),seat=team(k),color=col[seat];
-if(!t.hull){if(index&&r.before.tanks[k].hull){c.fillStyle=color;c.font='bold '+d*.85+'px monospace';c.textAlign='center';c.textBaseline='middle';c.fillText('×',x,y)}continue}
-if(!r&&k===active)ring(p,.56,'#fff4ba',.05);
+if(!t.hull){if(index&&r.before.tanks[k].hull){c.fillStyle=color;c.font='bold '+d*.85+'px '+mono;c.textAlign='center';c.textBaseline='middle';c.fillText('×',x,y)}continue}
+if(!r&&k===active)ring(p,.56,col.focus,.05);
 if(!r&&game.own[k])hitAreas.push({x,y,k,d});
-if(t.cloaked||(r&&(index?rosterUnit(k).cloak&&r.orders[k]?.action!=='Attack':r.cloaked.includes(k))))ring(p,.47,'#d6b2ff',.07,[d*.12,d*.065]);
-if(!r&&game.sight.radar.includes(k))ring(p,.47,'#d1f499',.07);
-c.save();c.translate(x,y);c.scale(d,d);c.beginPath();if(seat==='red')c.arc(0,0,.365,0,Math.PI*2);else{c.moveTo(0,-.45);c.lineTo(.45,0);c.lineTo(0,.45);c.lineTo(-.45,0);c.closePath()}
-c.fillStyle=color;c.fill();c.lineWidth=.04;c.strokeStyle='#051613';c.stroke();c.fillStyle='#061e20';c.textAlign='center';c.textBaseline='middle';c.font='bold .46px monospace';c.fillText(k.at(-1),0,.025);
-c.fillStyle='#091a16';c.fillRect(-.39,.39,.78,.1);c.fillStyle=color;c.fillRect(-.37,.41,.74*lo(1,t.hull/(6+game.draw.rules.armor)),.06);c.restore()}
+if(t.cloaked||(r&&(index?rosterUnit(k).cloak&&r.orders[k]?.action!=='Attack':r.cloaked.includes(k))))ring(p,.47,col.cloak,.07,[d*.12,d*.065]);
+if(!r&&game.sight.radar.includes(k))ring(p,.47,col.radar,.07);
+c.save();c.translate(x,y);c.scale(d,d);
+c.fillStyle=color;c.fill(markers[seat]);c.lineWidth=.04;c.strokeStyle=col.base;c.stroke(markers[seat]);c.fillStyle=col.on;c.textAlign='center';c.textBaseline='middle';c.font='bold .46px '+mono;c.fillText(k.at(-1),0,.025);
+c.fillStyle=col.base;c.fillRect(-.39,.39,.78,.1);c.fillStyle=color;c.fillRect(-.37,.41,.74*lo(1,t.hull/(6+game.draw.rules.armor)),.06);c.restore()}
 }
 $('board').onclick=e=>{const b=$('board').getBoundingClientRect(),edge=Math.min(b.width,b.height),x=(e.clientX-b.left-(b.width-edge)/2)*960/edge,y=(e.clientY-b.top-(b.height-edge)/2)*960/edge;
 const hit=hitAreas.find(h=>Math.max(Math.abs(x-h.x),Math.abs(y-h.y))<=h.d/2);if(hit)chooseUnit(hit.k)};
@@ -346,7 +480,7 @@ showLobby();run(async()=>{
    const turn=Number(q.get('turn'));
    await openMatch(true,Number.isInteger(turn)&&turn>0?turn:0);
   }
-  history.replaceState(null,'',location.pathname);
+  history.replaceState(null,'',location.pathname+location.hash);
  }else if(!game)await preview(true);
 });
 </script></body></html>

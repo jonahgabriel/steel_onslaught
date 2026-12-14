@@ -10,6 +10,7 @@ import cover
 import draft
 import human
 import matches
+import presentation
 import trial
 
 
@@ -177,7 +178,7 @@ def compare(rows, play_url, source):
 
 
 def render(data):
-    template = Path(__file__).with_name("maps.in").read_text()
+    template = presentation.client(Path(__file__).with_name("maps.in"))
     if template.count("/*REPORT*/") != 1:
         raise ValueError("Missing report marker")
     return template.replace(
