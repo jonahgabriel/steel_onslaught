@@ -1,0 +1,7 @@
+version: squad-lab.v1
+id: replay-demo
+evaluation: {id: freight-demo, size: 20}
+receiver: {kind: scripted}
+opponent: {kind: scripted}
+seat_swaps: false
+arms: [{id: control}]

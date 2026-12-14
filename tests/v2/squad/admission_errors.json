@@ -1,0 +1,8 @@
+[
+  {"case_name":"wrong_match","patch":{"match_id":"match.other"},"reason":"wrong_match"},
+  {"case_name":"future_round","patch":{"round":2},"reason":"stale_round"},
+  {"case_name":"superseded_board","patch":{"observation_id":"different-observation"},"reason":"stale_observation"},
+  {"case_name":"unknown_actor","patch":{"tank_id":"green-3"},"reason":"unknown_tank"},
+  {"case_name":"teleport","patch":{"order":{"path":[[10,10]],"action":"Hold"}},"reason":"invalid_order"},
+  {"case_name":"friendly_target","patch":{"order":{"path":[],"action":"Attack","target":"red-1"}},"reason":"invalid_order"}
+]

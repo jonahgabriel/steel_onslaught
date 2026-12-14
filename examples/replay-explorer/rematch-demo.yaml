@@ -1,0 +1,10 @@
+version: squad-lab.v1
+id: rematch-demo
+evaluation:
+  id: freight-demo
+  size: 20
+  roster: {red-1: brawler, red-2: sniper, blue-1: sniper, blue-2: sniper}
+receiver: {kind: scripted}
+opponent: {kind: scripted}
+seat_swaps: false
+arms: [{id: control}]

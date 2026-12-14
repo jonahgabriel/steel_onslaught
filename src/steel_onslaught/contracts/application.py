@@ -440,6 +440,12 @@ class ModelSOThinkingBinding(_ClosedBinding):
     type: Literal["enabled", "disabled"]
 
 
+class ModelSOChatTemplateKwargs(_ClosedBinding):
+    """The explicit generation switch accepted by the local chat template."""
+
+    enable_thinking: StrictBool
+
+
 class ModelSOLlmImageAttachmentBinding(_ClosedBinding):
     """Declares a config-time, deterministic per-tick arena render for this seat.
 
@@ -730,6 +736,7 @@ __all__ = [
     "ModelSOCardCatalogBinding",
     "ModelSOCardDeckPolicy",
     "ModelSOCardProgrammerBinding",
+    "ModelSOChatTemplateKwargs",
     "ModelSOContractBindings",
     "ModelSODelegationProviderBinding",
     "ModelSOFilesystemLearningArtifactsBinding",

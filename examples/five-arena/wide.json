@@ -1,0 +1,9 @@
+{
+  "version": "five-wide.v1",
+  "size": 64,
+  "roundLimit": 40,
+  "relayAnchor": [4, 10],
+  "seeds": [15714, 46369],
+  "matchSeeds": [15714, 46369],
+  "mapSeeds": {"15714": 44794, "46369": 93043}
+}

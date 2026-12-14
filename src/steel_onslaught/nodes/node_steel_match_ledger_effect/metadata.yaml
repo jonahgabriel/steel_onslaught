@@ -1,0 +1,10 @@
+---
+name: node_steel_match_ledger_effect
+version: "1.0.0"
+node_role: effect
+description: Commit one private match record or acknowledge an exact retry.
+omnibase_core_compat: ">=0.46.8,<0.47.0"
+capabilities:
+  requires_network: false
+  requires_secrets: false
+  side_effect_class: write

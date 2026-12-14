@@ -1,0 +1,21 @@
+---
+name: node_steel_match_projection_reducer
+contract_version: {major: 1, minor: 0, patch: 0}
+node_version: {major: 1, minor: 0, patch: 0}
+node_type: REDUCER_GENERIC
+description: Fold one private batch or a complete squad journal into a validated projection.
+input_model: steel_onslaught.nodes.node_steel_match_projection_reducer.models.model_steel_projection_request.ModelSteelProjectionRequest
+output_model: omnibase_core.models.dispatch.model_handler_output.ModelHandlerOutput
+handler:
+  module: steel_onslaught.nodes.node_steel_match_projection_reducer.handlers.handler_steel_match_projection
+  class: HandlerSteelMatchProjection
+  input_model: steel_onslaught.nodes.node_steel_match_projection_reducer.models.model_steel_projection_request.ModelSteelProjectionRequest
+handler_routing:
+  default_handler: steel_onslaught.nodes.node_steel_match_projection_reducer.handlers.handler_steel_match_projection:HandlerSteelMatchProjection
+descriptor:
+  node_archetype: reducer
+  purity: pure
+  idempotent: true
+event_bus:
+  subscribe_topics: []
+  publish_topics: []
