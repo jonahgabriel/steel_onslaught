@@ -66,6 +66,7 @@ To share a single round from a finished match on the same local archive, append 
 
 Try [Freight Exchange 5v5](examples/five-arena/README.md) for a larger local match
 or matched ONEX captain trials with Cloak, Radar and seeded squads.
+See the [5v5 feature list](examples/five-arena/FEATURES.md) for current settings and proposed experiments.
 
 **Freight Exchange** is a 2v2 experiment with square boards from 20 to 64 cells per side. The default is 20 × 20. From the game lobby, **Watch 2v2 Luna replay** plays a recorded 40 × 40 match in which Luna chose the orders for both squads. Playback works offline. Open **2v2 grid trial** from the game lobby to set the size and watch a scripted match round by round. Each tank equips a Brawler or Sniper weapon. Each side has a home relay. A team scores one point for ending a round on the **enemy** relay with no surviving defender inside it. Parking both tanks at home scores zero. Orders resolve simultaneously after every surviving tank has submitted.
 

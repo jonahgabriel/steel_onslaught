@@ -1,5 +1,7 @@
 # Freight Exchange · 5v5
 
+[Browse current ruleset options and upcoming experiments](FEATURES.md)
+
 ## Play locally
 
 From the repository root, start the loopback server with uv.

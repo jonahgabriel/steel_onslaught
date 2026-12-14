@@ -25,8 +25,10 @@ and only completed games from earlier batches with a different squad seed.
   retrieved evidence. A partial history may warrant an abstention.
 - **Decisions** compare four original positions with the opponent's simultaneous
   order held fixed, then use a shared scripted policy if play continues. Three are
-  consecutive positions in one game. Luna changed one choice compared with the
-  no-history baseline. The winner stayed the same in all four positions.
+  consecutive positions in one game. With a tagged index, Luna chose the same
+  order as the no-history baseline in all four. The adaptive variant also
+  offered cross-turn views. In the one case where Luna changed its order, it
+  fetched a single earlier turn instead. No variant changed the winner.
 
 | Briefing | Evidence-backed answers per model at 2K | Game input tokens for complete history |
 | --- | --- | --- |
