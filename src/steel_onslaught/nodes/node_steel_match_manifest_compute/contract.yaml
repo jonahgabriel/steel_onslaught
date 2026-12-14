@@ -1,0 +1,21 @@
+---
+name: node_steel_match_manifest_compute
+contract_version: {major: 1, minor: 0, patch: 0}
+node_version: {major: 1, minor: 0, patch: 0}
+node_type: COMPUTE_GENERIC
+description: Resolve the ordered 5v5 recovery rules and seal the roster and source stack.
+input_model: steel_onslaught.nodes.node_steel_match_manifest_compute.models.model_steel_manifest_request.ModelSteelManifestRequest
+output_model: steel_onslaught.nodes.node_steel_match_manifest_compute.models.model_steel_match_manifest.ModelSteelMatchManifest
+handler:
+  module: steel_onslaught.nodes.node_steel_match_manifest_compute.handlers.handler_steel_match_manifest
+  class: HandlerSteelMatchManifest
+  input_model: steel_onslaught.nodes.node_steel_match_manifest_compute.models.model_steel_manifest_request.ModelSteelManifestRequest
+handler_routing:
+  default_handler: steel_onslaught.nodes.node_steel_match_manifest_compute.handlers.handler_steel_match_manifest:HandlerSteelMatchManifest
+descriptor:
+  node_archetype: compute
+  purity: pure
+  idempotent: true
+event_bus:
+  subscribe_topics: []
+  publish_topics: []

@@ -1,0 +1,20 @@
+version: squad-lab.v1
+id: luna-source-comparison
+evaluation:
+  id: heldout-freight-40
+  size: 40
+receiver: {kind: codex, model: gpt-6-luna}
+opponent: {kind: scripted}
+seat_swaps: true
+repeats: 1
+arms:
+  - id: control
+    context_bytes: 0
+  - id: astra-history
+    corpora: [../corpora/astra-practice.json]
+    context_bytes: 4096
+    briefing: none
+  - id: luna-history
+    corpora: [../corpora/luna-practice.json]
+    context_bytes: 4096
+    briefing: none

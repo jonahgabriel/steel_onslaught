@@ -1,0 +1,10 @@
+{
+  "version": "five-trial.v1", "size": 48, "sight": 12, "scoutExtra": 4, "scoutCost": 2,
+  "supportRadius": 4, "supportRegen": 1,
+  "radarRadius": 8, "breakRange": 2, "armor": 2, "capacitor": 2,
+  "relayAnchor": [8, 10], "target": 3, "roundLimit": 12,
+  "seeds": [20261213, 20261214, 20261215, 20261216],
+  "matchSeeds": [20261213, 20261214],
+  "roles": ["Hunter", "Brawler", "Keeper", "Support", "Scout"],
+  "kits":["Radar", "Plating", "Capacitor"]
+}

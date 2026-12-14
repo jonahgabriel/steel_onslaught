@@ -1,0 +1,12 @@
+/* Only already visible routes and score changes receive a brief emphasis. */
+@media (prefers-reduced-motion:no-preference){
+ :root[data-steel-motion="dash"] svg#board:not(.drag) [data-route]{animation:steel-travel .64s ease-out}
+ :root[data-steel-motion="dash"] svg.board [data-route]{--stride:21;animation:steel-travel .64s ease-out}
+ :root[data-steel-motion="pulse"] svg:not(.drag) [data-route]{animation:steel-pulse .5s ease-out}
+ :root[data-steel-motion="dash"] .steel-gain{animation:steel-underline .64s ease-out}
+ :root[data-steel-motion="pulse"] .steel-gain{animation:steel-glow .5s ease-out}
+}
+@keyframes steel-travel{from{stroke-dashoffset:var(--stride,24)}to{stroke-dashoffset:0}}
+@keyframes steel-pulse{40%{stroke-width:5;stroke-opacity:.78}}
+@keyframes steel-underline{40%{box-shadow:0 .15em currentColor}}
+@keyframes steel-glow{40%{text-shadow:0 0 .5em currentColor}}

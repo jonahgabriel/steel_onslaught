@@ -1,0 +1,16 @@
+version: squad-lab.v1
+id: standard-history
+evaluation:
+  id: freight-standard-20
+  size: 20
+receiver: {kind: scripted}
+opponent: {kind: scripted}
+seat_swaps: true
+repeats: 1
+arms:
+  - id: control
+    context_bytes: 0
+  - id: briefed
+    corpora: [../corpora/scripted-practice.json]
+    context_bytes: 4096
+    briefing: none
