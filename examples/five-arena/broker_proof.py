@@ -1,11 +1,13 @@
 """Compare private captain delivery with direct admission on an isolated Kafka test broker.
 
 Run `uv run --locked --extra live python examples/five-arena/broker_proof.py`.
-The broker is librdkafka's in-process protocol emulator. This checks real client
+The default broker is librdkafka's in-process protocol emulator. Pass --kafka-home
+with a local distribution to start a disposable KRaft broker. This checks real client
 round trips and application-level seat checks, not broker ACLs, replication,
 consumer-group recovery or production delivery guarantees. No provider calls.
 """
 
+import argparse
 import hmac
 import json
 from contextlib import ExitStack, contextmanager
@@ -63,9 +65,19 @@ def require(condition, message):
 
 
 @contextmanager
-def loopback():
+def loopback(kafka_home=None):
     """Run only on a new ephemeral cluster. Never load a configured broker address."""
-    from confluent_kafka import OFFSET_BEGINNING, Consumer, Producer, TopicPartition
+    from confluent_kafka import Producer
+
+    if kafka_home:
+        from isolated_kafka import isolated_broker
+
+        with (
+            isolated_broker(kafka_home, (COMMANDS, RECEIPTS)) as endpoint,
+            _transport(endpoint) as transfer,
+        ):
+            yield transfer
+        return
 
     # Some librdkafka versions abort the process if socket creation is blocked.
     with socket() as probe:
@@ -73,7 +85,15 @@ def loopback():
     broker = Producer({"test.mock.num.brokers": 1, "log_level": 0})
     (node,) = broker.list_topics(timeout=5).brokers.values()
     require(node.host == "127.0.0.1", "Expected a local test broker")
-    local = {"bootstrap.servers": f"{node.host}:{node.port}", "log_level": 0}
+    with _transport(f"{node.host}:{node.port}") as transfer:
+        yield transfer
+
+
+@contextmanager
+def _transport(endpoint):
+    from confluent_kafka import OFFSET_BEGINNING, Consumer, Producer, TopicPartition
+
+    local = {"bootstrap.servers": endpoint, "log_level": 0}
     writer = Producer({**local, "linger.ms": 0})
     reader = Consumer(
         {
@@ -176,5 +196,7 @@ def prove(transfer):
 
 
 if __name__ == "__main__":
-    with loopback() as transfer:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--kafka-home", type=Path, help="Trusted local Apache Kafka distribution")
+    with loopback(parser.parse_args().kafka_home) as transfer:
         print(json.dumps(prove(transfer)))

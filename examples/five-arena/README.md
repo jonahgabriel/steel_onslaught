@@ -34,15 +34,16 @@ uv run --locked python examples/five-arena/experiment.py .onex_state/paired --re
 ```
 
 Open the printed `replay.html` link. From **Referee**, jump to **First difference**,
-then **Switch pair** to compare the same phase. If one game ends earlier the viewer
+then **Switch rules** to compare the same phase. If one game ends earlier the viewer
 stops at its final phase. Look for the completed steps, hit chance, roll and damage.
 A team view shows what was visible to that side. The finished file contains **both**
 squads. Share only the finished HTML and keep the private directory local.
 
 Both runs use the same roster, terrain, kits and scripted policy. The policy responds
 to its current board, so later orders can diverge. Use `--mode pilots` to dispatch
-one decision per surviving pilot instead of a team decision. Use `--terrain screens`
-and `--map-seed 42` to change the ground or `--seed` to change the roster.
+one decision per surviving pilot instead of a team decision. The wide board supports
+Classic and Scatter. Use `--terrain scatter --map-seed 42` to change the ground or
+`--seed` to change the roster. Omit `--wide` to also try Screens and Pockets.
 
 [The example](movement.json) compares Classic with an experimental profile that
 changes several modifiers together. Classic keeps guaranteed hits for eligible attacks.
@@ -87,6 +88,16 @@ shared cluster and does not test a production broker's access rules or failover.
 
 ```sh
 uv run --locked --extra dev --extra live pytest -q --strict-markers examples/five-arena/test_broker_proof.py
+```
+
+To run the same comparison on a separate Apache Kafka process, set `KAFKA_HOME`
+to a trusted local distribution with Java available. Tested with Kafka 3.9.1.
+This optional command starts a new single-node KRaft broker on loopback, checks
+the cluster ID before creating topics, then shuts it down. It uses temporary
+storage. It never connects to a configured lab cluster.
+
+```sh
+uv run --locked --extra live python examples/five-arena/broker_proof.py --kafka-home "${KAFKA_HOME:?Set KAFKA_HOME first}"
 ```
 
 ### Check a game against the new 5v5 workflow

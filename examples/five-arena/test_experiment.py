@@ -53,3 +53,14 @@ def test_invalid_second_profile_cannot_start_the_first(tmp_path, bad):
             mode="captains",
         )
     assert not (tmp_path / "private").exists()
+
+
+def test_wide_terrain_error_before_creating_a_journal(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(
+        "sys.argv", ["experiment.py", str(tmp_path), "--wide", "--terrain", "screens"]
+    )
+    with pytest.raises(SystemExit) as err:
+        experiment.main()
+    assert err.value.code == 2
+    assert "Omit --wide" in capsys.readouterr().err
+    assert not (tmp_path / "private").exists()

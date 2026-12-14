@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 import controllers
+import cover
 import draft
 import human
 import opening
@@ -177,15 +178,17 @@ def main():
     )
     parser.add_argument("--rules", type=Path, default=ROOT / "movement.json")
     parser.add_argument("--seed", type=int, default=283463311, help="Public roster seed")
-    parser.add_argument(
-        "--terrain", choices=("classic", "scatter", "screens", "pockets"), default="classic"
-    )
+    parser.add_argument("--terrain", choices=cover.STYLES, default="classic")
     parser.add_argument("--map-seed", type=int, default=0)
     parser.add_argument("--wide", action="store_true")
     parser.add_argument("--policy", choices=tuple(human.PILOTS), default="mobile")
     parser.add_argument("--mode", choices=("captains", "pilots"), default="captains")
     args = parser.parse_args()
     if not args.replay:
+        if args.wide and args.terrain not in ("classic", "scatter"):
+            parser.error(
+                "Use classic or scatter on a wide board. Omit --wide for screens or pockets."
+            )
         experiment = Experiment.model_validate_json(args.rules.read_bytes())
         config = json.loads((ROOT / "league.json").read_bytes())
         if args.wide:
