@@ -237,8 +237,10 @@ function board(svg,map,g,f,view){
    pieces.push('<path d="M'+(left+start)+' '+(top+end)+' L'+(left+end)+' '+(top+start)+'" stroke="'+ink+'" opacity=".28"/>');
   }
  }
+ const tile=SteelMaterials.svg(pieces,id+'-cover');
  for(const [x,y] of b.walls){
   if(X(x)<-z||Y(y)<-z||X(x)>w+z||Y(y)>h+z)continue;
+  if(tile){tile(X(x-.43),Y(y-.43),.86*z);continue}
   pieces.push('<rect x="'+X(x-.43)+'" y="'+Y(y-.44)+'" width="'+.86*z+'" height="'+.87*z+'" rx="'+z*.11+'" fill="url(#slab'+id+')" stroke="var(--cover-edge)" stroke-width=".55"/>');
  }
  const units=Object.entries(f.tanks).filter(([k,p])=>p[2]||before.tanks[k][2]);
@@ -268,18 +270,22 @@ function board(svg,map,g,f,view){
 }
 function render(){
  const view=viewport();
+ let scored=false;
  for(const [i,{game:g,map:m}] of pair.entries()){
   const f=frameAt(g,turn),end=f.t===g.frames.length-1;
   const hits=f.shots.filter(s=>s[2]>0).length,summary=g.summary;
-  const last=frameAt(g,Math.max(f.t-1,0)),notes=[];
+  const last=frameAt(g,Math.max(f.t-1,0)),notes=[],score=[];
   for(const side of ['red','blue']){
    const gain=f.scores[side]-last.scores[side];
    if(gain)notes.push(cap(side)+' +'+gain);
+   const scoredNow=gain&&f.t===turn;
+   if(scoredNow)scored=true;
+   score.push('<span class="'+side+(scoredNow?' steel-gain':'')+'">'+cap(side)+' '+f.scores[side]+'</span>');
   }
   if(f.contested)notes.push('Relay contested');
   if(end)notes.push((summary.winner==='draw'?'Draw':cap(summary.winner)+' wins')+' · '+summary.reason.replaceAll('_',' '));
   if(!notes.length)notes.push(f.t?'No relay points':'Deployment');
-  $('score'+i).innerHTML='<span class="red">Red '+f.scores.red+'</span><span class="blue">Blue '+f.scores.blue+'</span>';
+  $('score'+i).innerHTML=score.join('');
   const moved=Object.values(f.paths).filter(p=>p.length).length;
   $('caption'+i).innerHTML='<strong>'+(f.t?'T'+f.t+' · ':'')+notes.join(' · ')+'</strong><p>'+summary.openingSight+' opening contacts'+(f.t?' · '+moved+' moved · '+hits+(hits===1?' hit':' hits'):'')+'</p>';
   board($(i?'variant':'baseline'),m,g,f,view);
@@ -291,6 +297,7 @@ function render(){
  $('play').textContent=timer?'Pause':turn===last?'Replay':'Play';
  const hash='#'+new URLSearchParams({map:$('map').value,seed:$('seed').value,kit:$('kit').value,turn})+SteelTheme.link();
  if(location.hash!==hash)try{history.replaceState(null,'',hash)}catch{}
+ SteelTheme.cue(turn+'-comparison',scored);
 }
 function seek(t){stop();turn=Math.max(0,Math.min(t,last));render()}
 function load(){

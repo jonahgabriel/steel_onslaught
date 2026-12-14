@@ -183,7 +183,8 @@ function scorePanel(){
  const s=state(),r=row(),target=cfg.target;
  function panel(t){
   const n=s.scores[t],activeCount=active(s).filter(k=>team(k)===t).length;
-  return '<div class="team '+t+'"><strong>'+cap(t)+' '+n+'</strong><div class="marks" aria-hidden="true">'+Array.from({length:target},(_,i)=>'<i class="'+(i<n?'scored':'')+'"></i>').join('')+'</div><div style="font-size:12px;margin-top:4px">'+(isRef()||view===t?activeCount+' active · '+game.kits[t]:'Opponent')+'</div></div>';
+  const gain=phase()==='resolve'&&turnChange(r,t);
+  return '<div class="team '+t+'"><strong'+(gain?' class="steel-gain"':'')+'>'+cap(t)+' '+n+'</strong><div class="marks" aria-hidden="true">'+Array.from({length:target},(_,i)=>'<i class="'+(i<n?'scored':'')+'"></i>').join('')+'</div><div style="font-size:12px;margin-top:4px">'+(isRef()||view===t?activeCount+' active · '+game.kits[t]:'Opponent')+'</div></div>';
  }
  $('score').innerHTML=panel('red')+'<div class="turnmark"><span class="tag">Turn</span><b>'+r.turn+' / '+cfg.roundLimit+'</b><span style="font-size:12px;color:var(--soft)">First to '+target+'</span></div>'+panel('blue');
 }
@@ -250,10 +251,11 @@ function diagram(){
   labels.push([x+w/2,y,h,side,scored?cap(other(side)).toUpperCase()+' +1':cap(side).toUpperCase()+' RELAY',scored?'var(--mint)':color]);
   relayBoxes.push([x,y,w,h]);
  }
- const inset=Math.max(.65,c*.065);
+ const inset=Math.max(.65,c*.065),tile=SteelMaterials.svg(parts,'replay-cover');
  for(const w of b.walls){
   if(!inside(w))continue;
   const x=X(w[0])-.5*c+inset,y=Y(w[1])-.5*c+inset,d=c-2*inset,lift=Math.max(1,.13*c);
+  if(tile){tile(x,y,d);continue}
   parts.push('<rect x="'+x+'" y="'+y+'" width="'+d+'" height="'+d+'" rx="2" fill="var(--base)"/><rect x="'+x+'" y="'+y+'" width="'+d+'" height="'+(d-lift)+'" rx="2" fill="url(#slab)"/><path d="M'+(x+1)+' '+(y+1)+'h'+(d-2)+'" stroke="var(--cover-edge)" stroke-opacity=".63"/>');
  }
  for(const u of routes){
@@ -535,6 +537,7 @@ function render(){
    return '<button data-turn="'+r.turn+'" aria-current="'+(i===Math.floor(index/3))+'" aria-label="Turn '+r.turn+'"'+(mark?' style="--mark:'+mark+'"':'')+'>'+r.turn+'</button>';
  }).join('');
  scorePanel();diagram();story();highlights();unitRows();purchases();sync();
+ SteelTheme.cue(row().turn+'-'+phase(),phase()==='resolve'&&teams.some(t=>turnChange(row(),t)));
 }
 function stop(){
  if(timer!==null)clearTimeout(timer);

@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 from copy import deepcopy
 
 import presentation
@@ -67,3 +68,29 @@ def test_identity_tracks_resolved_tokens_and_rejects_invalid_packs() -> None:
     del theme["board"]["cover"]
     with pytest.raises(ValueError):
         presentation.compile_theme("field", theme, base)
+
+
+def test_procedural_palette_contrast_and_theme_inheritance() -> None:
+    # Node is already used by the project's browser test lane. No packages to install.
+    subprocess.run(
+        ["node", "--test", "forge.test.js", "theme_ratings.test.js"],
+        cwd=presentation.ROOT,
+        check=True,
+    )
+
+
+def test_generated_round_compiles_against_the_pinned_core_model() -> None:
+    script = """
+    const seeds = SteelRatings.start(117440879);
+    console.log(JSON.stringify(seeds.map(n => SteelForge.generate(n))));
+    """
+    source = "\n".join(
+        (presentation.ROOT / p).read_text() for p in ("forge.js", "theme_ratings.js")
+    )
+    items = json.loads(subprocess.check_output(["node"], input=(source + script).encode()))
+    digests = set()
+    for item in items:
+        item["revision"] = "1.0.0"
+        identity, _ = presentation.compile_theme("trial", item, {})
+        digests.add(identity["digest"])
+    assert len(digests) == 100

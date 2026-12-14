@@ -14,32 +14,52 @@ orders uses that policy as a suggestion. Each side sees its own roster, current 
 and stale sightings. The full turn history opens at the end. Play another round or save the
 match JSON before stopping the server. No model service is required for this mode.
 
-### Choose a view
+### Generate and rate themes
 
-Field, Foundry and Blueprint each set the page, board and event colors. Switch
-between Classic and Crests to change the Red and Blue silhouettes independently.
-Shuffle draws a new combination. Switching mid-turn preserves the current orders,
-camera and playback. Map comparisons pass the choice to the play link.
+In play, a replay, or a map comparison, choose **Generate**. The visual seed
+sets the palette, type, spacing, terrain finish, unit silhouettes and event cues.
+The Red and Blue names stay fixed. A preview changes no orders or match data.
+Enter a visual seed and choose **Load** to try the exact same appearance elsewhere.
 
-In a replay or terrain comparison, copy the address to share the turn and its
-appearance. A shuffled link includes a separate `themeSeed` and the resolved IDs.
-The IDs take precedence so a saved link still works when the catalog grows.
-The visual seed is an unsigned 32-bit integer. It never selects a roster or terrain.
+- Try `117440879` for Copper Forge with riveted plates, or `371204376` for Teal Chalk.
+- Use the arrows beside **1 / 100** to compare designs on the same turn. The
+  stars set one editable rating per visual seed. **Rankings** keeps the scores
+  in local browser storage for this origin. When storage is blocked, ratings
+  last for the tab. After rating two designs in a round, **Mix next 100** draws
+  from up to eight of the highest-rated designs and varies their traits.
+- For manual marker overrides, choose Classic or Crests. Reopening **Rate themes**
+  restores the generated silhouette for that seed. Selecting Field, Foundry or
+  Blueprint returns to a fixed palette.
+- **Sound off** is the default. Click it to enable a short tone for visible phase
+  changes and a higher note for scoring. Closing the lab mutes it. Brief route
+  and score effects respect the device’s reduced-motion preference.
 
-An application can pass `window.SteelTheme.schema` to a presentation agent and
-give the returned object to `window.SteelTheme.choose`. For example, either of
-these calls works in a rendered 5v5 client.
+A visual seed is an unsigned 32-bit integer. The low 16 bits design the colors,
+the next eight set layout and materials, and the high eight select markers and
+event cues. Distinct seeds can have similar traits. The seed never selects
+a roster or terrain layout. Share a replay or map link to carry the current
+appearance and turn. Ratings, round history and sound preferences stay local.
+
+For a viewer agent, pass `window.SteelTheme.schema` and give the returned
+choice to `window.SteelTheme.choose`. The viewer makes no inference calls.
 
 ```js
+window.SteelTheme.choose({generate: 117440879})  // Procedural design
 window.SteelTheme.choose({theme: "foundry", markers: "crests"})
-window.SteelTheme.choose({themeSeed: 42})
+window.SteelTheme.choose({themeSeed: 42})       // Existing catalog sampler
 ```
 
-The client rejects unknown choices and extra fields. The selector itself makes
-no model calls. Presentation stays out of captain requests, match JSON, event
-chains and memory commitments.
+In a fragment, `theme=generated&themeSeed=117440879` requests generation.
+Older preset links with a seed retain their original meaning. Fixed and
+generated appearances share the same OmniUI token names. The tests exercise
+all 65,536 palettes and check a round against Core’s renderer contract.
+Run the generator and inheritance tests with Node 22 and no package install.
 
-To build another palette, add an entry to [themes.json](themes.json), give it a
+```sh
+node --test examples/five-arena/forge.test.js examples/five-arena/theme_ratings.test.js
+```
+
+To build another fixed palette, add an entry to [themes.json](themes.json), give it a
 stable key and revision, then restart the game server or regenerate the HTML.
 [presentation.py](presentation.py) checks the merged base tokens against Core's
 `ModelRendererThemeContract` v1.0.0. It emits OmniUI's `--onex-*` properties and

@@ -219,8 +219,12 @@ function overview(d){
  const col=canvasPalette();
  const b=d.preview,c=$('mapPreview').getContext('2d'),step=480/b.size;
  c.fillStyle=col.base;c.fillRect(0,0,480,480);
+ const tile=SteelMaterials.canvas(c,col);
  c.fillStyle=col.cover;
- for(const [x,y] of b.walls)c.fillRect(x*step,y*step,step,step);
+ for(const [x,y] of b.walls){
+  if(tile)tile((x+.04)*step,(y+.04)*step,.92*step);
+  else c.fillRect(x*step,y*step,step,step);
+ }
  c.lineWidth=2.5;
  for(const area of ['west','east']){
   c.strokeStyle=col[area==='west'?'red':'blue'];
@@ -278,7 +282,13 @@ function relayEvent(r,e){
 }
 function describeEvents(r){const items=[];for(const e of r.events){if(e.kind==='shot')items.push(tag(e.tank_id)+' → '+tag(e.target)+' · '+(e.amount?'hit for '+e.amount:word(e.reason)));else if(e.kind==='score'||e.kind==='contested')items.push(relayEvent(r,e));else if(e.kind==='destroyed')items.push(tag(e.tank_id)+' disabled');else if(e.kind==='stop')items.push(tag(e.tank_id)+' stopped at '+xy(r.after.tanks[e.tank_id].position)+' · blocked entering '+xy(e.cell)+' on step '+e.step+' · '+word(e.reason));else if(['support','capacitor'].includes(e.kind))items.push(tag(e.target)+' recovered '+e.amount+' pressure from '+e.kind)}return items}
 function replayRow(){return game.rounds[Math.max(0,index-1)]}
-function score(s,n){$('score').innerHTML=['red','blue'].map(k=>'<div><strong class="'+k+'">'+cap(k)+' '+s[k]+'</strong><small>'+(game.winner?game.kits[k]:k===game.draw.side?'You · '+game.kit:'Scripted pilot')+'</small></div>').join('<b>Turn '+n+' / '+game.draw.rules.roundLimit+'<small>First to '+game.draw.rules.target+'</small></b>')}
+function score(s,n){
+ const gain=k=>game.winner ? index>0&&s[k]>replayRow().before.scores[k]
+                            : game.last.some(line=>line.startsWith(cap(k)+' scored '));
+ const sides=['red','blue'];
+ $('score').innerHTML=sides.map(k=>'<div><strong class="'+k+(gain(k)?' steel-gain':'')+'">'+cap(k)+' '+s[k]+'</strong><small>'+(game.winner?game.kits[k]:k===game.draw.side?'You · '+game.kit:'Scripted pilot')+'</small></div>').join('<b>Turn '+n+' / '+game.draw.rules.roundLimit+'<small>First to '+game.draw.rules.target+'</small></b>');
+ SteelTheme.cue(game.winner?index+'-replay':n+'-command',sides.some(gain));
+}
 function rosterUnit(k){return game.draw.teams[team(k)].units[k]}
 function contacts(){const box=$('contacts');box.innerHTML='';const group=document.createElement('div');group.className='block';box.append(group);
 if(game.winner){const r=replayRow();group.append(el('h2',index?'Locked orders':'Opening deployment'));for(const seat of ['red','blue']){const h=el('h3',cap(seat)+' · '+game.kits[seat]);h.className=seat;group.append(h);for(const k of Object.keys(r.orders).filter(k=>team(k)===seat)){const p=el('p',tag(k)+' '+rosterUnit(k).role+' · '+(index?short(r.choices[k]):xy(r.before.tanks[k].position)));p.className='hint';group.append(p)}}return}
@@ -368,7 +378,11 @@ c.fillStyle=((x+x0+y+y0)%2)?col.field:col['field-alt'];c.fillRect(x+.018,y+.018,
 if(!y&&(!((x+x0)%(span>32?4:2)))){c.fillStyle=col.soft;c.fillText(x+x0,x+.5,-14/d)}
 if(!x&&(!((y+y0)%(span>32?4:2)))){c.fillStyle=col.soft;c.fillText(y+y0,-15/d,y+.5)}}
 c.beginPath();c.rect(0,0,span,span);c.clip();
-for(const [a,b] of board.walls){const x=a-x0,y=b-y0;c.fillStyle=col.cover;c.fillRect(x+.04,y+.04,.92,.92);c.fillStyle=col['cover-top'];c.fillRect(x+.04,y+.04,.92,.12);c.fillStyle=col['cover-edge'];c.fillRect(x+.04,y+.82,.92,.14)}
+const tile=SteelMaterials.canvas(c,col);
+for(const [a,b] of board.walls){
+ const x=a-x0,y=b-y0;
+ if(tile){tile(x+.04,y+.04,.92);continue}
+ c.fillStyle=col.cover;c.fillRect(x+.04,y+.04,.92,.92);c.fillStyle=col['cover-top'];c.fillRect(x+.04,y+.04,.92,.12);c.fillStyle=col['cover-edge'];c.fillRect(x+.04,y+.82,.92,.14)}
 for(const seat of ['red','blue']){const cells=board[board.enemyRelays[other(seat)]],x=lo(...cells.map(p=>p[0]))-x0,y=lo(...cells.map(p=>p[1]))-y0;
 c.fillStyle=col[seat]+'30';c.fillRect(x,y,2,2);c.strokeStyle=col[seat];c.lineWidth=.065;c.strokeRect(x,y,2,2);
 c.save();c.beginPath();c.rect(x,y,2,2);c.clip();c.strokeStyle=col[seat]+'50';c.lineWidth=.04;

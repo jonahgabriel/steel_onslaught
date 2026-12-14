@@ -19,7 +19,7 @@ def compile_theme(
     key: str, definition: dict[str, Any], base: dict[str, str]
 ) -> tuple[dict[str, str], str]:
     """Compile the pinned Core fields and the separate game-specific board tokens."""
-    if not re.fullmatch(r"[a-z][a-z0-9-]*", key):
+    if key == "generated" or not re.fullmatch(r"[a-z][a-z0-9-]*", key):
         raise ValueError("Invalid theme key")
     name, scheme, revision = (definition[k] for k in ("name", "scheme", "revision"))
     if scheme not in ("light", "dark") or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", revision):
@@ -78,11 +78,13 @@ def controls() -> tuple[str, str]:
     for key, definition in catalog["themes"].items():
         choices[key], css = compile_theme(key, definition, catalog["base"])
         styles.append(css)
-    css = (ROOT / "presentation.css").read_text()
-    selector = (ROOT / "presentation.in").read_text()
-    return css.replace("/*THEME_CSS*/", "\n".join(styles)), selector.replace(
-        "/*THEMES*/", json.dumps(choices, separators=(",", ":"))
-    )
+    # Inline only trusted, bundled sources. Offline replay uses the same generator as play.
+    css = "\n".join((ROOT / name).read_text() for name in ("presentation.css", "materials.css"))
+    scripts = ("forge.js", "materials.js", "theme_ratings.js", "theme_lab.js")
+    components = "\n".join((ROOT / name).read_text() for name in scripts)
+    selector = (ROOT / "presentation.in").read_text().replace("/*COMPONENTS*/", components)
+    selector = selector.replace("/*THEMES*/", json.dumps(choices, separators=(",", ":")))
+    return css.replace("/*THEME_CSS*/", "\n".join(styles)), selector
 
 
 def client(template: Path) -> str:
