@@ -179,6 +179,28 @@ def test_single_keeper_decision_changes_the_outcome(
     assert post(games, "current", id=source["id"]) == source
 
 
+def test_only_an_exact_finish_retry_can_refer_to_a_closed_turn():
+    games = Games()
+    watched = post(
+        games, "watch", **(BLUE | dict(seed=3, terrain="screens", mapSeed=1003, kit="Plating"))
+    )
+    child = post(games, "branch", id=watched["id"], turn=5)
+    lock = dict(id=child["id"], turn=5, orders=child["restore"])
+    sixth = post(games, "lock", **lock)
+    assert sixth["turn"] == 6 and not sixth["winner"]
+    with pytest.raises(ValueError):
+        post(games, "finish", **lock)
+    assert post(games, "current", id=child["id"]) == sixth
+
+    finish = dict(id=child["id"], turn=6, orders=sixth["suggested"])
+    result = post(games, "finish", **finish)
+    assert result["winner"] and len(result["rounds"]) > 6
+    assert post(games, "finish", **finish) == result
+    with pytest.raises(ValueError):
+        post(games, "finish", **(finish | {"orders": {}}))
+    assert post(games, "current", id=child["id"]) == result
+
+
 def test_branch_requires_finished_game_and_replays_manual_choices():
     games = Games()
     data = post(games, "start", **BLUE, policy="routes")
@@ -400,6 +422,16 @@ def browser_check():
                     page.wait_for_selector("#finish")
                     page.click("#return")
                     page.wait_for_function("id=>game.id===id && index===0", arg=original_id)
+                    page.goto(
+                        url + "?terrain=screens&mapSeed=1006&seed=6&side=red&watch=original&turn=2"
+                    )
+                    page.wait_for_function("game?.policy==='original' && index===2 && !busy")
+                    assert "R1 stopped at (19, 24) · blocked entering (20, 24)" in page.inner_text(
+                        "#log"
+                    )
+                    assert "R3 stopped at (20, 25) · blocked entering (20, 24)" in page.inner_text(
+                        "#log"
+                    )
                     assert not errors, errors
                     page.close()
                     print(width, kit, turn, view["winner"], view["reason"], flush=True)

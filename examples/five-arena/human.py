@@ -175,6 +175,7 @@ class Match:
         self.token = secrets.token_urlsafe(20)
         self.board, self.state = arena.opening(draw, self.kits)
         self.rounds = []
+        self.finished_from = None
         self.restore = None
         self.prepared = arena.prepare(self.state, self.draw, self.kits, None)
 
@@ -198,6 +199,18 @@ class Match:
         while not self.state.winner:
             number = self.state.number
             self.lock(number, self.suggest(number, {}))
+
+    def finish(self, number, orders):
+        """Only an exact retry of a finish request may refer to a closed turn."""
+        if type(number) is not int:
+            raise ValueError("Expected a turn number")
+        if self.state.winner or number != self.state.number:
+            if self.finished_from == (number, orders):
+                return
+            raise ValueError("This turn is closed. Refresh to resume.")
+        self.lock(number, orders)
+        self.play_out()
+        self.finished_from = (number, dict(orders))
 
     def branch(self, turn):
         """Replay the human's sealed prefix against the same deterministic rival."""
@@ -333,10 +346,10 @@ class Games:
                     return self.store(game.branch(data["turn"]))
                 if url == "/api/suggest":
                     return {"suggested": game.suggest(data["turn"], data["orders"])}
-                if url in ("/api/lock", "/api/finish"):
+                if url == "/api/lock":
                     game.lock(data["turn"], data["orders"])
-                    if url == "/api/finish":
-                        game.play_out()
+                elif url == "/api/finish":
+                    game.finish(data["turn"], data["orders"])
                 return game.payload()
             raise ValueError("Unknown command")
 
