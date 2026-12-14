@@ -140,6 +140,70 @@ def test_invalid_order_and_stale_turn_do_not_advance():
     assert post(games, "current", id=key) == after
 
 
+@pytest.mark.parametrize(
+    ("seed", "terrain", "turn", "keeper", "alternative", "score"),
+    [
+        (3, "screens", 5, "blue-2", "Guard 29,23", {"red": 0, "blue": 3}),
+        (6, "scatter", 6, "blue-3", "Press 21,23", {"red": 1, "blue": 3}),
+    ],
+)
+def test_single_keeper_decision_changes_the_outcome(
+    seed, terrain, turn, keeper, alternative, score
+):
+    games = Games()
+    setup = BLUE | dict(seed=seed, terrain=terrain, mapSeed=1000 + seed, kit="Plating")
+    source = post(games, "watch", **setup)
+    assert source["winner"] == "red"
+    original = source["rounds"]
+    frame = original[turn - 1]
+    child = post(games, "branch", id=source["id"], turn=turn)
+    assert child["turn"] == turn and child["id"] != source["id"]
+    assert child["sight"] == frame["views"]["blue"]
+    assert child["scores"] == frame["before"]["scores"]
+    assert not {"rounds", "kits", "views", "events", "orders"} & child.keys()
+    assert child["restore"] == {k: frame["choices"][k] for k in child["own"]}
+    assert child == post(games, "current", id=child["id"])
+    assert child["restore"][keeper] != alternative
+    orders = child["restore"] | {keeper: alternative}
+    result = post(games, "finish", id=child["id"], turn=turn, orders=orders)
+    assert result["winner"] == "blue" and result["scores"] == score
+    assert result["rounds"][: turn - 1] == original[: turn - 1]
+    pivot = result["rounds"][turn - 1]
+    assert pivot["choices"] == frame["choices"] | {keeper: alternative}
+    for k, path in frame["paths"].items():
+        if k != keeper:
+            assert pivot["paths"][k] == path
+    if terrain == "screens":
+        assert any(e["kind"] == "score" and e["team"] == "red" for e in frame["events"])
+        assert any(e["kind"] == "contested" and e["team"] == "red" for e in pivot["events"])
+    assert post(games, "current", id=source["id"]) == source
+
+
+def test_branch_requires_finished_game_and_replays_manual_choices():
+    games = Games()
+    data = post(games, "start", **BLUE, policy="routes")
+    with pytest.raises(ValueError):
+        post(games, "branch", id=data["id"], turn=1)
+    manual = {
+        k: next(label for label in choices if label.startswith("Wait "))
+        for k, choices in data["actions"].items()
+    }
+    source = post(games, "finish", id=data["id"], turn=1, orders=manual)
+    for bad in (True, "2", -1, 0, len(source["rounds"]) + 1):
+        with pytest.raises(ValueError):
+            post(games, "branch", id=source["id"], turn=bad)
+    for turn in (1, len(source["rounds"])):
+        retry = post(games, "branch", id=source["id"], turn=turn)
+        assert retry["policy"] == "routes"
+        if turn == 1:
+            assert retry["restore"] == manual
+        same = post(games, "finish", id=retry["id"], turn=turn, orders=retry["restore"])
+        assert same["rounds"] == source["rounds"]
+    for bad in ([], "missing", None):
+        with pytest.raises(ValueError):
+            post(games, "watch", **BLUE, policy=bad)
+
+
 def browser_check():
     """Run this file directly for a loopback-only browser check with screenshots."""
     import os
@@ -312,6 +376,30 @@ def browser_check():
                     assert page.evaluate("game.draw.terrain") == "scatter"
                     assert page.evaluate("game.board.walls") == preview["walls"]
                     assert page.evaluate("game.id") != previous_id
+                    page.goto(
+                        url + "?terrain=screens&mapSeed=1003&seed=3&side=blue&watch=mobile&turn=5"
+                    )
+                    page.wait_for_function("game?.winner && index===5 && !busy")
+                    original_id = page.evaluate("game.id")
+                    assert "R2 earned Red a point" in page.inner_text("#recap")
+                    page.click("#branch")
+                    page.wait_for_function("game?.turn===5 && !game.winner && !busy")
+                    page.reload()
+                    page.wait_for_selector("#finish")
+                    assert page.evaluate("queued['blue-2']") == "Aim 26,24 hit red-2"
+                    page.locator("#choices button").filter(has_text="Guard 29,23").click()
+                    page.click("#finish")
+                    page.wait_for_function("game?.winner==='blue' && !busy")
+                    page.click("#play")
+                    assert page.evaluate("game.scores") == {"red": 0, "blue": 3}
+                    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                    page.click("#return")
+                    page.wait_for_function("id=>game.id===id && index===5", arg=original_id)
+                    page.evaluate("seek(0)")
+                    page.click("#branch")
+                    page.wait_for_selector("#finish")
+                    page.click("#return")
+                    page.wait_for_function("id=>game.id===id && index===0", arg=original_id)
                     assert not errors, errors
                     page.close()
                     print(width, kit, turn, view["winner"], view["reason"], flush=True)

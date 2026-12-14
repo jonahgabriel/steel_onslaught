@@ -14,6 +14,58 @@ orders uses that policy as a suggestion. Each side sees its own roster, current 
 and stale sightings. The full turn history opens at the end. Play another round or save the
 match JSON before stopping the server. No model service is required for this mode.
 
+### Change one decision
+
+**Watch both pilots** simulates a match using the selected policy on each side.
+Your side uses your chosen upgrade or its first offer. The other team uses its first
+offer. Choose **Play turn** on any replay frame to reopen the start of that turn.
+The referee rebuilds the earlier turns, checks each record against the original and
+gives you your side's orders and field of view. The referee view in the replay can
+reveal information you would not have during a fresh match.
+
+Try the two links under the pilot selector. Both use Mobile Keeper, one cloak and
+Plating on both teams. Change only the listed Blue order and choose **Lock and simulate
+the rest**. This leaves all other orders on that turn intact and recomputes later
+decisions. **Original replay** returns to the source turn. The server holds up to
+64 matches in memory. Save a replay before stopping it.
+
+| Terrain | Roster / map | Move to try | What changed in this game |
+| --- | --- | --- | --- |
+| Screens | 3 / 1003 | Turn 5, B2 chooses Guard 29,23 | B2 denies R2 a point. Red's 3–0 win becomes a Blue 3–0 win. |
+| Scatter | 6 / 1006 | Turn 6, B3 chooses Press 21,23 | Blue's last survivor reaches the west relay. Blue wins 3–1 instead of losing by elimination. |
+
+### Repeat the comparison
+
+The [pilot settings](pilots.json) govern suggestions and scripted play. The original
+pilot checks destinations only. Home Keeper reserves each movement step, including
+waiting at an endpoint. Keeper release allows a tied or trailing Keeper to advance
+from turn 5. Relay priority favors getting onto the objective when reachable. Mobile
+Keeper combines all three changes. Manual orders take priority when filling open slots.
+An allied conflict warning is advisory. Opposing orders stay sealed until resolution.
+
+```sh
+uv run --frozen python examples/five-arena/compare_pilots.py --json pilots-results.json
+```
+
+The runner uses the first listed kits and a cloak, with each roster on Classic,
+Scatter, Screens and Pockets. Non-classic map seeds equal the roster seed plus 1000.
+The first comparison used roster seeds 1–24. The second used 101–124. Each row below
+covers the same 96 games in that second batch.
+
+| Policy | 0–0 finishes | Games with contests | Both scored | Draws | Mean turns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 46 | 55 | 15 | 5 | 7.86 |
+| Home Keeper | 46 | 55 | 18 | 5 | 7.62 |
+| Keeper release only, with route checks | 28 | 44 | 20 | 7 | 7.70 |
+| Relay priority only, with route checks | 36 | 81 | 18 | 8 | 7.73 |
+| Mobile Keeper | 15 | 71 | 23 | 11 | 7.41 |
+
+All four policies with route checks eliminated the 40 allied same-step, same-cell
+stops in this batch. Opponents can still interrupt movement. Mobile Keeper produced
+more games where both sides scored, more draws and slightly shorter matches. These
+measurements describe deterministic self-play. They do not measure model behavior
+or player enjoyment.
+
 ## Compare delegated captains
 
 Use a configured ONEX delegation client that supports deployed-lane structured decisions.

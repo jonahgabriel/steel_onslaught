@@ -15,6 +15,7 @@ from draft import CFG, SIDES, other, shop, spec
 from steel_onslaught.v2 import squad_rules as rules
 
 PAGE = Path(__file__).with_name("human.in")
+PILOTS = json.loads(PAGE.with_name("pilots.json").read_bytes())
 
 
 def draw_for(data):
@@ -47,31 +48,69 @@ def offer(draw, side):
         teams=teams,
         options=schema["properties"]["kit"]["enum"],
         rules=CFG,
+        releaseTurns={name: cfg["releaseTurn"] for name, cfg in PILOTS.items()},
     )
 
 
-def scripted(state, draw, side, public, menus):
-    """Lock from the same visible choices the human gets. Opposing orders are sealed."""
+def conflict(route, other, *, allow_swaps=False):
+    """Include starting cells and hold the final cell for the rest of the turn."""
+    a, b = route[0], other[0]
+    for step in range(1, max(len(route), len(other))):
+        prev_a, prev_b = a, b
+        if step < len(route):
+            a = route[step]
+        if step < len(other):
+            b = other[step]
+        if a == b or (not allow_swaps and (a, b) == (prev_b, prev_a)):
+            return True
+    return False
+
+
+def scripted(state, draw, side, public, menus, *, policy="mobile", orders=None):
+    """Reserve manual orders first. Never read the rival's menu or sealed choices."""
+    config = PILOTS[policy]
     home = rules.enemy_relay(state, other(side) + "-1")
     away = rules.enemy_relay(state, side + "-1")
-    claimed = set()
-    labels = {}
+    release = config["releaseTurn"]
+    push = (
+        release is not None
+        and state.number >= release
+        and state.scores[side] <= state.scores[other(side)]
+    )
+    labels = {} if orders is None else dict(orders)
+    if any(
+        k not in menus or not isinstance(label, str) or label not in menus[k]
+        for k, label in labels.items()
+    ):
+        raise ValueError("Pick only listed orders for living allies")
+
+    def route(k, label):
+        return (state.tanks[k].position, *menus[k][label].path)
+
+    reserved = [route(k, label) for k, label in labels.items()]
+
+    def overlaps(path):
+        if not config["reserveSteps"]:
+            return any(path[-1] == r[-1] for r in reserved)
+        return any(conflict(path, r, allow_swaps=state.tuning.allow_swaps) for r in reserved)
 
     def select(tank, choices):
         role = arena.unit(draw, tank)["role"]
         start = state.tanks[tank].position
-        goal = home if role == "Keeper" else away
+        guard = role == "Keeper" and not push
+        goal = home if guard else away
+        prefer = guard or start in goal or config["preferRelay"]
+        damage = rules.weapon_for(state.tanks[tank].loadout, state.tuning).damage
 
         def priority(label):
             order = choices[label]
-            end = order.path[-1] if order.path else start
+            path = route(tank, label)
             target = public["contacts"].get(order.target)
-            damage = rules.weapon_for(state.tanks[tank].loadout, state.tuning).damage
             finish = target and target["hull"] <= damage
-            distance = min(arena.dist(end, point) for point in goal)
+            distance = min(arena.dist(path[-1], point) for point in goal)
             return (
-                end in claimed,
-                end not in goal and (start in goal or role == "Keeper"),
+                overlaps(path),
+                prefer and path[-1] not in goal,
                 not finish,
                 distance if role == "Scout" else 0,
                 target is None,
@@ -84,10 +123,9 @@ def scripted(state, draw, side, public, menus):
         return min(choices, key=priority)
 
     for tank, choices in menus.items():
-        label = select(tank, choices)
-        order = choices[label]
-        claimed.add(order.path[-1] if order.path else state.tanks[tank].position)
-        labels[tank] = label
+        if tank not in labels:
+            labels[tank] = select(tank, choices)
+            reserved.append(route(tank, labels[tank]))
     return labels
 
 
@@ -125,7 +163,10 @@ def public_events(record, side, contacts):
 
 
 class Match:
-    def __init__(self, draw, side, kit):
+    def __init__(self, draw, side, kit, policy="mobile"):
+        if not isinstance(policy, str) or policy not in PILOTS:
+            raise ValueError("Choose a listed pilot")
+        self.policy = policy
         if kit not in draw["teams"][side]["kits"]:
             raise ValueError("Choose one available kit")
         self.side = side
@@ -134,7 +175,46 @@ class Match:
         self.token = secrets.token_urlsafe(20)
         self.board, self.state = arena.opening(draw, self.kits)
         self.rounds = []
+        self.restore = None
         self.prepared = arena.prepare(self.state, self.draw, self.kits, None)
+
+    def suggest(self, number, orders):
+        if self.state.winner or type(number) is not int or number != self.state.number:
+            raise ValueError("This turn is closed. Refresh to resume.")
+        if not isinstance(orders, dict):
+            raise ValueError("Expected a set of ally orders")
+        _, views, menus = self.prepared
+        return scripted(
+            self.state,
+            self.draw,
+            self.side,
+            views[self.side],
+            menus[self.side],
+            policy=self.policy,
+            orders=orders,
+        )
+
+    def play_out(self):
+        while not self.state.winner:
+            number = self.state.number
+            self.lock(number, self.suggest(number, {}))
+
+    def branch(self, turn):
+        """Replay the human's sealed prefix against the same deterministic rival."""
+        if not self.state.winner or type(turn) is not int or not 1 <= turn <= len(self.rounds):
+            raise ValueError("Pick a turn in a finished replay")
+        child = Match(self.draw, self.side, self.kits[self.side], self.policy)
+        for record in self.rounds[: turn - 1]:
+            choices = {k: v for k, v in record["choices"].items() if rules.team_of(k) == self.side}
+            child.lock(record["turn"], choices)
+            if child.rounds[-1] != record:
+                raise ValueError("Replay diverged before the selected turn")
+        child.restore = {
+            k: v
+            for k, v in self.rounds[turn - 1]["choices"].items()
+            if rules.team_of(k) == self.side
+        }
+        return child
 
     def lock(self, number, orders):
         if (
@@ -155,7 +235,7 @@ class Match:
             raise ValueError("This turn is closed. Refresh to resume.")
         rival = other(self.side)
         _, views, menus = self.prepared
-        foe = scripted(self.state, self.draw, rival, views[rival], menus[rival])
+        foe = scripted(self.state, self.draw, rival, views[rival], menus[rival], policy=self.policy)
         nxt, record = arena.advance(
             self.state,
             self.draw,
@@ -164,6 +244,7 @@ class Match:
             {self.side: orders, rival: foe},
         )
         upcoming = None if nxt.winner else arena.prepare(nxt, self.draw, self.kits, record)
+        self.restore = None
         self.rounds.append(record)
         self.state = nxt
         self.prepared = upcoming
@@ -172,6 +253,9 @@ class Match:
         state, side = self.state, self.side
         base = dict(
             id=self.token,
+            policy=self.policy,
+            allowSwaps=state.tuning.allow_swaps,
+            releaseTurn=PILOTS[self.policy]["releaseTurn"],
             draw=offer(self.draw, side),
             kit=self.kits[side],
             board={k: self.board[k] for k in ("size", "walls", "east", "west", "enemyRelays")},
@@ -183,6 +267,8 @@ class Match:
         if state.winner:
             base.update(kits=self.kits, reason=state.reason, rounds=self.rounds)
             return base
+        if self.restore is not None:
+            base["restore"] = self.restore
         hidden, views, menus = self.prepared
         if self.rounds:
             base["last"] = public_events(self.rounds[-1], side, views[side]["contacts"])
@@ -202,7 +288,7 @@ class Match:
             own=allies,
             sight=views[side],
             actions=actions,
-            suggested=scripted(state, self.draw, side, views[side], menus[side]),
+            suggested=self.suggest(state.number, {}),
         )
         return base
 
@@ -211,6 +297,12 @@ class Games:
     def __init__(self):
         self.games = OrderedDict()
         self.mutex = threading.Lock()
+
+    def store(self, game):
+        self.games[game.token] = game
+        if len(self.games) > 64:
+            self.games.popitem(last=False)
+        return game.payload()
 
     def handle(self, url, data):
         if type(data) is not dict:
@@ -225,23 +317,28 @@ class Games:
                     k: cell for k, cell in board["starts"].items() if rules.team_of(k) == side
                 }
                 return offer(draw, side) | {"preview": preview}
-            if url == "/api/start":
+            if url in ("/api/start", "/api/watch"):
                 draw, side = draw_for(data)
-                game = Match(draw, side, data["kit"])
-                self.games[game.token] = game
-                if len(self.games) > 64:
-                    self.games.popitem(last=False)
-            elif url in ("/api/lock", "/api/current"):
+                game = Match(draw, side, data["kit"], data.get("policy", "mobile"))
+                if url == "/api/watch":
+                    game.play_out()
+                return self.store(game)
+            if url in ("/api/lock", "/api/current", "/api/suggest", "/api/branch", "/api/finish"):
                 token = data["id"]
                 if type(token) is not str or token not in self.games:
                     raise ValueError("This local match has expired")
                 game = self.games[token]
                 self.games.move_to_end(token)
-                if url == "/api/lock":
+                if url == "/api/branch":
+                    return self.store(game.branch(data["turn"]))
+                if url == "/api/suggest":
+                    return {"suggested": game.suggest(data["turn"], data["orders"])}
+                if url in ("/api/lock", "/api/finish"):
                     game.lock(data["turn"], data["orders"])
-            else:
-                raise ValueError("Unknown command")
-            return game.payload()
+                    if url == "/api/finish":
+                        game.play_out()
+                return game.payload()
+            raise ValueError("Unknown command")
 
 
 class Handler(BaseHTTPRequestHandler):

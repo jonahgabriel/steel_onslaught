@@ -13,9 +13,10 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 #mapPreview{display:block;width:100%;max-width:256px;margin:auto;background:#0a1615;border:1px solid #436156;border-radius:8px}
 #mapInfo{margin-top:11px}.settings+.settings{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 @media(max-width:800px){.setup{grid-template-columns:minmax(0,1fr)}}
+#pivots a{color:var(--lime);text-underline-offset:3px}#finish{width:100%;margin-top:8px}#intent:empty{display:none}
 </style></head><body><main>
 <div class="brand">STEEL ONSLAUGHT　/　FREIGHT EXCHANGE　/　5 V 5</div>
-<header><div><h1 id="title">Squad command</h1><p id="sub">Pick a squad and a team upgrade. Your opponent uses a scripted pilot.</p></div><div class="tools"><button id="back" hidden>Resume match</button><button id="new" hidden>New match</button></div></header>
+<header><div><h1 id="title">Squad command</h1><p id="sub">Pick a squad and a team upgrade. Your opponent uses a scripted pilot.</p></div><div class="tools"><button id="return" hidden>Original replay</button><button id="back" hidden>Resume match</button><button id="new" hidden>New match</button></div></header>
 <p role="alert" id="status" hidden></p>
 <section id="lobby">
 <div class="panel pad setup"><form id="draw"><div class="settings">
@@ -26,13 +27,19 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 <label>Terrain<select id="terrain"><option value="classic">Classic</option><option value="scatter">Scatter</option><option value="screens">Screens</option><option value="pockets">Pockets</option></select></label>
 <label>Map seed<input id="mapSeed" required min="0" max="4294967295" type="number" step="1" disabled placeholder="Fixed"></label>
 <button type="button" id="rollMap" disabled>Random map</button><button type="submit">Preview setup</button></div>
+<div class="settings">
+<label>Scripted pilot<select id="policy"><option value="mobile">Mobile Keeper</option><option value="routes">Home Keeper</option><option value="original">Original</option><option value="release">Keeper release only</option><option value="arrival">Relay priority only</option></select></label>
+<button type="button" id="watch">Watch both pilots</button>
+</div>
+<p id="pilotNote" class="hint"></p>
+<p class="hint" id="pivots">Change one order as Blue · <a href="?terrain=screens&amp;mapSeed=1003&amp;seed=3&amp;side=blue&amp;watch=mobile&amp;turn=5">Screens, turn 5</a> · <a href="?terrain=scatter&amp;mapSeed=1006&amp;seed=6&amp;side=blue&amp;watch=mobile&amp;turn=6">Scatter, turn 6</a></p>
 <p id="mapInfo" aria-live="polite"></p><p class="hint">Changing terrain keeps both rosters and equipment offers. Dots show your starts, outlines mark relays and shaded cells block sight and shots.</p>
 </form><canvas id="mapPreview" width="480" height="480" role="img" aria-label="Map preview"></canvas></div>
 <div id="rosters" class="shopgrid"></div>
 <div class="panel pad"><div class="row"><h2>Choose one upgrade</h2><span class="badge">1 team credit</span></div><div id="kits" class="kitlist"></div><div class="row"><p id="summary"></p><button id="start" class="primary" disabled>Start match</button></div></div>
 </section>
 <section id="match" hidden>
-<div id="replay" class="panel pad replay" hidden><div class="row"><h2 id="result"></h2><button id="save">Save replay</button></div><p id="resultNote"></p><div class="tools"><button id="play">Play</button><button id="prev">Back</button><input aria-label="Replay turn" type="range" id="seek" min="0" value="0"><button id="next">Next</button><b id="frame"></b></div></div>
+<div id="replay" class="panel pad replay" hidden><div class="row"><h2 id="result"></h2><div class="tools"><button id="branch" class="primary"></button><button id="save">Save replay</button></div></div><p id="resultNote"></p><div class="tools"><button id="play">Play</button><button id="prev">Back</button><input aria-label="Replay turn" type="range" id="seek" min="0" value="0"><button id="next">Next</button><b id="frame"></b></div></div>
 <div class="grid">
 <div class="panel" id="mapWrap"><div class="turn" id="score"></div>
 <div class="strip"><span id="focus"></span><button id="zoom">Full map</button></div>
@@ -42,17 +49,32 @@ button,select,input{border-radius:7px;border:1px solid #436156;background:#1b332
 </div>
 <div class="stack">
 <div class="panel" id="command">
-<div class="block"><div class="row"><h2>Your squad</h2><small id="ready"></small></div><div id="units"></div><div class="actions"><button id="suggest">Fill open orders</button><button id="wait">Wait all</button></div><button class="primary" id="lock" disabled>Lock orders</button><div id="conflict" class="hint danger"></div></div>
+<div class="block"><div class="row"><h2>Your squad</h2><small id="ready"></small></div><p id="intent" class="hint"></p><div id="units"></div><div class="actions"><button id="suggest">Fill open orders</button><button id="wait">Wait all</button></div><div id="conflict" class="hint danger" role="status" aria-live="polite" aria-atomic="true"></div><button class="primary" id="lock" aria-describedby="conflict" disabled>Lock orders</button><button id="finish" aria-describedby="conflict" hidden>Lock and simulate the rest</button></div>
 <div class="block" id="orders"><div id="orderTitle" class="row"><h2 id="who"></h2><button id="inspectMap">View map ↑</button></div><small id="stats"></small><div id="choices"></div><p class="hint">Choose an order for this unit. Solid lines show movement and dashed lines show attacks. Aim checks range after both teams move.</p></div>
 </div>
 <div class="panel" id="contacts"></div>
 <div class="panel block" id="events" hidden><h2 id="eventTitle"></h2><ul class="log" id="log"></ul></div>
 </div></div></section>
-<details class="foot"><summary>How to play</summary><p id="rules"></p><p>Press advances toward the opposing relay. Guard returns home. Flank takes a side route. Check investigates a last sighting. Close approaches a contact. Aim combines movement and an attack. Wait holds position. Each step costs one pressure. You regain three after a turn, up to six. Both sides move before attacks resolve. Occupied cells, swaps and collisions can stop movement.</p><p>Only current contacts are targetable. Walls block vision and shots. A brawler deals three damage at distances 1–3. A sniper deals two at 4–8. Scouts see farther. Support restores pressure nearby when holding fire. Cloak hides a Hunter at distance unless it fired last turn. Radar can reveal a cloaked Hunter. A violet ring shows your active cloak. A green ring marks radar-only contacts.</p><p>Fill open orders uses a scripted suggestion for each unassigned ally. Edit any order before locking. The opponent independently chooses its kit and uses a scripted guard, advance and attack policy. The referee reveals its orders in the completed replay.</p></details>
+<details class="foot"><summary>How to play</summary><p id="rules"></p><p>Press advances toward the opposing relay. Guard returns home. Flank takes a side route. Check investigates a last sighting. Close approaches a contact. Aim combines movement and an attack. Wait holds position. Each step costs one pressure. You regain three after a turn, up to six. Both sides move before attacks resolve. Occupied cells, swaps and collisions can stop movement.</p><p>Only current contacts are targetable. Walls block vision and shots. A brawler deals three damage at distances 1–3. A sniper deals two at 4–8. Scouts see farther. Support restores pressure nearby when holding fire. Cloak hides a Hunter at distance unless it fired last turn. Radar can reveal a cloaked Hunter. A violet ring shows your active cloak. A green ring marks radar-only contacts.</p><p>Fill open orders plans around your queued moves. An amber outline marks the first predicted clash between allies, including units that finish moving early. You can revise orders or lock anyway. The opponent independently chooses its kit and uses a scripted guard, advance and attack policy. The referee reveals its orders in the completed replay.</p><p>Watch both pilots runs a scripted game with the selected pilot style on both sides. It uses your chosen upgrade or the first offer. During replay, take command to reopen the displayed turn with your orders filled in. Your new game starts from the same position with normal visibility. The original replay stays available in this tab.</p></details>
 </main><script>
 const $=id=>document.getElementById(id), cap=s=>s.charAt(0).toUpperCase()+s.slice(1), team=k=>k.split('-')[0],other=s=>s==='red'?'blue':'red',tag=k=>k[0].toUpperCase()+k.at(-1),xy=p=>'('+p.join(', ')+')',col={red:'#ffac8b',blue:'#8adfff'};
 let game=null,offer=null,chosen='',busy=false,queued={},active='',full=false,hover=null,index=0,timer=null,hitAreas=[];
 const word=s=>s.replaceAll('_',' '),short=s=>s.replace(/(red|blue)-(\d)/g,m=>tag(m)).replace(/ hit (?=[RB][1-5]$)/,' → ');
+let source=null;
+function setSource(ref){
+ source=ref;
+ if(ref)sessionStorage.setItem('steel-five-source',JSON.stringify(ref));
+ else sessionStorage.removeItem('steel-five-source');
+}
+function describePilot(){
+ const p=$('policy').value;
+ const note={
+  release:'From turn '+offer.releaseTurns.release+', a tied or trailing Keeper can advance. Pilots check every step.',
+  arrival:'Keepers stay home. Pilots favor relay arrivals and check every step.',
+  original:'Keepers stay home. Orders check only final destinations.',routes:'Keepers stay home. Orders check every movement step.',mobile:'From turn '+offer.releaseTurns.mobile+', a tied or trailing Keeper can advance. Pilots favor relay arrivals and check every step.'};
+ $('pilotNote').textContent=note[p]+' Watch uses your upgrade or the first offer.';
+}
+$('policy').onchange=()=>{if(offer)describePilot()};
 function error(text){$('status').textContent=text;$('status').hidden=!text}
 async function api(path,data){const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const r=await response.json();if(!response.ok)throw Error(r.error);return r}
 async function run(task){if(busy)return;busy=true;error('');try{await task()}catch(e){error(e.message)}finally{busy=false}}
@@ -89,23 +111,40 @@ async function preview(random=false){
  const data=settings();
  if(random)data.seed=null;
  const keep=offer&&data.seed===offer.seed&&data.side===offer.side&&data.veil===offer.veil?chosen:'';
- offer=await api('draw',data);chosen='';overview(offer);$('seed').value=offer.seed;$('side').value=offer.side;$('veil').value=offer.veil?'yes':'no';showRules(offer.rules);
+ offer=await api('draw',data);describePilot();chosen='';overview(offer);$('seed').value=offer.seed;$('side').value=offer.side;$('veil').value=offer.veil?'yes':'no';showRules(offer.rules);
 $('rosters').innerHTML=roster(offer.side)+roster(other(offer.side));$('kits').replaceChildren();const c=offer.rules;
 for(const k of offer.options){const text={Plating:'Start with '+c.armor+' extra hull on every tank.',Capacitor:'Recover '+c.capacitor+' more pressure per turn, up to six.',Radar:'See through cover and cloak within '+c.radarRadius+' steps of any ally.'}[k];const btn=button(k,'kit',()=>{if(!sameSettings())return offerChanged();chosen=k;for(const b of $('kits').children)b.setAttribute('aria-pressed',String(b===btn));$('summary').textContent=cap(offer.side)+' · '+chosen+' · 1 of 1 credit';$('start').disabled=false});btn.setAttribute('aria-pressed','false');btn.append(el('small',text));$('kits').append(btn)}$('start').disabled=true;$('summary').textContent='Spend one credit for the whole squad.';
 if(keep)$('kits').children[offer.options.indexOf(keep)].click()}
 function sameSettings(){const s=settings();return s.seed===offer.seed&&s.side===offer.side&&s.veil===offer.veil&&s.terrain===offer.terrain&&s.mapSeed===offer.mapSeed}
 function el(type,text){const n=document.createElement(type);n.textContent=text;return n}
 function button(text,cls,click){const b=el('button',text);b.className=cls;b.type='button';b.onclick=click;return b}
-function showLobby(){stop();$('match').hidden=true;$('lobby').hidden=false;$('back').hidden=!game;$('new').hidden=true;$('title').textContent='Squad command';$('sub').textContent='Pick a squad and a team upgrade. Your opponent uses a scripted pilot.'}
+function showLobby(){stop();$('return').hidden=true;$('match').hidden=true;$('lobby').hidden=false;$('back').hidden=!game;$('new').hidden=true;$('title').textContent='Squad command';$('sub').textContent='Pick a squad and a team upgrade. Your opponent uses a scripted pilot.'}
 function startMatch(data){
  game=data;
+ $('policy').value=game.policy;
  $('seed').value=data.draw.seed;
  $('terrain').value=data.draw.terrain;
  $('mapSeed').value=data.draw.terrain==='classic'?'':data.draw.mapSeed;
- configureMap();$('side').value=data.draw.side;$('veil').value=data.draw.veil?'yes':'no';sessionStorage.setItem('steel-five',game.id);queued={};active=Object.keys(game.own||{})[0];hover=null;index=game.rounds?.length||0;stop();showMatch()}
-function showMatch(){const d=game.draw;$('match').hidden=false;$('lobby').hidden=true;$('back').hidden=true;$('new').hidden=false;$('title').textContent=(game.winner?'Match replay':cap(d.side)+' command');$('sub').textContent='Seed '+d.seed+' · '+mapTitle(d)+' · '+guild(d.teams[d.side])+' · '+game.kit+' · '+(game.winner?'Full referee view':'Scripted opponent · score on the '+game.board.enemyRelays[d.side]+' relay');showRules(d.rules);paint()}
+ configureMap();$('side').value=data.draw.side;$('veil').value=data.draw.veil?'yes':'no';sessionStorage.setItem('steel-five',game.id);queued={};active=Object.keys(game.own||{})[0];
+ if(game.restore){
+  queued={...game.restore};
+  active=Object.keys(game.own).find(k=>rosterUnit(k).role==='Keeper')||active;
+ }
+ hover=null;index=game.rounds?.length||0;stop();showMatch()}
+function showMatch(){const d=game.draw;$('return').hidden=!source;$('match').hidden=false;$('lobby').hidden=true;$('back').hidden=true;$('new').hidden=false;$('title').textContent=(game.winner?'Match replay':cap(d.side)+' command');$('sub').textContent='Seed '+d.seed+' · '+mapTitle(d)+' · '+guild(d.teams[d.side])+' · '+game.kit+' · '+$('policy').selectedOptions[0].text+' · '+(game.winner?'Full referee view':'Scripted opponent · score on the '+game.board.enemyRelays[d.side]+' relay');showRules(d.rules);paint()}
 function log(items){$('log').replaceChildren(...items.map(t=>el('li',t)));$('events').hidden=!items.length}
-function describeEvents(r){const items=[];for(const e of r.events){if(e.kind==='shot')items.push(tag(e.tank_id)+' → '+tag(e.target)+' · '+(e.amount?'hit for '+e.amount:word(e.reason)));else if(e.kind==='score')items.push(cap(e.team)+' earned one point');else if(e.kind==='contested')items.push(cap(e.team)+' was denied a point');else if(e.kind==='destroyed')items.push(tag(e.tank_id)+' disabled');else if(e.kind==='stop')items.push(tag(e.tank_id)+' stopped · '+word(e.reason));else if(['support','capacitor'].includes(e.kind))items.push(tag(e.target)+' recovered '+e.amount+' pressure from '+e.kind)}return items}
+function relayEvent(r,e){
+ const name=game.board.enemyRelays[e.team],cells=game.board[name];
+ const onRelay=Object.keys(r.after.tanks).filter(k=>{
+  const t=r.after.tanks[k];
+  return t.hull&&cells.some(([x,y])=>x===t.position[0]&&y===t.position[1]);
+ });
+ const ids=side=>onRelay.filter(k=>team(k)===side).map(tag).join(' + ');
+ return e.kind==='score'
+  ?ids(e.team)+' earned '+cap(e.team)+' a point on the '+name+' relay'
+  :ids(other(e.team))+' denied '+ids(e.team)+' a point on the '+name+' relay';
+}
+function describeEvents(r){const items=[];for(const e of r.events){if(e.kind==='shot')items.push(tag(e.tank_id)+' → '+tag(e.target)+' · '+(e.amount?'hit for '+e.amount:word(e.reason)));else if(e.kind==='score'||e.kind==='contested')items.push(relayEvent(r,e));else if(e.kind==='destroyed')items.push(tag(e.tank_id)+' disabled');else if(e.kind==='stop')items.push(tag(e.tank_id)+' stopped at '+xy(e.cell)+' on step '+e.step+' · '+word(e.reason));else if(['support','capacitor'].includes(e.kind))items.push(tag(e.target)+' recovered '+e.amount+' pressure from '+e.kind)}return items}
 function replayRow(){return game.rounds[Math.max(0,index-1)]}
 function score(s,n){$('score').innerHTML=['red','blue'].map(k=>'<div><strong class="'+k+'">'+cap(k)+' '+s[k]+'</strong><small>'+(game.winner?game.kits[k]:k===game.draw.side?'You · '+game.kit:'Scripted pilot')+'</small></div>').join('<b>Turn '+n+' / '+game.draw.rules.roundLimit+'<small>First to '+game.draw.rules.target+'</small></b>')}
 function rosterUnit(k){return game.draw.teams[team(k)].units[k]}
@@ -116,15 +155,47 @@ for(const [k,x] of Object.entries(v.contacts)){const p=el('p',tag(k)+' '+rosterU
 if(!v.visible.length)group.append(el('p','No current contacts.'));for(const [k,x] of Object.entries(v.memory))group.append(el('p','◇ '+tag(k)+' last seen at '+xy(x.position)+' on turn '+x.round))}
 function chooseUnit(k){active=k;hover=null;planning();draw();if(innerWidth<=950)$('orders').scrollIntoView({block:'center'})}
 $('inspectMap').onclick=()=>$('mapWrap').scrollIntoView({block:'start'});
-function planning(){const row=$('units');row.replaceChildren();
+function alliedConflict(){
+ const routes=Object.entries(queued).map(([id,label])=>({
+  id, path:[game.own[id].position,...game.actions[id][label].path]
+ }));
+ const steps=Math.max(0,...routes.map(r=>r.path.length-1));
+ const at=(r,n)=>r.path[Math.min(n,r.path.length-1)];
+ const same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+ for(let step=1;step<=steps;step++){
+  for(let i=0;i<routes.length;i++)for(let j=i+1;j<routes.length;j++){
+   const a=routes[i],b=routes[j],p=at(a,step),q=at(b,step);
+   const shared=same(p,q);
+   const swap=!game.allowSwaps&&same(p,at(b,step-1))&&same(q,at(a,step-1));
+   if(shared||swap){
+    const clash=shared?'share '+xy(p):'swap '+xy(p)+' and '+xy(q);
+    return {cells:shared?[p]:[p,q],message:tag(a.id)+' and '+tag(b.id)+' '+clash+' on step '+step+'. Movement may stop. You can still lock.'};
+   }
+  }
+ }
+ return null;
+}
+function keeperAdvice(){
+ const side=game.draw.side,k=Object.keys(game.own).find(id=>rosterUnit(id).role==='Keeper');
+ if(!k)return '';
+ const rule=game.releaseTurn;
+ if(!rule)return tag(k)+' · Keeper favors home defense.';
+ if(game.turn<rule)return tag(k)+' · Keeper guards home until turn '+rule+'.';
+ const delta=game.scores[side]-game.scores[other(side)];
+ return tag(k)+' · '+(delta>0?'Ahead. Keeper favors home defense.':(delta===0?'Tied.':'Behind.')+' Keeper can push for the other relay.');
+}
+function planning(){
+ $('intent').textContent=(source?.turn===game.turn?'Original orders filled. Change one, then lock or simulate. ':'')+keeperAdvice();
+ const row=$('units');row.replaceChildren();
 for(const [k,t] of Object.entries(game.own)){const b=button('','unit',()=>chooseUnit(k)),id=el('b',tag(k)+' '+rosterUnit(k).role+(t.cloaked?' ◌':''));id.className=t.cloaked?'cloak':team(k);b.setAttribute('aria-pressed',String(k===active));b.append(id,el('span',t.hull+' hull · '+t.pressure+' P'),el('small',queued[k]?short(queued[k]):'Choose an order'));row.append(b)}
-const count=Object.keys(queued).length,total=Object.keys(game.own).length;$('ready').textContent=count+' / '+total+' ready';$('lock').disabled=count!==total;$('lock').textContent='Lock turn '+game.turn+' · '+count+'/'+total;
+const count=Object.keys(queued).length,total=Object.keys(game.own).length;$('ready').textContent=count+' / '+total+' ready';$('finish').hidden=!source;
+ $('finish').disabled=$('lock').disabled=count!==total;$('lock').textContent='Lock turn '+game.turn+' · '+count+'/'+total;
 const t=game.own[active];$('who').textContent=tag(active)+' · '+rosterUnit(active).role;$('stats').textContent=cap(t.loadout)+' · '+(t.loadout==='brawler'?'1–3 steps · 3 damage':'4–8 steps · 2 damage')+' · '+xy(t.position);
 const menu=$('choices');menu.replaceChildren();const groups=['Aim','Press','Guard','Flank','Close','Check','Wait'];
 for(const g of groups){const options=Object.entries(game.actions[active]).filter(([label])=>label.startsWith(g+' '));if(!options.length)continue;const div=document.createElement('div');div.className='options';menu.append(div);
 for(const [label,order] of options){const text=short(label)+' · '+order.cost+' P';const b=button(text,'',()=>{queued[active]=label;hover=null;planning();draw()});b.setAttribute('aria-pressed',String(queued[active]===label));b.onmouseenter=b.onfocus=()=>{hover=label;draw()};b.onmouseleave=b.onblur=()=>{hover=null;draw()};div.append(b)}}
-const destinations=new Set();let conflict=false;for(const [k,v] of Object.entries(queued)){const route=game.actions[k][v],target=String(route.path.at(-1)||game.own[k].position);if(destinations.has(target))conflict=true;destinations.add(target)}
-$('conflict').textContent=conflict?'Two allies ordered to the same cell may both stop.':''}
+const warning=alliedConflict()?.message||'';
+if($('conflict').textContent!==warning)$('conflict').textContent=warning}
 function recap(final){
  const box=$('recap'),last=final?(index?describeEvents(replayRow()):[]):game.last.map(short);
  const key=last.filter(x=>/scored|denied|earned|disabled/.test(x));
@@ -135,7 +206,16 @@ function recap(final){
  box.hidden=false;
 }
 function paint(){const final=!!game.winner;recap(final);$('replay').hidden=!final;$('command').hidden=final;
-if(final){const r=replayRow(),s=index?r.after:r.before;score(s.scores,index?r.turn:1);$('result').textContent=game.winner==='draw'?'Draw':cap(game.winner)+' wins';const last=game.rounds.at(-1).after;const hull=side=>Object.entries(last.tanks).reduce((v,[k,t])=>v+(team(k)===side?t.hull:0),0);$('resultNote').textContent='Red '+last.scores.red+' – Blue '+last.scores.blue+' · '+word(game.reason)+' · Remaining hull '+hull('red')+' – '+hull('blue');
+if(final){
+ const r=replayRow(),s=index?r.after:r.before;score(s.scores,index?r.turn:1);
+ $('branch').textContent='Play turn '+r.turn+' as '+cap(game.draw.side);
+ if(index<game.rounds.length){
+  $('result').textContent=index?'Turn '+r.turn+' resolved':'Opening deployment';
+  $('resultNote').textContent='Take command to change orders at the start of turn '+r.turn+'.';
+ }else{
+ $('result').textContent=game.winner==='draw'?'Draw':cap(game.winner)+' wins';const last=game.rounds.at(-1).after;const hull=side=>Object.entries(last.tanks).reduce((v,[k,t])=>v+(team(k)===side?t.hull:0),0);$('resultNote').textContent='Red '+last.scores.red+' – Blue '+last.scores.blue+' · '+word(game.reason)+' · Remaining hull '+hull('red')+' – '+hull('blue');
+ if(source)$('resultNote').textContent+=' · Original finish (replayed from turn '+source.turn+') · Red '+source.scores.red+' – Blue '+source.scores.blue;
+}
 $('seek').max=game.rounds.length;$('seek').value=index;$('prev').disabled=index===0;$('next').disabled=index===game.rounds.length;$('frame').textContent=index?'After turn '+r.turn:'Opening';$('focus').textContent='Referee · both squads';$('eventTitle').textContent='Turn '+r.turn+' events';log(index?describeEvents(r):[])}else{score(game.scores,game.turn);$('focus').textContent='Your sight · '+game.sight.visible.length+' contacts';planning();$('eventTitle').textContent='Turn '+(game.turn-1)+' recap';log(game.last.map(short))}contacts();draw()}
 function draw(){
 const c=$('board').getContext('2d'),board=game.board,r=game.winner?replayRow():null;
@@ -166,6 +246,11 @@ if(!r){
 for(const [k,label] of Object.entries(hover?{...queued,[active]:hover}:queued)){
 const order=game.actions[k][label],start=tanks[k].position,end=order.path.at(-1)||start,color=k===active?'#e4ffa9':'#d4e8d7aa';
 line([start,...order.path],color,[],d*.095);ring(end,.18,color,.07);if(order.target)line([end,tanks[order.target].position],'#ffd281',[d*.19,d*.13],d*.07)}
+if(!hover||hover===queued[active])for(const cell of alliedConflict()?.cells||[]){
+ const [x,y]=point(cell);
+ c.strokeStyle='#ffbf58';c.lineWidth=Math.max(3,d*.11);
+ c.strokeRect(x-d*.49,y-d*.49,d*.98,d*.98);
+}
 }else if(index){
 for(const [k,path] of Object.entries(r.paths))line([r.before.tanks[k].position,...path],col[team(k)]+'aa',[],d*.08);
 for(const e of r.events)if(e.kind==='shot')line([tanks[e.tank_id].position,tanks[e.target].position],e.amount?'#ffe28c':'#bacfc299',[d*.19,d*.14],d*.06)}
@@ -187,18 +272,64 @@ function stop(){clearInterval(timer);timer=null;$('play').textContent='Play'}
 function seek(n){index=Math.max(0,Math.min(game.rounds.length,n));paint();if(index===game.rounds.length)stop()}
 $('play').onclick=()=>{if(timer)return stop();if(index===game.rounds.length)seek(0);$('play').textContent='Pause';timer=setInterval(()=>seek(index+1),1550)};
 $('prev').onclick=()=>{stop();seek(index-1)};$('next').onclick=()=>{stop();seek(index+1)};$('seek').oninput=()=>{stop();seek(+$('seek').value)};
-$('save').onclick=()=>{if(!game?.winner)return;const {id,...data}=game;const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='steel-five-'+game.draw.seed+'-'+game.draw.side+'-'+game.draw.terrain+'-'+game.draw.mapSeed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('save').onclick=()=>{if(!game?.winner)return;const {id,...data}=game;const a=el('a','');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='steel-five-'+game.draw.seed+'-'+game.draw.side+'-'+game.draw.terrain+'-'+game.draw.mapSeed+'-'+game.policy+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('draw').onsubmit=e=>{e.preventDefault();run(()=>preview())};$('roll').onclick=()=>run(()=>preview(true));$('side').onchange=$('veil').onchange=()=>run(()=>preview());$('seed').oninput=$('mapSeed').oninput=offerChanged;
 $('terrain').onchange=()=>{configureMap();run(()=>preview())};
 $('rollMap').onclick=()=>run(()=>{$('mapSeed').value='';configureMap();return preview()});
-$('start').onclick=()=>{if(chosen&&sameSettings())run(async()=>{const data=await api('start',{...settings(),kit:chosen});full=false;startMatch(data);scrollTo(0,0)})};
-$('new').onclick=()=>run(async()=>{showLobby();await preview(true);scrollTo(0,0)});$('back').onclick=()=>showMatch();$('zoom').onclick=()=>{full=!full;draw()};
-$('suggest').onclick=()=>{queued={...game.suggested,...queued};hover=null;paint()};
+async function openMatch(watch,turn=0){
+ if(!offer||!sameSettings())await preview();
+ const kit=chosen||offer.options[0];
+ const data=await api(watch?'watch':'start',{...settings(),kit,policy:$('policy').value});
+ setSource(null);full=false;startMatch(data);scrollTo(0,0);
+ if(watch){
+  seek(turn);
+  if(!turn)$('play').click();
+ }
+}
+$('start').onclick=()=>{if(chosen&&sameSettings())run(()=>openMatch(false))};
+$('watch').onclick=()=>run(()=>openMatch(true));
+$('branch').onclick=()=>run(async()=>{
+ stop();
+ const frame=index,turn=replayRow().turn;
+ const data=await api('branch',{id:game.id,turn});
+ setSource({id:game.id,turn,frame,child:data.id,scores:game.scores});
+ startMatch(data);scrollTo(0,0);
+});
+$('return').onclick=()=>run(async()=>{
+ const {id,frame}=source;
+ const data=await api('current',{id});
+ setSource(null);startMatch(data);seek(frame);scrollTo(0,0);
+});
+$('new').onclick=()=>run(async()=>{showLobby();await preview(true);scrollTo(0,0)});$('back').onclick=()=>{$('policy').value=game.policy;showMatch()};$('zoom').onclick=()=>{full=!full;draw()};
+$('suggest').onclick=()=>run(async()=>{
+ const count=Object.keys(queued).length;
+ if(count===Object.keys(game.own).length)return;
+ let suggestions=game.suggested;
+ if(count){
+  const original=JSON.stringify(queued);
+  const data=await api('suggest',{id:game.id,turn:game.turn,orders:queued});
+  if(JSON.stringify(queued)!==original)return;
+  suggestions=data.suggested;
+ }
+ queued={...suggestions,...queued};hover=null;paint();
+});
 $('wait').onclick=()=>{queued=Object.fromEntries(Object.entries(game.actions).map(([k,orders])=>[k,Object.keys(orders).find(x=>x.startsWith('Wait '))]));hover=null;paint()};
+$('finish').onclick=()=>run(async()=>{
+ const turn=game.turn;
+ const data=await api('finish',{id:game.id,turn,orders:queued});
+ startMatch(data);seek(turn);scrollTo(0,0);
+ if(turn<data.rounds.length)$('play').click();
+});
 $('lock').onclick=()=>run(async()=>{const data=await api('lock',{id:game.id,turn:game.turn,orders:queued});startMatch(data);scrollTo(0,0)});
 showLobby();run(async()=>{
  const id=sessionStorage.getItem('steel-five');
- if(id){try{startMatch(await api('current',{id}))}catch{sessionStorage.removeItem('steel-five')}}
+ if(id){
+  try{
+   const ref=JSON.parse(sessionStorage.getItem('steel-five-source'));
+   if(ref?.child===id)source=ref;
+   startMatch(await api('current',{id}));
+  }catch{setSource(null);sessionStorage.removeItem('steel-five')}
+ }
  const q=new URLSearchParams(location.search);
  if(q.has('terrain')){
   showLobby();
@@ -208,7 +339,13 @@ showLobby();run(async()=>{
   for(const key of ['seed','mapSeed']){
    const n=q.get(key);if(n&&/^\d+$/.test(n)&&Number(n)<2**32)$(key).value=n;
   }
-  configureMap();await preview();
+  configureMap();chosen='';await preview();
+  const watch=q.get('watch');
+  if([...$('policy').options].some(o=>o.value===watch)){
+   $('policy').value=watch;describePilot();
+   const turn=Number(q.get('turn'));
+   await openMatch(true,Number.isInteger(turn)&&turn>0?turn:0);
+  }
   history.replaceState(null,'',location.pathname);
  }else if(!game)await preview(true);
 });
