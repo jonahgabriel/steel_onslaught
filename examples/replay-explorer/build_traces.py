@@ -401,21 +401,42 @@ def trace_effects(graph: Graph, row: Json, start: rules.State) -> None:
     explain_stops(graph, row, start)
 
 
-def build_trace(wrapper: Json, fixture_id: str) -> Json:
+def build_trace(wrapper: Json, fixture_id: str, *, public_pilot: str | None = None) -> Json:
     case = wrapper["result"]
-    require(wrapper["case_id"] == case["id"], "Case identity mismatch")
     digest = hashlib.sha256(compact(case)).hexdigest()
     require(digest == wrapper["result_sha256"], "Case result digest mismatch")
-    journal, receipts = replay(case)
     graph = Graph()
-    setup(graph, case)
+    if public_pilot is None:
+        require(wrapper["case_id"] == case["id"], "Case identity mismatch")
+        setup(graph, case)
+    else:
+        # The public recording has no provider receipts or original workflow identifiers.
+        # Derive a stable replay identity from its five public fields.
+        require(wrapper["case_id"] == digest, "Public recording identity mismatch")
+        case = {**case, "id": digest}
+        graph.node(
+            "setup",
+            "setup",
+            0,
+            "Match setup",
+            ARCHIVE,
+            {
+                "caseId": digest,
+                "board": case["board"],
+                "initialState": case["initial"],
+                "pilots": dict.fromkeys(rules.TEAMS, public_pilot),
+            },
+        )
+    journal, receipts = replay(case)
     locks: dict[int, list[OrderLocked]] = defaultdict(list)
     resolutions: dict[int, RoundResolved] = {}
     for fact in journal.records:
         if isinstance(fact, OrderLocked):
             locks[fact.payload.round].append(fact)
-        else:
+        elif isinstance(fact, RoundResolved):
             resolutions[fact.payload.number] = fact
+        else:
+            raise ValueError("An order-only replay cannot include a rewind")
     start = journal.initial
     for row in case["rounds"]:
         n = row["number"]
@@ -437,36 +458,45 @@ def build_trace(wrapper: Json, fixture_id: str) -> Json:
             "setup" if n == 1 else f"r{n - 1}:state", obs, "input", "Board before any order locked"
         )
         for side in rules.TEAMS:
-            seat = case["seats"][side]
-            scripted = seat["kind"] == "scripted"
-            detail: Json = {
-                "model": seat["model"],
-                "provider": seat["kind"],
-                "role": seat["role"],
-                "tanks": [t for t in start.living if rules.team_of(t) == side],
-            }
-            if not scripted:
-                receipt = seat["planningReceipts"][n - 1]
-                detail.update(
-                    {
-                        k: receipt[k]
-                        for k in (
-                            "round",
-                            "contextBytes",
-                            "contextSha256",
-                            "strategyPromptBytes",
-                            "strategyPromptSha256",
-                        )
-                        if k in receipt
-                    }
-                )
-                detail["currentMatchHistoryRounds"] = list(range(1, n))
+            tanks = [t for t in start.living if rules.team_of(t) == side]
+            detail: Json
+            if public_pilot is not None:
+                label = public_pilot
+                source = "Orders grouped by side from the public replay. No planning receipt."
+                detail = {"model": public_pilot, "tanks": tanks}
+            else:
+                seat = case["seats"][side]
+                scripted = seat["kind"] == "scripted"
+                label = "scripted policy" if scripted else seat["model"]
+                source = "Scripted provider recorded in the match archive." if scripted else RECEIPT
+                detail = {
+                    "model": seat["model"],
+                    "provider": seat["kind"],
+                    "role": seat["role"],
+                    "tanks": tanks,
+                }
+                if not scripted:
+                    receipt = seat["planningReceipts"][n - 1]
+                    detail.update(
+                        {
+                            k: receipt[k]
+                            for k in (
+                                "round",
+                                "contextBytes",
+                                "contextSha256",
+                                "strategyPromptBytes",
+                                "strategyPromptSha256",
+                            )
+                            if k in receipt
+                        }
+                    )
+                    detail["currentMatchHistoryRounds"] = list(range(1, n))
             plan = graph.node(
                 prefix + "plan:" + side,
                 "plan",
                 n,
-                f"{side.capitalize()} · " + ("scripted policy" if scripted else seat["model"]),
-                "Scripted provider recorded in the match archive." if scripted else RECEIPT,
+                f"{side.capitalize()} · {label}",
+                source,
                 detail,
                 team=side,
             )

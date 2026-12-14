@@ -54,7 +54,7 @@
     if (planningFocus()) return selectedNode?.kind === "lock" ? "Order locked" : "Planning";
     const kind = focusedEvent()?.kind;
     if (kind === "move" || kind === "stop") return "Movement";
-    if (kind === "shot") return "Fire";
+    if (kind === "shot" || kind === "destroyed") return "Fire";
     if (explorerView==="flow" && progress<.82 &&
         (progress<.60 || !record().events.some(event=>event.kind==="shot"))) {
       return movementStep() ? "Movement" : "Planning";
@@ -79,6 +79,12 @@
     const path = sharePath();
     const link = el("round-link");
     link.href = path;
+    if (fixture.trace) {
+      const back = el("back-to-matches");
+      const node = selectedNode?.id ?? (index ? "r"+index+":state" : "setup");
+      back.href = "./?"+new URLSearchParams({game:fixture.id,node});
+      back.textContent = "← Back to match replay";
+    }
     link.textContent = eventIndex !== null || selectedNode ? "Link to selection ↗" : "Link to turn ↗";
     if (location.search !== path) history.replaceState(null,"",path+location.hash);
   }
@@ -233,7 +239,7 @@
         }
       }
     }
-    const resolved=stage==="Outcome" || (stage==="Fire" && explorerView==="flow");
+    const resolved=stage==="Outcome" || stage==="Fire";
     for (const id of tankIds) drawTank(id,points[id],(resolved ? end : start).tanks[id].hull);
     // The trace has one node per event. The board shows all simultaneous changes.
     if (event || selectedNode) {
@@ -292,7 +298,7 @@
     details.append(make("summary",stage==="Movement"?"Ordered routes":"Resolved routes"),routes);
     for(const event of round.events) {
       if(event.kind==="move" || event.kind==="result") continue;
-      if(stage==="Movement" || (stage==="Fire" && !["shot","stop"].includes(event.kind))) continue;
+      if(stage==="Movement" || (stage==="Fire" && !["shot","stop","destroyed"].includes(event.kind))) continue;
       const text=eventText(event);
       if(text) list.append(make("li",text));
     }
@@ -336,7 +342,7 @@
       displayed={...state,tanks:Object.fromEntries(Object.entries(state.tanks).map(([id,tank])=>{
         const path=[tank.position,...(round.paths[id] || [])];
         const position=stage==="Fire" ? round.state.tanks[id].position : path[Math.min(step,path.length-1)];
-        const current=stage==="Fire" && explorerView==="flow" ? round.state.tanks[id] : tank;
+        const current=stage==="Fire" ? round.state.tanks[id] : tank;
         return [id,{...current,position}];
       }))};
     }
@@ -361,7 +367,8 @@
     const outcome=el("outcome"); outcome.hidden=!final;
     if(final) {
       outcome.dataset.winner=battle.winner; outcome.dataset.reason=battle.reason;
-      outcome.querySelector("h2").textContent=battle.winner==="draw" ? "Draw" : fixture[battle.winner].toUpperCase()+" wins";
+      const winner=fixture.trace ? title(battle.winner) : fixture[battle.winner]?.toUpperCase();
+      outcome.querySelector("h2").textContent=battle.winner==="draw" ? "Draw" : winner+" wins";
       outcome.querySelector("p").textContent=reasons[battle.reason] || battle.reason.replaceAll("_"," ")+".";
     } else {
       delete outcome.dataset.winner; delete outcome.dataset.reason;
@@ -412,7 +419,7 @@
     const event=focusedEvent();
     progress=1;
     if (planningFocus()) progress=0;
-    else if (event?.kind==="shot") progress=.7;
+    else if (event?.kind==="shot" || event?.kind==="destroyed") progress=.7;
     else if (Number.isInteger(event?.step)) {
       const steps=Math.max(1,...Object.values(turn.paths).map(path=>path.length));
       progress=Math.min(.599,.6*event.step/steps);
@@ -480,8 +487,8 @@
       throw Error("This record does not match the selected fixture.");
     battle = wrapper.result;
     document.title = fixture.red.toUpperCase()+" vs "+fixture.blue.toUpperCase()+" · Match replay";
-    el("red-name").textContent = fixture.red.toUpperCase();
-    el("blue-name").textContent = fixture.blue.toUpperCase();
+    el("red-name").textContent = fixture.trace ? "Red" : fixture.red.toUpperCase();
+    el("blue-name").textContent = fixture.trace ? "Blue" : fixture.blue.toUpperCase();
     const collection=season.title || "Squad replays";
     const pilots=teams.map(side=>battle.pilots?.[side] || fixture[side]).join(" vs ");
     el("subhead").textContent = collection+" · "+battle.board.size+" × "+battle.board.size+" Freight Exchange · "+pilots;

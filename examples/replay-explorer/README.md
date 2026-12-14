@@ -1,5 +1,32 @@
 # Squad replay explorer
 
+[Watch three complete games in the browser](https://jonahgabriel.github.io/steel_onslaught/).
+Use **Play match** to follow the action through the final result. Select one
+event and choose **Explore full chain** for the detailed view below.
+
+## Build the public site
+
+From the repository root, choose a new output directory and run
+
+```sh
+uv run --frozen python examples/replay-explorer/build_public.py --output build/public-replays
+uv run --frozen python -m http.server 8775 --bind 127.0.0.1 --directory build/public-replays
+```
+
+Open [the local preview](http://127.0.0.1:8775/). This builder accepts only
+the shipped Luna recording and the two bundled scripted games. It checks
+their pinned digests, resolves the orders through the workflow and verifies
+each round before writing the site. It exports only the board, initial state,
+rounds, winner and reason plus the derived event graph and site metadata.
+Reconstructed locks are labelled separately from recorded events.
+
+The Pages branch `codex/steel-public-demo` serves only the contents of its
+`docs/` directory. Publish the complete output of `build_public.py` there,
+including `.nojekyll`. Keep custom case exports private. They can contain
+pilot receipts and briefing material.
+
+## Explore a workflow locally
+
 Open a node to see what led to it. A round starts with an observation shared by both pilots. The referee waits for an accepted order from every living tank. Follow a lock into the resolution, then pick a move, blocked route, shot, hull loss, relay contest or result to highlight it on the board. Each round links to the opening observation of the next one.
 
 For a guided replay, use the **Event flow** link beside a match to start at the

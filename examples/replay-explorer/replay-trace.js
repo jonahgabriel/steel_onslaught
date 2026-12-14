@@ -2,7 +2,7 @@
   "use strict";
 
   const types = {
-    setup: "Match setup", observation: "Observation", plan: "Planning receipt",
+    setup: "Match setup", observation: "Observation", plan: "Pilot",
     order: "Order", lock: "Order lock", resolve: "Referee", event: "Game event", state: "State",
     briefing: "Briefing", context: "Prior history"
   };

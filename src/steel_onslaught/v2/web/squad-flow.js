@@ -113,6 +113,21 @@
     return [heading, [summary.length ? summary.join(". ") + "." : "", reasons[reason] || ""].join(" ").trim()];
   }
 
+  // Both the single-round guide and full-match player use the same event boundaries.
+  function project(battle, number, phase, step) {
+    const round = battle.rounds[Math.max(1, number)-1];
+    const before = number <= 1 ? battle.initial : battle.rounds[number-2].state;
+    const scores = phase === "score" ? round.state.scores : before.scores;
+    const units = snapshot(before, round, phase, step);
+    const events = round.events.filter(e =>
+      phase === "move" ? e.step === step && ["move","stop"].includes(e.kind) :
+      phase === "fire" ? ["shot","destroyed"].includes(e.kind) :
+      phase === "score" && ["score","contested","result"].includes(e.kind)
+    );
+    const pads = teams.map(team => relay(battle.board, team, units));
+    return {round, before, scores, units, events, pads};
+  }
+
   function mount(root, battle, onStep) {
     let number = 0, phase = "", step = 0, list = [], cursor = 0, timer = null;
     root.classList.add("squad-flow");
@@ -208,15 +223,7 @@
       list = sequence;
       cursor = pos;
       [phase, step] = list[cursor];
-      const before = number <= 1 ? battle.initial : battle.rounds[number-2].state;
-      const scores = phase === "score" ? round.state.scores : before.scores;
-      const units = snapshot(before, round, phase, step);
-      const events = round.events.filter(e =>
-        phase === "move" ? e.step === step && ["move","stop"].includes(e.kind) :
-        phase === "fire" ? ["shot","destroyed"].includes(e.kind) :
-        phase === "score" && ["score","contested","result"].includes(e.kind)
-      );
-      const pads = teams.map(team => relay(battle.board, team, units));
+      const {before, scores, units, events, pads} = project(battle, number, phase, step);
       root.dataset.round = number;
       root.dataset.phase = number ? phase : "deployment";
       root.dataset.step = step;
@@ -293,5 +300,5 @@
     }};
   }
 
-  window.SquadFlow = {mount};
+  window.SquadFlow = {mount, beats, project, story, describe};
 })();

@@ -4,6 +4,27 @@ Two pilots submit orders without seeing each other’s choices. The referee wait
 every surviving unit, moves them together, resolves attacks and checks the relays.
 **Event flow** lets you stop between those decisions and see which ones counted.
 
+## Explore the complete event chain online
+
+Open the [replay site](https://jonahgabriel.github.io/steel_onslaught/) and press **Play match**.
+The timeline spans every round. Pause it, drag to a step or use the arrow keys.
+A single step can contain moves from all four units. Selecting one highlights
+its place in the group without advancing the clock.
+
+Try [Blue 2’s first hit](https://jonahgabriel.github.io/steel_onslaught/?game=luna&step=29&event=7).
+Under **What led here**, follow the selected order, then **Command accepted**.
+Follow the lock to the referee. All four orders had to be accepted before the
+referee could resolve that round. **Explore full chain** opens the same record
+in the workflow graph. **Back to match replay** returns to the selected event.
+**Copy link** saves a link to the current step or record.
+
+The match menu also offers **The relay race** and **One cell short**. Compare
+the [opening](https://jonahgabriel.github.io/steel_onslaught/?game=opening&node=r4%3Astate)
+and [rematch](https://jonahgabriel.github.io/steel_onslaught/?game=rematch&node=r4%3Astate)
+at the end of round four. Both are scripted. The Luna game contains recorded
+AI orders. The graph can show what a pilot chose and what changed on the board.
+It cannot tell us the pilot’s private reasoning.
+
 ## Watch a recorded match
 
 From the repository root, with [uv](https://docs.astral.sh/uv/) installed, run

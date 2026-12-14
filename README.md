@@ -5,8 +5,14 @@ Take command of a clockwork squad, put two pilots in charge, or replay their
 orders one event at a time. Change the terrain, swap a loadout or give a pilot
 a lesson from an earlier match. Then find the first turn where the games diverge.
 
+**[Watch a complete match in your browser](https://jonahgabriel.github.io/steel_onslaught/)** ·
 [Play V2](#play-switchyard-relay-v2) · [Follow a turn](docs/event-flow.md) ·
 [Run a 5v5 experiment](examples/five-arena/README.md) · [Explore the event graph](examples/replay-explorer/README.md)
+
+Press **Play match** to watch Luna pilot both squads. Pause on a move to follow
+the order that led to it, or [jump to the first hit](https://jonahgabriel.github.io/steel_onslaught/?game=luna&step=29&event=7)
+and see why Red 2 lost two hull. **Copy link** shares your selection. All three
+recordings play without an account or a model connection.
 
 ## What did one square cost Blue?
 
@@ -17,7 +23,8 @@ never recovers.
 
 [![Two scripted replays. Blue reaches West in round four on the left and arrives one round late on the right. The first match ends 3–3 and Red wins the rematch 3–2.](docs/media/one-cell-short.gif)](docs/event-flow.md)
 
-[Compare these rounds at your own pace](docs/event-flow.md#compare-two-openings)
+[Open round four](https://jonahgabriel.github.io/steel_onslaught/?game=opening&node=r4%3Astate),
+[compare the rematch](https://jonahgabriel.github.io/steel_onslaught/?game=rematch&node=r4%3Astate)
 or [read the scores without animation](docs/event-flow.md#one-cell-short).
 Both demo matches run locally with scripted pilots. You can reproduce them without a model account.
 
