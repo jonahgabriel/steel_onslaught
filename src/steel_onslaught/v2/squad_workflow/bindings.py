@@ -1,5 +1,6 @@
 """Resolve packaged local nodes and check the exact ports before accepting orders."""
 
+from collections.abc import Callable
 from importlib.resources import as_file, files
 from typing import Any
 
@@ -8,7 +9,14 @@ from omnibase_core.resolution.resolver_handler import resolve_handler
 from omnibase_core.validation.validator_contracts import load_and_validate_yaml_model
 
 
-def bind[T](handler: type[T], request: type[Any], output: type[Any], kind: str) -> T:
+def bind[T](
+    handler: type[T],
+    request: type[Any],
+    output: type[Any],
+    kind: str,
+    *,
+    factory: Callable[[], T] | None = None,
+) -> T:
     package = handler.__module__.split(".handlers.")[0]
     with as_file(files(package).joinpath("contract.yaml")) as path:
         load_and_validate_yaml_model(path.read_text(encoding="utf-8"))
@@ -30,4 +38,7 @@ def bind[T](handler: type[T], request: type[Any], output: type[Any], kind: str) 
     resolved: object = resolve_handler(route["default_handler"])
     if resolved is not handler:
         raise ValueError(f"Unexpected handler for {target}")
-    return handler()
+    instance = factory() if factory else handler()
+    if type(instance) is not handler:
+        raise ValueError(f"Invalid factory for {target}")
+    return instance

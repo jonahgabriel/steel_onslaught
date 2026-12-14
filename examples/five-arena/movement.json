@@ -1,0 +1,33 @@
+{
+  "version": "five-experiment.v1",
+  "arms": [
+    {"title": "Classic"},
+    {
+      "title": "Movement",
+      "combat": {
+        "version": "squad-combat.v1",
+        "min_chance": 10,
+        "max_chance": 100,
+        "min_damage": 1,
+        "max_damage": 6,
+        "melee_distance": 1,
+        "brawler": {
+          "ranged_skill": 85,
+          "melee_skill": 95,
+          "evasion_per_step": 6,
+          "critical_chance": 10,
+          "critical_bonus": 1,
+          "variance": 1
+        },
+        "sniper": {
+          "ranged_skill": 95,
+          "accuracy_per_step": -8,
+          "evasion_per_step": 2,
+          "critical_chance": 10,
+          "critical_bonus": 1,
+          "variance": 1
+        }
+      }
+    }
+  ]
+}

@@ -16,9 +16,82 @@ orders uses that policy as a suggestion. Each side sees its own roster, current 
 and stale sightings. The full turn history opens at the end. Play another round or save the
 match JSON before stopping the server. No model service is required for this mode.
 
+Save your **Private match code**. After a restart, choose **Resume with a private code**
+on the same server and enter it. Anyone with the code can command your team. Only
+locked orders survive a restart. Use `--store PATH` to choose the SQLite file. It
+defaults to `$XDG_STATE_HOME/steel-onslaught/five.sqlite3` with `~/.local/state`
+as the fallback state directory. Keep that file private. Use `--legacy` for a new
+in-memory game with the earlier referee.
+
+### Compare two rulesets
+
+Run a paired match without a model service. Use a fresh output directory for each pair.
+
+```sh
+uv run --locked python examples/five-arena/experiment.py .onex_state/paired --wide --verify
+# Rebuild the same finished replay, even after the original settings change.
+uv run --locked python examples/five-arena/experiment.py .onex_state/paired --replay --verify
+```
+
+Open the printed `replay.html` link. From **Referee**, jump to **First difference**,
+then **Switch pair** to compare the same phase. If one game ends earlier the viewer
+stops at its final phase. Look for the completed steps, hit chance, roll and damage.
+A team view shows what was visible to that side. The finished file contains **both**
+squads. Share only the finished HTML and keep the private directory local.
+
+Both runs use the same roster, terrain, kits and scripted policy. The policy responds
+to its current board, so later orders can diverge. Use `--mode pilots` to dispatch
+one decision per surviving pilot instead of a team decision. Use `--terrain screens`
+and `--map-seed 42` to change the ground or `--seed` to change the roster.
+
+[The example](movement.json) compares Classic with an experimental profile that
+changes several modifiers together. Classic keeps guaranteed hits for eligible attacks.
+Movement uses skill by distance, completed movement, evasion, critical hits and damage
+variance. The public seed fixes the roster. Each new pair draws its own private key
+for combat rolls. Replay uses committed outcomes. Adding `--verify` recomputes
+those outcomes against the recorded inputs and key, without any controller calls.
+
+Pass `--rules FILE` with a copy of the example to isolate a single setting. To
+test recovery precedence alone, use this file.
+
+```json
+{
+  "version": "five-experiment.v1",
+  "arms": [
+    {"title": "Classic"},
+    {"title": "Support first", "overlays": [{"id": "reverse", "recovery": ["support", "capacitor"]}]}
+  ]
+}
+```
+
+### How a round commits
+
+The [opening](opening.py) freezes the league, roster and ordered overlays for each
+match. [Team admission](../../src/steel_onslaught/nodes/node_steel_team_admission_orchestrator)
+checks every living seat against the same observation before saving a team lock.
+The [workflow](../../src/steel_onslaught/v2/squad_workflow/durable.py) resolves both
+locks together, commits the outcome once and publishes the resulting projection.
+A crash can leave one team waiting or both locks ready to resolve. A retry with the
+same command and payload recovers its receipt. A conflicting retry fails.
+
+Human games, paired experiments and new delegated trials use this workflow.
+Delegated trials retain private native receipts alongside the journal and validate
+them on resume. Earlier receipt-only archives remain available for offline playback.
+Keep the whole private directory when moving an active trial. The delegated CLI
+checks that the league files still match the original run.
+
+For a transport check, run the same signed seat commands through an isolated
+librdkafka test broker. The test covers reordered delivery, duplicate commands,
+a lost acknowledgment, a restart and an unauthorized submission. It needs no
+shared cluster and does not test a production broker's access rules or failover.
+
+```sh
+uv run --locked --extra dev --extra live pytest -q --strict-markers examples/five-arena/test_broker_proof.py
+```
+
 ### Check a game against the new 5v5 workflow
 
-Run this offline from the repository root. The arena still decides the match.
+This offline comparison uses the original arena as the reference for one game.
 The shadow workflow receives only completed frames and never supplies the next state.
 
 ```sh

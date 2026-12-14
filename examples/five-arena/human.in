@@ -135,6 +135,12 @@ button,select,input{padding:8px 10px;font-size:13px}
 <header><div><h1 id="title">Squad command</h1><p id="sub">Pick a squad and a team upgrade. Your opponent uses a scripted pilot.</p></div><div class="tools"><button id="return" hidden>Original replay</button><button id="back" hidden>Resume match</button><button id="new" hidden>New match</button></div></header>
 <p role="alert" id="status" hidden></p>
 <section id="lobby">
+<details class="foot" id="resumeBox"><summary>Resume with a private code</summary>
+<p>Use the code from your previous match on this local server. Only locked orders are saved.</p>
+<form id="redeem" class="tools" autocomplete="off">
+<label>Match code <input id="resumeCode" spellcheck="false" autocapitalize="none" minlength="27" maxlength="27" required></label>
+<button type="submit">Resume</button></form>
+</details>
 <div class="panel pad setup"><form id="draw"><div class="settings">
 <label>Roster seed<input id="seed" required min="0" max="4294967295" type="number" step="1"></label><button type="button" id="roll">Random seed</button>
 <label>Command<select id="side"><option value="red">Red</option><option value="blue">Blue</option></select></label>
@@ -155,6 +161,11 @@ button,select,input{padding:8px 10px;font-size:13px}
 <div class="panel pad"><div class="row"><h2>Choose one upgrade</h2><span class="badge">1 team credit</span></div><div id="kits" class="kitlist"></div><div class="row"><p id="summary"></p><button id="start" class="primary" disabled>Start match</button></div></div>
 </section>
 <section id="match" hidden>
+<details class="foot" id="codeBox"><summary>Private match code</summary>
+<p>Keep this code private. Anyone with it can command your squad. To resume, choose New match and enter it on this server using the same match store.</p>
+<label>Match code <input id="captainCode" spellcheck="false" autocapitalize="none" autocomplete="off" readonly size="29"></label>
+<button id="selectCode">Select code</button>
+</details>
 <div id="replay" class="panel pad replay" hidden><div class="row"><h2 id="result"></h2><div class="tools"><button id="branch" class="primary"></button><button id="save">Save replay</button></div></div><p id="resultNote"></p><div class="tools"><button id="play">Play</button><button id="prev">Back</button><input aria-label="Replay turn" type="range" id="seek" min="0" value="0"><button id="next">Next</button><b id="frame"></b></div></div>
 <div class="grid">
 <div class="panel" id="mapWrap"><div class="turn" id="score"></div>
@@ -257,6 +268,8 @@ function button(text,cls,click){const b=el('button',text);b.className=cls;b.type
 function showLobby(){stop();$('return').hidden=true;$('match').hidden=true;$('lobby').hidden=false;$('back').hidden=!game;$('new').hidden=true;$('title').textContent='Squad command';$('sub').textContent='Pick a squad and a team upgrade. Your opponent uses a scripted pilot.'}
 function startMatch(data){
  game=data;
+ $('codeBox').open=false;$('captainCode').value=game.id;
+ $('resumeBox').open=false;$('resumeCode').value='';
  $('policy').value=game.policy;
  $('seed').value=data.draw.seed;
  $('terrain').value=data.draw.terrain;
@@ -327,10 +340,10 @@ function keeperAdvice(){
  return tag(k)+' · '+(delta>0?'Ahead. Keeper favors home defense.':(delta===0?'Tied.':'Behind.')+' Keeper can push for the other relay.');
 }
 function planning(){
- $('intent').textContent=(source?.turn===game.turn?'Original orders filled. Change one, then lock or simulate. ':'')+keeperAdvice();
+ $('intent').textContent=(game.restore?'Original orders filled. Change one, then lock or simulate. ':'')+keeperAdvice();
  const row=$('units');row.replaceChildren();
 for(const [k,t] of Object.entries(game.own)){const b=button('','unit',()=>chooseUnit(k)),id=el('b',tag(k)+' '+rosterUnit(k).role+(t.cloaked?' ◌':''));id.className=t.cloaked?'cloak':team(k);b.setAttribute('aria-pressed',String(k===active));b.append(id,el('span',t.hull+' hull · '+t.pressure+' P'),el('small',queued[k]?short(queued[k]):'Choose an order'));row.append(b)}
-const count=Object.keys(queued).length,total=Object.keys(game.own).length;$('ready').textContent=count+' / '+total+' ready';$('finish').hidden=!source;
+const count=Object.keys(queued).length,total=Object.keys(game.own).length;$('ready').textContent=count+' / '+total+' ready';$('finish').hidden=!source&&!game.restore;
  $('finish').disabled=$('lock').disabled=count!==total;$('lock').textContent='Lock turn '+game.turn+' · '+count+'/'+total;
 const t=game.own[active];$('who').textContent=tag(active)+' · '+rosterUnit(active).role;$('stats').textContent=cap(t.loadout)+' · '+(t.loadout==='brawler'?'1–3 steps · 3 damage':'4–8 steps · 2 damage')+' · '+xy(t.position);
 const menu=$('choices');menu.replaceChildren();const groups=['Aim','Press','Guard','Flank','Close','Check','Wait'];
@@ -469,6 +482,14 @@ $('finish').onclick=()=>run(async()=>{
  if(turn<data.rounds.length)$('play').click();
 });
 $('lock').onclick=()=>run(async()=>{const data=await api('lock',{id:game.id,turn:game.turn,orders:queued});startMatch(data);scrollTo(0,0)});
+$('selectCode').onclick=()=>{$('captainCode').focus();$('captainCode').select()};
+$('redeem').onsubmit=e=>{
+ e.preventDefault();
+ run(async()=>{
+  const data=await api('current',{id:$('resumeCode').value.trim()});
+  setSource(null);startMatch(data);scrollTo(0,0);
+ });
+};
 showLobby();run(async()=>{
  const id=sessionStorage.getItem('steel-five');
  if(id){

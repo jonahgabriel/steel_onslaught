@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Mapping
+from copy import copy
 from importlib.resources import as_file, files
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -196,6 +197,29 @@ class SquadWorkflow:
             raise ValueError("The saved manifest differs from its ordered inputs.")
         return cls(journal, compute)
 
+    @property
+    def snapshot(self) -> Journal:
+        """Immutable private facts for an operator-owned persistence boundary."""
+        with self._writer:
+            return self._journal
+
+    @property
+    def observation(self) -> str:
+        with self._writer:
+            return self._projection.observation()
+
+    def candidate(self, committed: tuple[Fact, ...] = ()) -> Self:
+        """Stage work on a private copy. A submitted batch replaces, never mutates, its base."""
+        with self._writer:
+            stage = copy(self)
+            stage._writer = threading.Lock()
+            if committed:
+                stage._projection = self._fold(self._projection, committed)
+                stage._journal = self._journal.model_copy(
+                    update={"records": self._journal.records + committed}
+                )
+            return stage
+
     def dump_journal(self) -> str:
         with self._writer:
             return self._journal.model_dump_json()
@@ -239,6 +263,12 @@ class SquadWorkflow:
         return branch
 
     def view(self) -> dict[str, Any]:
+        """Present recorded results without disclosing the private draw key."""
+        private: dict[str, Any] = {"tuning": {"combat": {"seed"}}}
+
+        def present(outcome: rules.Round) -> dict[str, Any]:
+            return outcome.model_dump(mode="json", exclude={"state": private})
+
         with self._writer:
             p = self._projection
             return {
@@ -246,9 +276,9 @@ class SquadWorkflow:
                 "round": p.state.number,
                 "status": "finished" if p.state.winner else "playing",
                 "result": p.state.winner,
-                "current": p.state.model_dump(mode="json"),
+                "current": p.state.model_dump(mode="json", exclude=private),
                 "ready": {tank: tank in p.pending for tank in p.state.living},
-                "rounds": [r.model_dump(mode="json") for r in p.rounds],
+                "rounds": [present(r) for r in p.rounds],
                 "observation_id": p.observation(),
                 **(
                     {"rewindHead": p.heads[-1] if p.heads else None}
@@ -260,7 +290,7 @@ class SquadWorkflow:
                         "rewind": {
                             "event": p.fork.model_dump(mode="json"),
                             "windowRounds": self._journal.rewind_window_rounds,
-                            "discarded": [r.model_dump(mode="json") for r in p.discarded],
+                            "discarded": [present(r) for r in p.discarded],
                         }
                     }
                     if p.fork

@@ -7,6 +7,7 @@ import arena
 import cover
 import draft
 import human
+from projections import projected_menus
 
 from steel_onslaught.nodes.node_steel_match_manifest_compute.models import (
     model_steel_manifest_request,
@@ -100,35 +101,6 @@ class RoundShadow:
         if require_finished and restored.view()["status"] != "finished":
             raise ValueError("Shadow match is incomplete")
         restored.verify()
-
-
-def projected_menus(state, manifest, previous):
-    """Rebuild fog and menu order from the sealed inputs, even if league defaults change."""
-    vision = manifest.request.visibility
-    if vision is None:
-        raise ValueError("The match has no captain view configuration")
-    teams = {
-        side: {
-            "units": {
-                k: {"role": manifest.roles[k], "cloak": vision.cloak[k]}
-                for k in state.tank_ids
-                if arena.rules.team_of(k) == side
-            }
-        }
-        for side in draft.SIDES
-    }
-    return arena.prepare(
-        state,
-        {"seed": vision.seed, "teams": teams},
-        manifest.kits,
-        previous,
-        visibility={
-            "sight": vision.sight,
-            "scoutExtra": vision.scout_extra,
-            "breakRange": vision.break_range,
-            "radarRadius": vision.radar_radius,
-        },
-    )
 
 
 def scripted_frames(draw, kits, state, policy):

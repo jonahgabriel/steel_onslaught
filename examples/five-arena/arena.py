@@ -167,7 +167,8 @@ def _menu(state, draw, side, obs, occupied, k):
     return {code: menu[code] for code in shuffle(draw["seed"], f"turn-{state.number}-{k}", menu)}
 
 
-def brief(state, draw, kits, side, obs, hidden, menus):
+def brief(state, draw, kits, side, obs, hidden, menus, *, config=None):
+    league = CFG if config is None else config
     allies = {}
     for k in menus:
         t = state.tanks[k]
@@ -204,7 +205,7 @@ def brief(state, draw, kits, side, obs, hidden, menus):
         f"one listed order per living ally. You own {kits[side]}. Opposing equipment "
         f"{equipment}. "
         f"Occupy any enemy relay square {atk} for one point each round unless a defender "
-        f"shares that relay. Your home relay is {home}. First to {CFG['target']} or "
+        f"shares that relay. Your home relay is {home}. First to {league['target']} or "
         f"elimination wins. At round {state.round_limit}, compare points then total "
         "surviving hull. "
         "Coordinates are x,y. Distances use horizontal + vertical steps. Press, Guard, "
@@ -212,14 +213,16 @@ def brief(state, draw, kits, side, obs, hidden, menus):
         "named attack if still in range and unobstructed. Menus account for terrain and "
         "pressure. Conflicting moves can stop. All attacks resolve together before "
         "scoring. Brawler deals 3 at 1-3 steps, sniper 2 at 4-8. "
-        f"Squad sight {CFG['sight']}, scout +{CFG['scoutExtra']}, walls block sight. Cloak "
-        f"hides past {CFG['breakRange']} steps unless the unit attacked last round. Radar "
-        f"sees all within {CFG['radarRadius']}. Plating adds {CFG['armor']} starting hull, "
-        f"Capacitor adds {CFG['capacitor']} recovery. Support not attacking gives nearby "
-        f"allies +{CFG['supportRegen']} pressure within {CFG['supportRadius']} steps. Last "
+        f"Squad sight {league['sight']}, scout +{league['scoutExtra']}, walls block sight. Cloak "
+        f"hides past {league['breakRange']} steps unless the unit attacked last round. Radar "
+        f"sees all within {league['radarRadius']}. Plating adds {league['armor']} starting hull, "
+        f"Capacitor adds {league['capacitor']} recovery. Support not attacking gives nearby "
+        f"allies +{league['supportRegen']} pressure within {league['supportRadius']} steps. Last "
         "seen positions may be stale. "
         "Select from the exact options.\n" + json.dumps(body, separators=(",", ":"))
     )
+    if state.tuning.combat is not None:
+        msg = state.tuning.combat.brief() + " " + msg
     return msg, fields(body["choices"])
 
 

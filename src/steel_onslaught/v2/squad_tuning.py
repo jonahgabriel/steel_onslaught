@@ -7,6 +7,8 @@ from pydantic import ConfigDict, Field, StrictBool, StrictInt, model_validator
 from steel_onslaught.immutable import ModelFrozenValidated
 from steel_onslaught.v2 import rules as duel
 
+from ..nodes.node_steel_round_resolve_compute.models.model_steel_combat import ModelSteelCombat
+
 type Positive = Annotated[int, Field(strict=True, ge=1, le=128)]
 type Budget = Annotated[int, Field(strict=True, ge=0, le=128)]
 type TemplateCell = tuple[
@@ -88,6 +90,7 @@ class SquadTuning(Contract):
     courier_hull_cost_per_tier: Budget = 1
     foundry_attack_discount_per_tier: Budget = 1
     foundry_hull_cost_per_tier: Budget = 1
+    combat: ModelSteelCombat | None = Field(default=None, exclude_if=lambda value: value is None)
 
     def brief(self, round_limit: int) -> str:
         cover = "Walls block shots." if self.walls_block_shots else "Shots can cross walls."
@@ -107,7 +110,7 @@ class SquadTuning(Contract):
             f"Gain {self.regeneration} pressure next round, up to {self.max_pressure}. "
             f"An occupied enemy relay pays {self.relay_points} per round. {contest} "
             f"First to {self.score_target}, elimination, or after round {round_limit} "
-            f"{tie} decide the winner."
+            f"{tie} decide the winner." + (f" {self.combat.brief()}" if self.combat else "")
         )
 
 

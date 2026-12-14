@@ -70,6 +70,12 @@ details{color:var(--soft);padding:16px 0;border-top:1px solid var(--line)}
 summary{font-size:15px;color:var(--ink);font-weight:600;cursor:pointer}
 details p{margin-top:10px}footer{border-top:1px solid var(--line);padding-top:15px}
 .details{font-size:13px;color:var(--soft);word-break:break-word}
+#difference{padding:10px 15px;margin-bottom:15px;gap:8px 14px}
+#difference p{flex:1 1 240px;max-width:none}
+#facts .roll{padding:5px 0 1px;border:0}
+#facts .roll summary{font-size:12px;color:var(--mint)}
+#facts .roll p{font-size:13px;margin-top:5px}
+#receipts pre{overflow-wrap:anywhere;white-space:pre-wrap}
 @media(min-width:941px){#cue{display:none}#board{max-height:clamp(395px,calc(100vh - 420px),720px);margin:auto;border-top:1px solid var(--line)}}
 @media(max-width:940px){.grid{grid-template-columns:1fr}.stack{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}main{padding:15px 20px 35px}}
 @media(max-width:680px){main{padding:14px 13px 35px}.grid,.stack{gap:12px}.stack{grid-template-columns:1fr}.block{padding:14px}nav,footer{gap:7px}nav .kicker{order:-1;flex-basis:100%}header{padding:15px 0 13px;gap:10px}header p{font-size:var(--onex-font-size-sm)}
@@ -88,6 +94,9 @@ button,select{padding:8px 10px;font-size:13px}.controls{gap:7px;padding:9px}.con
 <div><h1>Cloak and radar</h1><p id="intro"></p></div>
 <div class="switch"><select id="game" aria-label="Choose a recorded match"></select><button id="pair">Switch pair</button></div>
 </header>
+<div class="panel row small" id="difference" hidden>
+<p id="contrast" aria-live="polite"></p><button id="diverge">First difference</button>
+</div>
 <div class="grid">
 <section class="panel" id="arena" aria-label="Replay">
 <div class="scoreline" id="score"></div>
@@ -131,13 +140,14 @@ button,select{padding:8px 10px;font-size:13px}.controls{gap:7px;padding:9px}.con
 <p id="comparison"></p><p id="usage"></p><div id="evidenceLinks" class="buttonbar"></div>
 <div id="compare"></div>
 </section>
-<details><summary>Rules, roles and visibility</summary><div id="rules"></div></details>
+<details><summary>Rules, roles and visibility</summary><p id="profile" hidden></p><div id="rules"></div></details>
 <details id="record"><summary>Decision records</summary><div class="details" id="receipts"></div></details>
 <footer><a href="#arena" onclick="event.preventDefault();document.getElementById('arena').scrollIntoView()">Return to match ↑</a><a href="results.json" id="download">Match records ↗</a></footer>
 </main>
 <script>
 'use strict';
 const D=/*REPORT*/;
+const experiment=D.experiment;
 const cfg=D.protocol, $=id=>document.getElementById(id);
 const teams=['red','blue'], colors={red:'var(--red)',blue:'var(--blue)'}, other=s=>s==='red'?'blue':'red';
 const team=id=>id.split('-')[0],short=id=>id[0].toUpperCase()+id.split('-')[1];
@@ -145,7 +155,7 @@ const cap=s=>s[0].toUpperCase()+s.slice(1),cell=p=>p.join(','),coord=p=>'('+p.jo
 const phases=['lock','move','resolve'], phaseName=['Orders locked','Movement','Resolution'];
 const escapeHtml=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inProgress=g=>!g.rounds.at(-1).after.winner;
-const label=g=>(inProgress(g)?'Through T'+g.rounds.length+' · ':'')+'Seed '+g.draw.seed+' · '+(g.draw.veil?'Cloak':'Standard');
+const label=g=>experiment?g.title:(inProgress(g)?'Through T'+g.rounds.length+' · ':'')+'Seed '+g.draw.seed+' · '+(g.draw.veil?'Cloak':'Standard');
 const all=sel=>Array.from(document.querySelectorAll(sel));
 let game,view='referee',side='red',focus='',index=0,timer=null,zoom=0,center=null,mapScale=1,drag=null;
 const row=()=>game.rounds[Math.floor(index/3)],phase=()=>phases[index%3];
@@ -158,7 +168,8 @@ const active=t=>Object.keys(t.tanks).filter(k=>t.tanks[k].hull>0);
 const known=id=>isRef()||team(id)===view||(phase()==='lock'&&row().views[view].visible.includes(id));
 const gear=(id,r=row())=>({cloaked:r.cloaked.includes(id),revealed:r.views[other(team(id))].radar.includes(id)});
 const endPoint=id=>row().paths[id]?.at(-1)||row().before.tanks[id].position;
-const findGame=id=>D.games.find(g=>g.draw.id===id),findPair=g=>D.games.find(t=>t.draw.seed===g.draw.seed&&t.draw.veil!==g.draw.veil);
+const findGame=id=>D.games.find(g=>g.draw.id===id);
+const findPair=g=>D.games.find(t=>t.draw.seed===g.draw.seed&&(experiment?t!==g:t.draw.veil!==g.draw.veil));
 function hash(){
  return '#game='+game.draw.id+'&turn='+row().turn+'&phase='+phase()+'&view='+view+(focus?'&unit='+focus:'')+SteelTheme.link();
 }
@@ -267,7 +278,7 @@ function diagram(){
   parts.push('<circle cx="'+X(p[0])+'" cy="'+Y(p[1])+'" r="'+Math.max(2.3,c*.16)+'" fill="var(--base)" stroke="'+ink+'" stroke-width="1.6"/>');
  }
  if(phase()==='resolve'&&isRef())for(const e of events('shot')){
-   const start=endPoint(e.tank_id),end=e.cell||endPoint(e.target),hit=!!e.amount;
+   const start=endPoint(e.tank_id),end=e.cell||endPoint(e.target),hit=e.reason==='hit';
    const line='x1="'+X(start[0])+'" y1="'+Y(start[1])+'" x2="'+X(end[0])+'" y2="'+Y(end[1])+'"';
    parts.push('<line '+line+' stroke="var(--base)" stroke-width="5"/><line data-shot="'+e.tank_id+'" '+line+' stroke="'+(hit?'var(--gold)':'var(--route)')+'" stroke-width="2.5" '+(hit?'':'stroke-dasharray="3 5"')+'/>');
  }
@@ -344,7 +355,80 @@ const causes={enemy_relay:'relay target',round_limit_hull:'hull tiebreak',round_
 const reason=s=>causes[s]||String(s||'').replaceAll('_',' ');
 const result=s=>!s.winner?'In progress':s.winner==='draw'?'Draw':cap(s.winner)+' wins';
 const tally=s=>s.scores.red+'–'+s.scores.blue;
-const describeShot=e=>e.amount?'hit for '+e.amount:e.reason==='wall'?'blocked by cover':'out of range';
+function describeShot(e){
+ if(e.reason==='wall')return 'blocked by cover';
+ if(e.reason==='out_of_range')return 'out of range';
+ if(e.reason==='miss')return 'missed the hit roll';
+ return (e.roll?.critical?'critical hit for ':'hit for ')+e.amount;
+}
+const isRecovery=e=>e.kind==='support'||e.kind==='capacitor';
+const credit=e=>e.kind==='support'?short(e.tank_id)+' supplied '+e.amount+' pressure to '+short(e.target):short(e.target)+' gained '+e.amount+' pressure from Capacitor';
+const signed=n=>n>0?'+'+n:String(n);
+function rollDetails(e){
+ const a=e.roll;
+ if(!a||!isRef())return '';
+ const hit=a.hit_roll<=a.hit_chance;
+ let text='<details class="roll"><summary>Rolled '+a.hit_roll+' · needed '+a.hit_chance+' or less</summary>'+
+  '<p>'+cap(a.skill)+' skill '+a.base_skill+'% at distance '+a.distance+'. '+short(e.tank_id)+' moved '+a.attacker_steps+(a.attacker_steps===1?' step':' steps')+' ('+signed(a.movement_accuracy)+' accuracy). '+
+  short(e.target)+' moved '+a.target_steps+(a.target_steps===1?' step':' steps')+' ('+a.base_evasion+' base evasion, '+signed(a.movement_evasion)+' from movement). Final chance '+a.hit_chance+'%.</p>';
+ if(hit){
+  text+='<p>Critical roll '+a.critical_roll+' · needed '+a.critical_chance+' or less. '+(a.critical?'Bonus '+signed(a.critical_bonus)+'.':'No bonus.')+'</p>'+
+   '<p>Base damage '+a.base_damage+' · movement '+signed(a.movement_damage)+' · target movement '+signed(-a.movement_reduction)+' · critical '+signed(a.critical_bonus)+' · variation '+signed(a.variation)+' → <b>'+a.damage+' damage</b>.</p>';
+ }
+ return text+'</details>';
+}
+// Compare recorded consequences. Different odds alone can still produce the same result.
+function change(a,b,step){
+ const units=Object.keys(a.before.tanks);
+ const order=(r,id)=>[r.orders[id]?.path,r.orders[id]?.target];
+ if(step===0){
+  const changed=units.find(id=>JSON.stringify(order(a,id))!==JSON.stringify(order(b,id)));
+  return changed?short(changed)+' received different orders.':'';
+ }
+ if(step===1){
+  const moved=units.find(id=>JSON.stringify(a.paths[id])!==JSON.stringify(b.paths[id]));
+  return moved?short(moved)+' followed a different route.':'';
+ }
+ const pair=findPair(game);
+ const compare=(x,y)=>game.title+' · '+x+' / '+pair.title+' · '+y;
+ if(a.after.winner!==b.after.winner||tally(a.after)!==tally(b.after)){
+  const status=r=>result(r.after)+' '+tally(r.after);
+  return compare(status(a),status(b));
+ }
+ const shots=r=>r.events.filter(e=>e.kind==='shot').map(e=>short(e.tank_id)+' → '+short(e.target)+' '+describeShot(e));
+ const grants=r=>r.events.filter(isRecovery).map(credit);
+ for(const extract of [shots,grants]){
+  const left=extract(a),right=extract(b);
+  for(let i=0;i<Math.max(left.length,right.length);i++){
+   if(left[i]!==right[i])return compare(left[i]||'no matching event',right[i]||'no matching event');
+  }
+ }
+ for(const id of units){
+  const x=a.after.tanks[id],y=b.after.tanks[id];
+  for(const key of ['hull','pressure'])if(x[key]!==y[key])return short(id)+' · '+compare(x[key]+' '+key,y[key]+' '+key);
+ }
+ return '';
+}
+function compareRules(pair){
+ const show=isRef()&&!!pair;
+ $('difference').hidden=!show;
+ $('contrast').textContent='';
+ $('diverge').onclick=null;
+ $('diverge').textContent='';
+ if(!show)return;
+ const otherTurn=pair.rounds[Math.floor(index/3)];
+ const same=['The squads chose the same orders.','The routes match.','The results match for this phase.'];
+ const end=pair.rounds.at(-1);
+ const msg=otherTurn?(change(row(),otherTurn,index%3)||same[index%3]):pair.title+' ended on turn '+end.turn+' · '+result(end.after)+' '+tally(end.after)+'.';
+ $('contrast').textContent='T'+row().turn+' · '+msg;
+ const first=game.rounds.findIndex((r,i)=>pair.rounds[i]&&[0,1,2].some(p=>change(r,pair.rounds[i],p)));
+ $('diverge').hidden=first<0;
+ if(first>=0){
+  const step=[0,1,2].find(p=>change(game.rounds[first],pair.rounds[first],p));
+  $('diverge').textContent='First difference · T'+game.rounds[first].turn+' ↗';
+  $('diverge').onclick=()=>seek(first*3+step);
+ }
+}
 const shots=r=>r.events.filter(e=>e.kind==='shot'&&own(e.tank_id));
 const radarList=r=>(isRef()?teams:[view]).flatMap(s=>r.views[s].radar);
 const radarOrders=r=>shots(r).filter(e=>radarList(r).includes(e.target));
@@ -396,10 +480,12 @@ function story(){
   if(lost.length)note('Out',lost.map(e=>who(e.tank_id)).join(', ')+'.','gold');
   for(const e of [...direct,...teamShots.filter(e=>!direct.includes(e))]){
    const aided=direct.includes(e);
-   note(aided?'◎ Shot':'Shot',who(e.tank_id)+' → '+who(e.target)+' · '+describeShot(e)+(aided?' on a Radar-only contact.':'.'),aided?'mint':e.amount?'gold':'tag');
+   note(aided?'◎ Shot':'Shot',who(e.tank_id)+' → '+who(e.target)+' · '+describeShot(e)+(aided?' on a Radar-only contact.':'.')+rollDetails(e),aided?'mint':e.reason==='hit'?'gold':'tag');
   }
   if(!teamShots.length&&!points.length&&!lost.length)note('Hold','No attacks ordered'+(isRef()?'':' by '+cap(view))+'.');
-  for(const k of ['support','capacitor']){
+  if(experiment){
+   for(const e of r.events.filter(e=>isRecovery(e)&&own(e.tank_id)))note(e.kind==='support'?'Aid':'Kit',credit(e)+'.');
+  }else for(const k of ['support','capacitor']){
    const regen=events(k).filter(e=>own(e.tank_id));
    if(regen.length)note(k==='support'?'Aid':'Kit',cap(k)+' restored '+regen.reduce((n,e)=>n+e.amount,0)+' pressure across '+regen.map(e=>short(e.target)).join(', ')+'.');
   }
@@ -419,7 +505,15 @@ function highlights(){
  };
  $('watch').textContent=isRef()?'Match highlights':'Current turn';
  $('chain').hidden=!isRef();$('chain').innerHTML='';
- if(isRef()){
+ if(isRef()&&experiment){
+  $('chain').textContent='Switch rules to compare this phase across games. '+(game.rounds.some(r=>shots(r).some(e=>e.roll))?'Expand a roll at resolution to see how completed steps affected the odds.':'Check recovery credit and shot outcomes at resolution.');
+  add('First roll',r=>shots(r).some(e=>e.roll),2);
+  add('Miss',r=>shots(r).some(e=>e.reason==='miss'),2);
+  add('Critical hit',r=>shots(r).some(e=>e.roll?.critical),2);
+  add('First aid',r=>r.events.some(e=>e.kind==='support'),2);
+  add('First point',r=>r.events.some(e=>e.kind==='score'),2);
+  add('Finish',r=>r.after.winner,2);
+ }else if(isRef()){
   const picked=game.rounds.find(r=>radarOrders(r).length);
   const first=game.rounds.find(r=>radarList(r).length);
   const hidden=r=>r.cloaked.some(id=>!r.views[other(team(id))].visible.includes(id));
@@ -483,7 +577,7 @@ function unitRows(){
    if(at==='resolve'){
     const shot=events('shot').find(e=>e.tank_id===id);
     if(shot)text+='<br>Attack on '+short(shot.target)+' · '+describeShot(shot)+'.';
-    for(const e of events('support').filter(e=>e.target===id||e.tank_id===id))text+='<br>'+short(e.tank_id)+' restored '+e.amount+' pressure to '+short(e.target)+'.';
+    for(const e of r.events.filter(e=>isRecovery(e)&&(e.target===id||e.tank_id===id)))text+='<br>'+credit(e)+'.';
    }
   }
  }
@@ -491,6 +585,12 @@ function unitRows(){
 }
 function purchases(){
  $('evidence').hidden=$('record').hidden=$('shop').hidden=$('download').hidden=!isRef();
+ if(experiment){
+  $('shop').hidden=$('download').hidden=true;
+  $('receipts').innerHTML=isRef()?'<p>Rules hash · '+escapeHtml(game.behavior)+'</p><p>Source hash · '+escapeHtml(game.source)+'</p>'+
+   '<p>Turn '+row().turn+' · '+row().events.length+' events in order</p><pre>'+escapeHtml(JSON.stringify(row().events,null,2))+'</pre>':'';
+  return;
+ }
  if(!isRef()){
   for(const id of ['compare','comparison','receipts','usage','evidenceLinks'])$(id).innerHTML='';
   return;
@@ -521,9 +621,14 @@ function render(){
  $('game').value=game.draw.id;
  const pair=findPair(game);
  $('pair').disabled=!pair;
- $('pair').textContent=pair?'See '+(pair.draw.veil?'Cloak':'Standard'):'No pair';
+ $('pair').textContent=experiment?'Switch rules':pair?'See '+(pair.draw.veil?'Cloak':'Standard'):'No pair';
  all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(view===b.dataset.view)));
- $('intro').textContent=(inProgress(game)?'In progress · '+game.rounds.length+(game.rounds.length===1?' turn':' turns')+' recorded · ':'')+(game.draw.terrain?cap(game.draw.terrain)+' '+game.draw.mapSeed:'Freight Exchange')+' · '+cfg.size+' × '+cfg.size+' · '+cap(game.draw.tested)+' faces '+(game.draw.veil?'a Hunter with Cloak.':'a standard Hunter.');
+ if(experiment){
+  $('intro').textContent=cfg.size+' × '+cfg.size+' · Seed '+game.draw.seed+' · Scripted '+experiment.mode+' · Fixed '+cap(experiment.policy)+' policy, fresh orders each turn.';
+  $('profile').hidden=!isRef();
+  $('profile').textContent=isRef()?game.title+' · '+game.rules:'';
+  compareRules(pair);
+ }else $('intro').textContent=(inProgress(game)?'In progress · '+game.rounds.length+(game.rounds.length===1?' turn':' turns')+' recorded · ':'')+(game.draw.terrain?cap(game.draw.terrain)+' '+game.draw.mapSeed:'Freight Exchange')+' · '+cfg.size+' × '+cfg.size+' · '+cap(game.draw.tested)+' faces '+(game.draw.veil?'a Hunter with Cloak.':'a standard Hunter.');
  $('seek').max=last();$('seek').value=index;
  $('seek').setAttribute('aria-valuetext','Turn '+row().turn+' · '+phaseName[index%3]);
  $('play').textContent=timer?'Pause':index===last()?'Replay':'Play';
@@ -554,7 +659,9 @@ function tick(){
 function chooseMatch(g,preserve){
  if(!g)return;
  const idx=preserve?index:0;
- game=g;side=isRef()?g.draw.tested:view;zoom=0;center=null;focus='';seek(idx);
+ game=g;
+ if(!experiment){side=isRef()?g.draw.tested:view;zoom=0;center=null;focus='';}
+ seek(idx);
 }
 function selectUnit(id){
  if(!known(id))return;
@@ -563,12 +670,19 @@ function selectUnit(id){
  center=null;seek(index);
 }
 $('rules').innerHTML='<p>Orders lock simultaneously. Movement resolves first, then attacks and damage, then points. Occupying an enemy relay earns one point per turn if no defender survives there. Reach '+cfg.target+' points or eliminate the opposing squad. On turn '+cfg.roundLimit+', compare points, then surviving hull.</p>'+
- '<p>Scouts see '+cfg.scoutExtra+' steps farther than the usual '+cfg.sight+' and trade '+cfg.scoutCost+' hull for that reach. A Support unit that holds fire helps allies within '+cfg.supportRadius+' steps regain '+cfg.supportRegen+' pressure. Other roles describe assignments. Couriers favor brawler movement and Foundries reduce sniper costs.</p>'+
+ '<p>Scouts see '+cfg.scoutExtra+' steps farther than the usual '+cfg.sight+' and trade '+cfg.scoutCost+' hull for that reach. A Support unit that holds fire helps allies '+(experiment?'nearby regain pressure':'within '+cfg.supportRadius+' steps regain '+cfg.supportRegen+' pressure')+'. Other roles describe assignments. Couriers favor brawler movement and Foundries reduce sniper costs.</p>'+
  '<p>Cloak hides a Hunter beyond '+cfg.breakRange+' steps of normal sight unless it attacked last turn. Radar spots all opponents within '+cfg.radarRadius+' steps, even through cover. A solid ring marks a contact that only Radar supplied at lock. A dashed ring shows active Cloak. Only contacts can be targeted. A target may still move out of range or behind cover.</p>'+
- '<p>Each team buys one upgrade. Plating adds '+cfg.armor+' starting hull per unit. Capacitor restores up to '+cfg.capacitor+' extra pressure per turn. Radar adds shared contacts. Team views show only that side’s purchase and current contacts. Choose Referee to follow both squads.</p>'+
+ '<p>Each team has one upgrade. Plating adds '+cfg.armor+' starting hull per unit. Capacitor restores '+(experiment?'':'up to '+cfg.capacitor+' ')+'extra pressure per turn. Radar adds shared contacts. Team views show only that side’s equipment and current contacts. Choose Referee to follow both squads.</p>'+
  '<p>Select any unit for its order. Zoom in to drag the map, then select Fit to recenter. Use the left and right arrows to step through the replay.</p>';
-$('game').innerHTML=D.games.map(g=>'<option value="'+g.draw.id+'">'+label(g)+'</option>').join('');
-$('game').onchange=e=>chooseMatch(findGame(e.target.value),false);
+if(experiment){
+ document.title='Rule comparison · Steel Onslaught';
+ document.querySelector('h1').textContent='Rule comparison';
+ $('evidence').textContent='Turn evidence ↓';
+ $('record').querySelector('summary').textContent='Turn evidence';
+ $('game').setAttribute('aria-label','Choose rules');
+}
+$('game').innerHTML=D.games.map(g=>'<option value="'+escapeHtml(g.draw.id)+'">'+escapeHtml(label(g))+'</option>').join('');
+$('game').onchange=e=>chooseMatch(findGame(e.target.value),!!experiment);
 $('pair').onclick=()=>chooseMatch(findPair(game),true);
 $('play').onclick=()=>{if(timer!==null)seek(index);else {if(index===last())index=0;tick();}};
 $('prev').onclick=()=>seek(index-1);$('next').onclick=()=>seek(index+1);

@@ -24,6 +24,9 @@ from steel_onslaught.immutable import FrozenMapping, ModelFrozenValidated, freez
 from steel_onslaught.v2 import rules as duel
 from steel_onslaught.v2.squad_tuning import STANDARD, SquadTuning, Terrain
 
+from ..nodes.node_steel_round_resolve_compute.models.model_steel_roll import ModelSteelRoll
+from ..nodes.node_steel_round_resolve_compute.rules import rule_steel_combat
+
 SIZE: Final = 20
 MIN_SIZE: Final = SIZE
 MAX_SIZE: Final = 64
@@ -364,6 +367,19 @@ class Event(_Frozen):
     step: StrictInt | None = None
     amount: StrictInt | None = None
     reason: str
+    roll: ModelSteelRoll | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def _shot(self) -> Self:
+        if self.roll is not None and (
+            self.kind != "shot"
+            or not self.tank_id
+            or not self.target
+            or self.reason != ("hit" if self.roll.hit else "miss")
+            or self.amount != self.roll.damage
+        ):
+            raise ValueError("Shot record disagrees with its draw evidence.")
+        return self
 
     @model_validator(mode="after")
     def _recovery(self) -> Self:
@@ -405,6 +421,12 @@ class Round(_Frozen):
             raise ValueError("Recorded round exceeds the configured round limit.")
         pilots = set(self.state.living)
         for event in self.events:
+            if event.kind == "shot":
+                eligible = self.state.tuning.combat is not None and event.reason in ("hit", "miss")
+                if (event.roll is not None) != eligible or (
+                    event.reason == "miss" and not eligible
+                ):
+                    raise ValueError("Shot evidence does not match the active combat profile.")
             if event.kind in ("support", "capacitor") and (
                 self.state.winner is not None
                 or event.tank_id not in self.state.living
@@ -470,7 +492,11 @@ def board(
         "roundLimit": _ROUND_LIMIT.validate_python(round_limit),
         "scoreTarget": tuning.score_target,
         "maxSteps": tuning.max_steps,
-        **({"tuning": tuning.model_dump(mode="json")} if tuning != STANDARD else {}),
+        **(
+            {"tuning": tuning.model_dump(mode="json", exclude={"combat": {"seed"}})}
+            if tuning != STANDARD
+            else {}
+        ),
     }
 
 
@@ -681,13 +707,29 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
         gun = weapon_for(state.tanks[k].loadout, state.tuning)
         distance = duel._distance(positions[k], positions[target])
         blocker = shot_blocker(state, positions[k], positions[target])
+        roll = None
+        amount = 0
         if not gun.reaches(distance):
             reason = "out_of_range"
         elif blocker is not None:
             reason = "wall"
+        elif state.tuning.combat is None:
+            reason, amount = "hit", gun.damage
         else:
-            reason = "hit"
-            damage[target] += gun.damage
+            roll = rule_steel_combat.resolve(
+                state.tuning.combat,
+                turn=state.number,
+                actor=k,
+                target=target,
+                attacker=state.tanks[k].loadout,
+                defender=state.tanks[target].loadout,
+                distance=distance,
+                attacker_steps=len(paths[k]),
+                target_steps=len(paths[target]),
+                base_damage=gun.damage,
+            )
+            reason, amount = ("hit" if roll.hit else "miss"), roll.damage
+        damage[target] += amount
         events.append(
             Event(
                 kind="shot",
@@ -695,7 +737,8 @@ def resolve_round(state: State, orders: Mapping[str, Order]) -> Round:
                 target=target,
                 reason=reason,
                 cell=blocker if reason == "wall" else positions[target],
-                amount=gun.damage if reason == "hit" else 0,
+                amount=amount,
+                roll=roll,
             )
         )
     hulls = {k: max(0, state.tanks[k].hull - damage[k]) for k in state.tank_ids}

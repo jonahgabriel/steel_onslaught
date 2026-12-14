@@ -177,6 +177,11 @@ def run(
     request = admission or pilot.request
     if admission and (reuse_shops is not None or (pilot.ROOT / "held.json").exists()):
         raise ValueError("Memory leagues require fresh purchases")
+    if live:
+        jobs = list(draft.jobs())
+        # Validate every draw before looking up or dispatching even the first purchase.
+        for draw, _ in jobs:
+            matches.validate_live(draw)
     if reuse_shops is not None:
         pilot.check(live, "Reusing purchases is only available with --live")
         hold_purchases(reuse_shops)
@@ -186,7 +191,14 @@ def run(
     elif live:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             pending = [
-                pool.submit(draft.buy, draw, side, True, request) for draw, side in draft.jobs()
+                pool.submit(
+                    draft.buy,
+                    draw,
+                    side,
+                    not (pilot.ROOT / draw["id"] / "match.sqlite3").exists(),
+                    request,
+                )
+                for draw, side in jobs
             ]
             for job in as_completed(pending):
                 job.result()
