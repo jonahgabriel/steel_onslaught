@@ -1,0 +1,65 @@
+Known-ID reachability across 4,282 probes at 150 positions
+Budget / eligible positions / full / compact / tagged / adaptive
+2048 121 24 152 385 3550
+4096 150 394 1437 4282 4282
+8192 150 1036 3299 4282 4282
+16384 150 2146 4282 4282 4282
+32768 150 3909 4282 4282 4282
+131072 150 4282 4282 4282 4282
+1000000 150 4282 4282 4282 4282
+First blocked moves {"A1": {"ref": "A1.B4", "units": {"blue-4": [29, 25]}}, "B2": {"ref": "B2.B2", "units": {"blue-4": [28, 23]}}, "C2": {"ref": "C2.B9", "units": {"blue-3": [50, 32], "blue-5": [51, 31]}}}
+Exact without supporting evidence 2048 full Luna C2
+Same pair of calls at both budgets tagged Luna [7, 8]
+Same pair of calls at both budgets tagged Terra [9, 10]
+Same pair of calls at both budgets tagged Astra [11, 12]
+Same pair of calls at both budgets movement Luna [13, 14]
+Same pair of calls at both budgets movement Terra [15, 16]
+Same pair of calls at both budgets movement Astra [17, 18]
+Budget / method / game text per model / input / output / supported exact of 9 / unsupported exact of 9
+2048 full 1660 48153 85 0 1
+2048 compact 1803 50419 135 3 0
+2048 tagged 1560 126793 384 9 0
+2048 movement 822 93513 267 9 0
+131072 full 39255 146466 237 8 0
+131072 compact 9958 74128 237 8 0
+131072 tagged 1560 126793 384 9 0
+131072 movement 822 93513 267 9 0
+Distinct calls / input / output, counting shared calls once 24 539472 1345
+Tagged vs full at 131,072. Game text -96.0%, measured input -13.4%, output +147.
+Tagged at 2,048 used 2.63 times the input of clipped history.
+Luna input at 131,072. Full 48,692, tagged 44,313 + 17,100 = 61,413 (+26.1%).
+Terra input at 131,072. Full 49,321, tagged 15,824 + 15,875 = 31,699 (-35.7%).
+Astra input at 131,072. Full 48,453, tagged 16,816 + 16,865 = 33,681 (-30.5%).
+202 practice pairs, 73 represented positions, 404 links.
+  Contested red pooled: 102 pairs, 43 original wins, 55 Guard wins
+  Contested red flat: 51 pairs, 21 original wins, 35 Guard wins
+  Contested blue pooled: 100 pairs, 37 original wins, 47 Guard wins
+  Contested blue flat: 50 pairs, 10 original wins, 25 Guard wins
+  Survival red pooled: 102 pairs, 43 original wins, 55 Guard wins
+  Survival red flat: 51 pairs, 22 original wins, 20 Guard wins
+  Survival blue pooled: 100 pairs, 37 original wins, 47 Guard wins
+  Survival blue flat: 50 pairs, 27 original wins, 22 Guard wins
+396 branches, 1,188 turns, 384 decisions on 96 maps. 204 eligible, 180 unchanged by design.
+Wins / draws / losses from the team making the decision
+Contested
+  original: 50/92/50
+  pooled: 83/64/45
+  flat: 83/64/45
+  graph: 83/64/45
+  filtered vs original: 36 wins gained, 3 lost, net +33
+  filtered vs pooled: 0 wins gained, 0 lost, net +0
+Survival
+  original: 91/10/91
+  pooled: 80/12/100
+  flat: 91/10/91
+  graph: 91/10/91
+  filtered vs original: 0 wins gained, 0 lost, net +0
+  filtered vs pooled: 16 wins gained, 5 lost, net +11
+All
+  original: 141/102/141
+  pooled: 163/76/145
+  flat: 174/74/136
+  graph: 174/74/136
+  filtered vs original: 36 wins gained, 3 lost, net +33
+  filtered vs pooled: 16 wins gained, 5 lost, net +11
+PASS. Recounted scripted policies and exported 5v5 events.

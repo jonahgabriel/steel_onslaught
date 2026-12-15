@@ -1,0 +1,1253 @@
+[
+ {
+  "ref": "A1.B1",
+  "start": {
+   "blue-1": [
+    30,
+    21
+   ],
+   "blue-2": [
+    27,
+    22
+   ],
+   "blue-3": [
+    30,
+    24
+   ],
+   "blue-4": [
+    26,
+    25
+   ],
+   "blue-5": [
+    26,
+    30
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A1.B2",
+  "start": {
+   "blue-1": [
+    28,
+    23
+   ],
+   "blue-2": [
+    28,
+    24
+   ],
+   "blue-3": [
+    29,
+    23
+   ],
+   "blue-4": [
+    29,
+    24
+   ],
+   "blue-5": [
+    26,
+    26
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A1.B3",
+  "start": {
+   "blue-1": [
+    26,
+    23
+   ],
+   "blue-2": [
+    26,
+    25
+   ],
+   "blue-4": [
+    29,
+    25
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A1.B4",
+  "start": {
+   "blue-1": [
+    26,
+    24
+   ],
+   "blue-2": [
+    24,
+    24
+   ],
+   "blue-4": [
+    29,
+    25
+   ]
+  },
+  "stops": [
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A1.B5",
+  "start": {
+   "blue-1": [
+    25,
+    24
+   ],
+   "blue-2": [
+    24,
+    24
+   ],
+   "blue-4": [
+    29,
+    25
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A1.B6",
+  "start": {
+   "blue-2": [
+    24,
+    23
+   ]
+  },
+  "stops": [
+   "blue-2"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A1.B7",
+  "start": {
+   "blue-2": [
+    27,
+    23
+   ]
+  },
+  "stops": [
+   "blue-2"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A1.B8",
+  "start": {
+   "blue-2": [
+    28,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A2.B1",
+  "start": {
+   "blue-1": [
+    30,
+    21
+   ],
+   "blue-2": [
+    27,
+    22
+   ],
+   "blue-3": [
+    30,
+    24
+   ],
+   "blue-4": [
+    26,
+    25
+   ],
+   "blue-5": [
+    26,
+    30
+   ]
+  },
+  "stops": [
+   "blue-2",
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A2.B2",
+  "start": {
+   "blue-1": [
+    26,
+    21
+   ],
+   "blue-2": [
+    25,
+    22
+   ],
+   "blue-3": [
+    27,
+    24
+   ],
+   "blue-4": [
+    24,
+    25
+   ],
+   "blue-5": [
+    23,
+    30
+   ]
+  },
+  "stops": [
+   "blue-4",
+   "blue-3"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A2.B3",
+  "start": {
+   "blue-1": [
+    26,
+    21
+   ],
+   "blue-2": [
+    23,
+    20
+   ],
+   "blue-3": [
+    24,
+    24
+   ],
+   "blue-4": [
+    23,
+    24
+   ],
+   "blue-5": [
+    19,
+    30
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A2.B4",
+  "start": {
+   "blue-1": [
+    26,
+    21
+   ],
+   "blue-3": [
+    24,
+    24
+   ],
+   "blue-4": [
+    21,
+    24
+   ],
+   "blue-5": [
+    19,
+    28
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A2.B5",
+  "start": {
+   "blue-1": [
+    26,
+    21
+   ],
+   "blue-3": [
+    23,
+    24
+   ],
+   "blue-4": [
+    22,
+    22
+   ],
+   "blue-5": [
+    19,
+    26
+   ]
+  },
+  "stops": [
+   "blue-1"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A3.B1",
+  "start": {
+   "blue-1": [
+    27,
+    22
+   ],
+   "blue-2": [
+    26,
+    30
+   ],
+   "blue-3": [
+    26,
+    25
+   ],
+   "blue-4": [
+    30,
+    21
+   ],
+   "blue-5": [
+    30,
+    24
+   ]
+  },
+  "stops": [
+   "blue-1",
+   "blue-3"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A3.B2",
+  "start": {
+   "blue-2": [
+    21,
+    30
+   ],
+   "blue-4": [
+    29,
+    23
+   ],
+   "blue-5": [
+    27,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A3.B3",
+  "start": {
+   "blue-2": [
+    22,
+    27
+   ],
+   "blue-4": [
+    28,
+    24
+   ],
+   "blue-5": [
+    27,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A3.B4",
+  "start": {
+   "blue-4": [
+    29,
+    23
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A3.B5",
+  "start": {
+   "blue-4": [
+    29,
+    23
+   ]
+  },
+  "stops": [
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A3.B6",
+  "start": {
+   "blue-4": [
+    29,
+    23
+   ]
+  },
+  "stops": [
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A3.B7",
+  "start": {
+   "blue-4": [
+    29,
+    23
+   ]
+  },
+  "stops": [
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A4.B1",
+  "start": {
+   "blue-1": [
+    27,
+    22
+   ],
+   "blue-2": [
+    26,
+    30
+   ],
+   "blue-3": [
+    26,
+    25
+   ],
+   "blue-4": [
+    30,
+    21
+   ],
+   "blue-5": [
+    30,
+    24
+   ]
+  },
+  "stops": [
+   "blue-3",
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "A4.B2",
+  "start": {
+   "blue-1": [
+    28,
+    23
+   ],
+   "blue-2": [
+    21,
+    30
+   ],
+   "blue-3": [
+    24,
+    25
+   ],
+   "blue-4": [
+    28,
+    22
+   ],
+   "blue-5": [
+    27,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A4.B3",
+  "start": {
+   "blue-1": [
+    25,
+    23
+   ],
+   "blue-2": [
+    22,
+    27
+   ],
+   "blue-4": [
+    27,
+    22
+   ],
+   "blue-5": [
+    26,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A4.B4",
+  "start": {
+   "blue-1": [
+    23,
+    24
+   ],
+   "blue-2": [
+    22,
+    24
+   ],
+   "blue-4": [
+    28,
+    24
+   ],
+   "blue-5": [
+    26,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A4.B5",
+  "start": {
+   "blue-1": [
+    23,
+    24
+   ],
+   "blue-2": [
+    20,
+    23
+   ],
+   "blue-4": [
+    28,
+    24
+   ],
+   "blue-5": [
+    25,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A4.B6",
+  "start": {
+   "blue-1": [
+    21,
+    25
+   ],
+   "blue-2": [
+    20,
+    23
+   ],
+   "blue-4": [
+    29,
+    24
+   ],
+   "blue-5": [
+    25,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A4.B7",
+  "start": {
+   "blue-1": [
+    21,
+    25
+   ],
+   "blue-2": [
+    18,
+    23
+   ],
+   "blue-4": [
+    26,
+    23
+   ],
+   "blue-5": [
+    21,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "A4.B8",
+  "start": {
+   "blue-1": [
+    18,
+    25
+   ],
+   "blue-2": [
+    19,
+    23
+   ],
+   "blue-4": [
+    26,
+    23
+   ],
+   "blue-5": [
+    21,
+    24
+   ]
+  },
+  "stops": [
+   "blue-2",
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "B1.B1",
+  "start": {
+   "blue-1": [
+    27,
+    22
+   ],
+   "blue-2": [
+    26,
+    30
+   ],
+   "blue-3": [
+    26,
+    25
+   ],
+   "blue-4": [
+    30,
+    21
+   ],
+   "blue-5": [
+    30,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B1.B2",
+  "start": {
+   "blue-1": [
+    24,
+    24
+   ],
+   "blue-2": [
+    24,
+    27
+   ],
+   "blue-3": [
+    24,
+    22
+   ],
+   "blue-4": [
+    29,
+    23
+   ],
+   "blue-5": [
+    28,
+    26
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B1.B3",
+  "start": {
+   "blue-2": [
+    23,
+    27
+   ],
+   "blue-3": [
+    23,
+    23
+   ],
+   "blue-4": [
+    28,
+    24
+   ],
+   "blue-5": [
+    26,
+    25
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B1.B4",
+  "start": {
+   "blue-2": [
+    23,
+    25
+   ],
+   "blue-3": [
+    23,
+    23
+   ],
+   "blue-4": [
+    26,
+    24
+   ],
+   "blue-5": [
+    25,
+    25
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B1.B5",
+  "start": {
+   "blue-2": [
+    23,
+    25
+   ],
+   "blue-3": [
+    23,
+    23
+   ],
+   "blue-4": [
+    25,
+    24
+   ],
+   "blue-5": [
+    25,
+    25
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B1.B6",
+  "start": {
+   "blue-2": [
+    23,
+    25
+   ],
+   "blue-3": [
+    22,
+    23
+   ],
+   "blue-4": [
+    25,
+    24
+   ],
+   "blue-5": [
+    24,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B1.B7",
+  "start": {
+   "blue-2": [
+    22,
+    28
+   ],
+   "blue-3": [
+    19,
+    23
+   ],
+   "blue-4": [
+    25,
+    24
+   ],
+   "blue-5": [
+    24,
+    23
+   ]
+  },
+  "stops": [
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "B1.B8",
+  "start": {
+   "blue-2": [
+    21,
+    30
+   ],
+   "blue-3": [
+    18,
+    24
+   ],
+   "blue-4": [
+    27,
+    24
+   ],
+   "blue-5": [
+    25,
+    23
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B2.B1",
+  "start": {
+   "blue-1": [
+    27,
+    22
+   ],
+   "blue-2": [
+    26,
+    30
+   ],
+   "blue-3": [
+    26,
+    25
+   ],
+   "blue-4": [
+    30,
+    21
+   ],
+   "blue-5": [
+    30,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B2.B2",
+  "start": {
+   "blue-1": [
+    24,
+    24
+   ],
+   "blue-2": [
+    24,
+    27
+   ],
+   "blue-3": [
+    22,
+    24
+   ],
+   "blue-4": [
+    28,
+    23
+   ],
+   "blue-5": [
+    28,
+    24
+   ]
+  },
+  "stops": [
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "B2.B3",
+  "start": {
+   "blue-1": [
+    23,
+    24
+   ],
+   "blue-2": [
+    25,
+    24
+   ],
+   "blue-3": [
+    22,
+    24
+   ],
+   "blue-4": [
+    27,
+    24
+   ],
+   "blue-5": [
+    26,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B2.B4",
+  "start": {
+   "blue-1": [
+    23,
+    24
+   ],
+   "blue-3": [
+    22,
+    23
+   ],
+   "blue-4": [
+    27,
+    23
+   ],
+   "blue-5": [
+    26,
+    24
+   ]
+  },
+  "stops": [
+   "blue-4"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "B2.B5",
+  "start": {
+   "blue-1": [
+    23,
+    23
+   ],
+   "blue-3": [
+    22,
+    23
+   ],
+   "blue-4": [
+    27,
+    22
+   ],
+   "blue-5": [
+    24,
+    24
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "B2.B6",
+  "start": {
+   "blue-1": [
+    23,
+    23
+   ],
+   "blue-3": [
+    22,
+    23
+   ],
+   "blue-4": [
+    29,
+    24
+   ],
+   "blue-5": [
+    24,
+    24
+   ]
+  },
+  "stops": [
+   "blue-4",
+   "blue-3"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "B2.B7",
+  "start": {
+   "blue-1": [
+    23,
+    24
+   ],
+   "blue-3": [
+    20,
+    23
+   ],
+   "blue-4": [
+    29,
+    24
+   ],
+   "blue-5": [
+    24,
+    25
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B1",
+  "start": {
+   "blue-1": [
+    55,
+    57
+   ],
+   "blue-2": [
+    55,
+    6
+   ],
+   "blue-3": [
+    55,
+    19
+   ],
+   "blue-4": [
+    55,
+    31
+   ],
+   "blue-5": [
+    55,
+    44
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B2",
+  "start": {
+   "blue-1": [
+    51,
+    57
+   ],
+   "blue-2": [
+    53,
+    8
+   ],
+   "blue-3": [
+    49,
+    19
+   ],
+   "blue-4": [
+    51,
+    31
+   ],
+   "blue-5": [
+    49,
+    44
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B3",
+  "start": {
+   "blue-1": [
+    51,
+    53
+   ],
+   "blue-2": [
+    49,
+    8
+   ],
+   "blue-3": [
+    50,
+    21
+   ],
+   "blue-4": [
+    51,
+    32
+   ],
+   "blue-5": [
+    51,
+    43
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B4",
+  "start": {
+   "blue-1": [
+    52,
+    50
+   ],
+   "blue-2": [
+    45,
+    8
+   ],
+   "blue-3": [
+    50,
+    24
+   ],
+   "blue-4": [
+    52,
+    32
+   ],
+   "blue-5": [
+    51,
+    40
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B5",
+  "start": {
+   "blue-1": [
+    52,
+    47
+   ],
+   "blue-2": [
+    45,
+    11
+   ],
+   "blue-3": [
+    50,
+    27
+   ],
+   "blue-4": [
+    52,
+    31
+   ],
+   "blue-5": [
+    51,
+    37
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B6",
+  "start": {
+   "blue-1": [
+    49,
+    47
+   ],
+   "blue-2": [
+    43,
+    12
+   ],
+   "blue-3": [
+    50,
+    30
+   ],
+   "blue-4": [
+    52,
+    32
+   ],
+   "blue-5": [
+    50,
+    35
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B7",
+  "start": {
+   "blue-1": [
+    52,
+    47
+   ],
+   "blue-2": [
+    41,
+    13
+   ],
+   "blue-3": [
+    51,
+    31
+   ],
+   "blue-4": [
+    51,
+    32
+   ],
+   "blue-5": [
+    51,
+    33
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B8",
+  "start": {
+   "blue-1": [
+    51,
+    45
+   ],
+   "blue-2": [
+    39,
+    12
+   ],
+   "blue-3": [
+    48,
+    32
+   ],
+   "blue-4": [
+    51,
+    32
+   ],
+   "blue-5": [
+    50,
+    31
+   ]
+  },
+  "stops": [],
+  "tagged_stop": false
+ },
+ {
+  "ref": "C2.B9",
+  "start": {
+   "blue-1": [
+    51,
+    45
+   ],
+   "blue-2": [
+    38,
+    10
+   ],
+   "blue-3": [
+    50,
+    32
+   ],
+   "blue-4": [
+    52,
+    32
+   ],
+   "blue-5": [
+    51,
+    31
+   ]
+  },
+  "stops": [
+   "blue-3",
+   "blue-5"
+  ],
+  "tagged_stop": true
+ },
+ {
+  "ref": "C2.B10",
+  "start": {
+   "blue-1": [
+    49,
+    43
+   ],
+   "blue-2": [
+    36,
+    9
+   ],
+   "blue-3": [
+    49,
+    32
+   ],
+   "blue-4": [
+    52,
+    28
+   ],
+   "blue-5": [
+    50,
+    31
+   ]
+  },
+  "stops": [
+   "blue-3",
+   "blue-5"
+  ],
+  "tagged_stop": true
+ }
+]

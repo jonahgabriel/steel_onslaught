@@ -1,0 +1,55 @@
+{
+  "version": "v1",
+  "proposed_location": "jonahgabriel/steel_onslaught/datasets/v1",
+  "source": "Sanitized first-party exports",
+  "studies": [
+    {
+      "id": "SO-01",
+      "title": "Known-ID reachability",
+      "guide": "ledger/README.md",
+      "checker": "ledger/check_ledger.py",
+      "files": [
+        "ledger/positions.csv",
+        "ledger/turn-costs.csv"
+      ]
+    },
+    {
+      "id": "SO-02",
+      "title": "Recall and per-call accounting",
+      "guide": "ledger/README.md",
+      "checker": "ledger/check_ledger.py",
+      "files": [
+        "ledger/positions.csv",
+        "ledger/turn-costs.csv",
+        "ledger/turns.json",
+        "ledger/questions.json",
+        "ledger/calls.csv"
+      ]
+    },
+    {
+      "id": "SO-03",
+      "title": "Scripted endgame decisions",
+      "guide": "scripted/README.md",
+      "checker": "scripted/check_game.py",
+      "files": [
+        "scripted/practice.csv",
+        "scripted/openings.csv",
+        "scripted/decisions.csv",
+        "scripted/branches.jsonl"
+      ]
+    }
+  ],
+  "licenses": {
+    "data": {
+      "spdx": "CC-BY-4.0",
+      "notice": "LICENSE-DATA.md",
+      "scope": "files listed under studies[].files"
+    },
+    "checkers": {
+      "spdx": "MIT",
+      "notice": "LICENSE-MIT.txt",
+      "scope": "verify.py and checkers listed under studies[].checker"
+    },
+    "attribution": "OmniNode.ai Inc."
+  }
+}

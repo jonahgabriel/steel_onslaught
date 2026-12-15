@@ -1,0 +1,385 @@
+seed,map,league,side,keeper,eligible,base_order,candidate_order,original,alternative,original_turns,alternative_turns,pooled,pooled_branch,flat,flat_branch,graph,graph_branch
+706000,806000,Contested,red,red-2,False,"Aim 11,31 hit blue-2",,draw,,3,0,draw,original,draw,original,draw,original
+706000,806000,Contested,blue,blue-1,False,"Aim 51,30 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706000,806000,Survival,red,red-2,False,"Aim 11,31 hit blue-2",,draw,,3,0,draw,original,draw,original,draw,original
+706000,806000,Survival,blue,blue-1,False,"Aim 51,30 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706001,806001,Contested,red,red-5,False,"Aim 15,32 hit blue-4",,draw,,3,0,draw,original,draw,original,draw,original
+706001,806001,Contested,blue,blue-1,False,"Aim 51,30 hit red-3",,draw,,3,0,draw,original,draw,original,draw,original
+706001,806001,Survival,red,red-5,False,"Aim 15,32 hit blue-4",,win,,3,0,win,original,win,original,win,original
+706001,806001,Survival,blue,blue-1,False,"Aim 51,30 hit red-3",,loss,,3,0,loss,original,loss,original,loss,original
+706002,806002,Contested,red,red-3,True,"Aim 11,31 hit blue-4","Guard 11,31",win,win,3,3,win,red,win,red,win,red
+706002,806002,Contested,blue,blue-3,False,"Aim 45,32 hit red-2",,loss,,3,0,loss,original,loss,original,loss,original
+706002,806002,Survival,red,red-3,True,"Aim 11,31 hit blue-4","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706002,806002,Survival,blue,blue-3,False,"Aim 45,32 hit red-2",,win,,3,0,win,original,win,original,win,original
+706003,806003,Contested,red,red-1,True,"Aim 14,31 hit blue-1","Guard 12,31",draw,win,3,3,win,red,win,red,win,red
+706003,806003,Contested,blue,blue-3,True,"Aim 46,34 hit red-2","Guard 51,32",draw,win,3,3,win,blue,win,blue,win,blue
+706003,806003,Survival,red,red-1,True,"Aim 14,31 hit blue-1","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706003,806003,Survival,blue,blue-3,True,"Aim 46,34 hit red-2","Guard 51,32",win,win,3,3,win,blue,win,original,win,original
+706004,806004,Contested,red,red-4,False,"Aim 16,31 hit blue-5",,draw,,3,0,draw,original,draw,original,draw,original
+706004,806004,Contested,blue,blue-3,False,"Aim 52,30 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706004,806004,Survival,red,red-4,False,"Aim 16,31 hit blue-5",,loss,,3,0,loss,original,loss,original,loss,original
+706004,806004,Survival,blue,blue-3,False,"Aim 52,30 hit red-1",,win,,3,0,win,original,win,original,win,original
+706005,806005,Contested,red,red-3,True,"Aim 15,32 hit blue-3","Guard 12,32",draw,win,3,3,win,red,win,red,win,red
+706005,806005,Contested,blue,blue-1,True,"Aim 50,30 hit red-4","Guard 52,31",draw,win,3,3,win,blue,win,blue,win,blue
+706005,806005,Survival,red,red-3,True,"Aim 15,32 hit blue-3","Guard 12,32",win,win,3,3,win,red,win,original,win,original
+706005,806005,Survival,blue,blue-1,True,"Aim 50,30 hit red-4","Guard 52,31",loss,loss,3,3,loss,blue,loss,original,loss,original
+706006,806006,Contested,red,red-2,True,"Aim 17,30 hit blue-5","Guard 12,31",draw,win,3,3,win,red,win,red,win,red
+706006,806006,Contested,blue,blue-4,False,"Aim 49,29 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706006,806006,Survival,red,red-2,True,"Aim 17,30 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706006,806006,Survival,blue,blue-4,False,"Aim 49,29 hit red-1",,win,,3,0,win,original,win,original,win,original
+706007,806007,Contested,red,red-1,True,"Aim 13,30 hit blue-2","Guard 11,31",win,win,3,3,win,red,win,red,win,red
+706007,806007,Contested,blue,blue-3,False,"Aim 48,29 hit red-3",,loss,,3,0,loss,original,loss,original,loss,original
+706007,806007,Survival,red,red-1,True,"Aim 13,30 hit blue-2","Guard 11,31",win,win,3,3,win,red,win,original,win,original
+706007,806007,Survival,blue,blue-3,False,"Aim 48,29 hit red-3",,loss,,3,0,loss,original,loss,original,loss,original
+706008,806008,Contested,red,red-4,False,"Aim 14,30 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706008,806008,Contested,blue,blue-5,True,"Aim 49,29 hit red-1","Guard 52,31",win,win,3,3,win,blue,win,blue,win,blue
+706008,806008,Survival,red,red-4,False,"Aim 14,30 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706008,806008,Survival,blue,blue-5,True,"Aim 49,29 hit red-1","Guard 52,31",win,loss,3,3,loss,blue,win,original,win,original
+706009,806009,Contested,red,red-4,True,"Aim 16,31 hit blue-1","Guard 12,31",draw,win,3,3,win,red,win,red,win,red
+706009,806009,Contested,blue,blue-2,False,"Aim 53,31 hit red-5",,draw,,3,0,draw,original,draw,original,draw,original
+706009,806009,Survival,red,red-4,True,"Aim 16,31 hit blue-1","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706009,806009,Survival,blue,blue-2,False,"Aim 53,31 hit red-5",,win,,3,0,win,original,win,original,win,original
+706010,806010,Contested,red,red-2,True,"Aim 16,29 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,red,loss,red
+706010,806010,Contested,blue,blue-3,False,"Aim 48,29 hit red-4",,win,,3,0,win,original,win,original,win,original
+706010,806010,Survival,red,red-2,True,"Aim 16,29 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706010,806010,Survival,blue,blue-3,False,"Aim 48,29 hit red-4",,win,,3,0,win,original,win,original,win,original
+706011,806011,Contested,red,red-1,False,"Aim 9,30 hit blue-5",,draw,,3,0,draw,original,draw,original,draw,original
+706011,806011,Contested,blue,blue-1,True,"Aim 46,31 hit red-4","Guard 51,31",draw,win,3,3,win,blue,win,blue,win,blue
+706011,806011,Survival,red,red-1,False,"Aim 9,30 hit blue-5",,loss,,3,0,loss,original,loss,original,loss,original
+706011,806011,Survival,blue,blue-1,True,"Aim 46,31 hit red-4","Guard 51,31",win,loss,3,3,loss,blue,win,original,win,original
+706012,806012,Contested,red,red-4,True,"Aim 15,33 hit blue-4","Guard 12,32",draw,draw,3,3,draw,red,draw,red,draw,red
+706012,806012,Contested,blue,blue-1,False,"Aim 47,28 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706012,806012,Survival,red,red-4,True,"Aim 15,33 hit blue-4","Guard 12,32",win,loss,3,3,loss,red,win,original,win,original
+706012,806012,Survival,blue,blue-1,False,"Aim 47,28 hit red-1",,loss,,3,0,loss,original,loss,original,loss,original
+706013,806013,Contested,red,red-2,True,"Aim 15,31 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,red,loss,red
+706013,806013,Contested,blue,blue-2,True,"Aim 48,32 hit red-4","Guard 51,32",win,win,3,3,win,blue,win,blue,win,blue
+706013,806013,Survival,red,red-2,True,"Aim 15,31 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706013,806013,Survival,blue,blue-2,True,"Aim 48,32 hit red-4","Guard 51,32",win,win,3,3,win,blue,win,original,win,original
+706014,806014,Contested,red,red-4,True,"Aim 11,32 hit blue-1","Guard 11,32",win,win,3,3,win,red,win,red,win,red
+706014,806014,Contested,blue,blue-2,False,"Aim 49,31 hit red-1",,loss,,3,0,loss,original,loss,original,loss,original
+706014,806014,Survival,red,red-4,True,"Aim 11,32 hit blue-1","Guard 11,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706014,806014,Survival,blue,blue-2,False,"Aim 49,31 hit red-1",,win,,3,0,win,original,win,original,win,original
+706015,806015,Contested,red,red-5,True,"Aim 14,29 hit blue-5","Guard 11,31",draw,draw,3,3,draw,red,draw,red,draw,red
+706015,806015,Contested,blue,blue-4,True,"Aim 46,29 hit red-2","Guard 51,31",draw,win,3,3,win,blue,win,blue,win,blue
+706015,806015,Survival,red,red-5,True,"Aim 14,29 hit blue-5","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706015,806015,Survival,blue,blue-4,True,"Aim 46,29 hit red-2","Guard 51,31",win,win,3,3,win,blue,win,original,win,original
+706016,806016,Contested,red,red-2,False,"Aim 17,28 hit blue-3",,draw,,3,0,draw,original,draw,original,draw,original
+706016,806016,Contested,blue,blue-5,True,"Aim 50,32 hit red-4","Guard 51,31",draw,draw,3,3,draw,blue,draw,blue,draw,blue
+706016,806016,Survival,red,red-2,False,"Aim 17,28 hit blue-3",,win,,3,0,win,original,win,original,win,original
+706016,806016,Survival,blue,blue-5,True,"Aim 50,32 hit red-4","Guard 51,31",loss,loss,3,3,loss,blue,loss,original,loss,original
+706017,806017,Contested,red,red-4,False,"Aim 13,33 hit blue-2",,draw,,3,0,draw,original,draw,original,draw,original
+706017,806017,Contested,blue,blue-4,True,"Aim 45,32 hit red-5","Guard 51,31",draw,win,3,3,win,blue,win,blue,win,blue
+706017,806017,Survival,red,red-4,False,"Aim 13,33 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706017,806017,Survival,blue,blue-4,True,"Aim 45,32 hit red-5","Guard 51,31",win,loss,3,3,loss,blue,win,original,win,original
+706018,806018,Contested,red,red-1,True,"Aim 17,30 hit blue-4","Guard 12,31",loss,win,3,3,win,red,win,red,win,red
+706018,806018,Contested,blue,blue-3,True,"Aim 47,33 hit red-3","Guard 51,32",win,win,3,3,win,blue,win,blue,win,blue
+706018,806018,Survival,red,red-1,True,"Aim 17,30 hit blue-4","Guard 12,31",win,win,3,3,win,red,win,original,win,original
+706018,806018,Survival,blue,blue-3,True,"Aim 47,33 hit red-3","Guard 51,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706019,806019,Contested,red,red-3,False,"Aim 15,36 hit blue-2",,draw,,3,0,draw,original,draw,original,draw,original
+706019,806019,Contested,blue,blue-3,True,"Aim 50,30 hit red-5","Guard 51,31",draw,win,3,3,win,blue,win,blue,win,blue
+706019,806019,Survival,red,red-3,False,"Aim 15,36 hit blue-2",,win,,3,0,win,original,win,original,win,original
+706019,806019,Survival,blue,blue-3,True,"Aim 50,30 hit red-5","Guard 51,31",loss,win,3,3,win,blue,loss,original,loss,original
+706020,806020,Contested,red,red-5,True,"Aim 15,35 hit blue-4","Guard 12,32",draw,win,3,3,win,red,win,red,win,red
+706020,806020,Contested,blue,blue-3,True,"Aim 50,33 hit red-1","Guard 52,32",draw,draw,3,3,draw,blue,draw,blue,draw,blue
+706020,806020,Survival,red,red-5,True,"Aim 15,35 hit blue-4","Guard 12,32",win,win,3,3,win,red,win,original,win,original
+706020,806020,Survival,blue,blue-3,True,"Aim 50,33 hit red-1","Guard 52,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706021,806021,Contested,red,red-1,True,"Aim 17,31 hit blue-3","Guard 12,31",loss,loss,3,3,loss,red,loss,red,loss,red
+706021,806021,Contested,blue,blue-2,True,"Aim 51,32 hit red-2","Guard 51,32",win,win,3,3,win,blue,win,blue,win,blue
+706021,806021,Survival,red,red-1,True,"Aim 17,31 hit blue-3","Guard 12,31",win,loss,3,3,loss,red,win,original,win,original
+706021,806021,Survival,blue,blue-2,True,"Aim 51,32 hit red-2","Guard 51,32",loss,draw,3,3,draw,blue,loss,original,loss,original
+706022,806022,Contested,red,red-1,True,"Aim 12,30 hit blue-3","Guard 11,31",draw,draw,3,3,draw,red,draw,red,draw,red
+706022,806022,Contested,blue,blue-4,False,"Aim 51,34 hit red-2",,draw,,3,0,draw,original,draw,original,draw,original
+706022,806022,Survival,red,red-1,True,"Aim 12,30 hit blue-3","Guard 11,31",loss,win,3,3,win,red,loss,original,loss,original
+706022,806022,Survival,blue,blue-4,False,"Aim 51,34 hit red-2",,win,,3,0,win,original,win,original,win,original
+706023,806023,Contested,red,red-2,True,"Aim 15,28 hit blue-2","Guard 12,31",draw,win,3,3,win,red,win,red,win,red
+706023,806023,Contested,blue,blue-1,True,"Aim 46,32 hit red-5","Guard 51,32",draw,draw,3,3,draw,blue,draw,blue,draw,blue
+706023,806023,Survival,red,red-2,True,"Aim 15,28 hit blue-2","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706023,806023,Survival,blue,blue-1,True,"Aim 46,32 hit red-5","Guard 51,32",win,win,3,3,win,blue,win,original,win,original
+706024,806024,Contested,red,red-2,True,"Aim 12,32 hit blue-3","Guard 11,31",loss,loss,3,3,loss,red,loss,red,loss,red
+706024,806024,Contested,blue,blue-4,False,"Aim 47,36 hit red-4",,win,,3,0,win,original,win,original,win,original
+706024,806024,Survival,red,red-2,True,"Aim 12,32 hit blue-3","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706024,806024,Survival,blue,blue-4,False,"Aim 47,36 hit red-4",,win,,3,0,win,original,win,original,win,original
+706025,806025,Contested,red,red-4,True,"Aim 11,32 hit blue-4","Guard 11,32",win,win,3,3,win,red,win,red,win,red
+706025,806025,Contested,blue,blue-2,True,"Aim 49,33 hit red-2","Guard 52,32",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706025,806025,Survival,red,red-4,True,"Aim 11,32 hit blue-4","Guard 11,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706025,806025,Survival,blue,blue-2,True,"Aim 49,33 hit red-2","Guard 52,32",win,loss,3,3,loss,blue,win,original,win,original
+706026,806026,Contested,red,red-3,True,"Aim 12,32 hit blue-2","Guard 11,32",draw,draw,3,3,draw,red,draw,red,draw,red
+706026,806026,Contested,blue,blue-5,True,"Aim 50,32 hit red-5","Guard 52,32",draw,win,3,3,win,blue,win,blue,win,blue
+706026,806026,Survival,red,red-3,True,"Aim 12,32 hit blue-2","Guard 11,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706026,806026,Survival,blue,blue-5,True,"Aim 50,32 hit red-5","Guard 52,32",win,win,3,3,win,blue,win,original,win,original
+706027,806027,Contested,red,red-3,True,"Aim 16,33 hit blue-2","Guard 12,32",loss,loss,3,3,loss,red,loss,red,loss,red
+706027,806027,Contested,blue,blue-3,True,"Aim 52,31 hit red-4","Guard 52,31",win,win,3,3,win,blue,win,blue,win,blue
+706027,806027,Survival,red,red-3,True,"Aim 16,33 hit blue-2","Guard 12,32",win,loss,3,3,loss,red,win,original,win,original
+706027,806027,Survival,blue,blue-3,True,"Aim 52,31 hit red-4","Guard 52,31",loss,loss,3,3,loss,blue,loss,original,loss,original
+706028,806028,Contested,red,red-4,False,"Aim 13,34 hit blue-5",,draw,,3,0,draw,original,draw,original,draw,original
+706028,806028,Contested,blue,blue-2,True,"Aim 49,29 hit red-5","Guard 52,31",draw,win,3,3,win,blue,win,blue,win,blue
+706028,806028,Survival,red,red-4,False,"Aim 13,34 hit blue-5",,loss,,3,0,loss,original,loss,original,loss,original
+706028,806028,Survival,blue,blue-2,True,"Aim 49,29 hit red-5","Guard 52,31",win,loss,3,3,loss,blue,win,original,win,original
+706029,806029,Contested,red,red-2,True,"Aim 15,34 hit blue-4","Guard 12,32",win,win,3,3,win,red,win,red,win,red
+706029,806029,Contested,blue,blue-1,True,"Aim 47,32 hit red-5","Guard 51,32",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706029,806029,Survival,red,red-2,True,"Aim 15,34 hit blue-4","Guard 12,32",win,win,3,3,win,red,win,original,win,original
+706029,806029,Survival,blue,blue-1,True,"Aim 47,32 hit red-5","Guard 51,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706030,806030,Contested,red,red-5,True,"Aim 16,32 hit blue-5","Guard 12,32",win,loss,3,3,loss,red,loss,red,loss,red
+706030,806030,Contested,blue,blue-4,True,"Aim 47,31 hit red-2","Guard 51,31",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706030,806030,Survival,red,red-5,True,"Aim 16,32 hit blue-5","Guard 12,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706030,806030,Survival,blue,blue-4,True,"Aim 47,31 hit red-2","Guard 51,31",win,win,3,3,win,blue,win,original,win,original
+706031,806031,Contested,red,red-5,False,"Aim 11,31 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706031,806031,Contested,blue,blue-3,False,"Aim 53,31 hit red-4",,loss,,3,0,loss,original,loss,original,loss,original
+706031,806031,Survival,red,red-5,False,"Aim 11,31 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706031,806031,Survival,blue,blue-3,False,"Aim 53,31 hit red-4",,loss,,3,0,loss,original,loss,original,loss,original
+706032,806032,Contested,red,red-2,False,"Aim 13,31 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706032,806032,Contested,blue,blue-1,True,"Aim 52,32 hit red-3","Guard 52,32",win,win,3,3,win,blue,win,blue,win,blue
+706032,806032,Survival,red,red-2,False,"Aim 13,31 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706032,806032,Survival,blue,blue-1,True,"Aim 52,32 hit red-3","Guard 52,32",win,win,3,3,win,blue,win,original,win,original
+706033,806033,Contested,red,red-4,True,"Aim 14,33 hit blue-1","Guard 11,32",draw,win,3,3,win,red,win,red,win,red
+706033,806033,Contested,blue,blue-2,False,"Aim 52,31 hit red-2",,draw,,3,0,draw,original,draw,original,draw,original
+706033,806033,Survival,red,red-4,True,"Aim 14,33 hit blue-1","Guard 11,32",win,win,3,3,win,red,win,original,win,original
+706033,806033,Survival,blue,blue-2,False,"Aim 52,31 hit red-2",,loss,,3,0,loss,original,loss,original,loss,original
+706034,806034,Contested,red,red-1,False,"Aim 10,32 hit blue-4",,draw,,3,0,draw,original,draw,original,draw,original
+706034,806034,Contested,blue,blue-3,False,"Aim 50,35 hit red-3",,draw,,3,0,draw,original,draw,original,draw,original
+706034,806034,Survival,red,red-1,False,"Aim 10,32 hit blue-4",,loss,,3,0,loss,original,loss,original,loss,original
+706034,806034,Survival,blue,blue-3,False,"Aim 50,35 hit red-3",,win,,3,0,win,original,win,original,win,original
+706035,806035,Contested,red,red-2,True,"Aim 13,30 hit blue-2","Guard 11,31",draw,draw,3,3,draw,red,draw,red,draw,red
+706035,806035,Contested,blue,blue-3,False,"Aim 50,34 hit red-4",,draw,,3,0,draw,original,draw,original,draw,original
+706035,806035,Survival,red,red-2,True,"Aim 13,30 hit blue-2","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706035,806035,Survival,blue,blue-3,False,"Aim 50,34 hit red-4",,win,,3,0,win,original,win,original,win,original
+706036,806036,Contested,red,red-4,False,"Aim 8,32 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706036,806036,Contested,blue,blue-4,True,"Aim 52,31 hit red-5","Guard 52,31",win,win,3,3,win,blue,win,blue,win,blue
+706036,806036,Survival,red,red-4,False,"Aim 8,32 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706036,806036,Survival,blue,blue-4,True,"Aim 52,31 hit red-5","Guard 52,31",win,win,3,3,win,blue,win,original,win,original
+706037,806037,Contested,red,red-3,True,"Aim 17,34 hit blue-1","Guard 12,32",win,draw,3,3,draw,red,draw,red,draw,red
+706037,806037,Contested,blue,blue-2,False,"Aim 47,30 hit red-1",,loss,,3,0,loss,original,loss,original,loss,original
+706037,806037,Survival,red,red-3,True,"Aim 17,34 hit blue-1","Guard 12,32",win,loss,3,3,loss,red,win,original,win,original
+706037,806037,Survival,blue,blue-2,False,"Aim 47,30 hit red-1",,loss,,3,0,loss,original,loss,original,loss,original
+706038,806038,Contested,red,red-5,True,"Aim 14,30 hit blue-4","Guard 11,31",draw,win,3,3,win,red,win,red,win,red
+706038,806038,Contested,blue,blue-1,False,"Aim 47,31 hit red-2",,draw,,3,0,draw,original,draw,original,draw,original
+706038,806038,Survival,red,red-5,True,"Aim 14,30 hit blue-4","Guard 11,31",win,win,3,3,win,red,win,original,win,original
+706038,806038,Survival,blue,blue-1,False,"Aim 47,31 hit red-2",,loss,,3,0,loss,original,loss,original,loss,original
+706039,806039,Contested,red,red-2,False,"Aim 11,30 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706039,806039,Contested,blue,blue-4,True,"Aim 46,32 hit red-5","Guard 51,31",win,win,3,3,win,blue,win,blue,win,blue
+706039,806039,Survival,red,red-2,False,"Aim 11,30 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706039,806039,Survival,blue,blue-4,True,"Aim 46,32 hit red-5","Guard 51,31",win,loss,3,3,loss,blue,win,original,win,original
+706040,806040,Contested,red,red-4,False,"Aim 12,30 hit blue-4",,win,,3,0,win,original,win,original,win,original
+706040,806040,Contested,blue,blue-1,True,"Aim 46,32 hit red-3","Guard 51,32",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706040,806040,Survival,red,red-4,False,"Aim 12,30 hit blue-4",,draw,,3,0,draw,original,draw,original,draw,original
+706040,806040,Survival,blue,blue-1,True,"Aim 46,32 hit red-3","Guard 51,32",draw,loss,3,3,loss,blue,draw,original,draw,original
+706041,806041,Contested,red,red-4,True,"Aim 13,33 hit blue-5","Guard 11,32",draw,draw,3,3,draw,red,draw,red,draw,red
+706041,806041,Contested,blue,blue-2,True,"Aim 51,32 hit red-3","Guard 52,32",draw,draw,3,3,draw,blue,draw,blue,draw,blue
+706041,806041,Survival,red,red-4,True,"Aim 13,33 hit blue-5","Guard 11,32",win,win,3,3,win,red,win,original,win,original
+706041,806041,Survival,blue,blue-2,True,"Aim 51,32 hit red-3","Guard 52,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706042,806042,Contested,red,red-3,True,"Aim 13,30 hit blue-1","Guard 11,31",loss,win,3,3,win,red,win,red,win,red
+706042,806042,Contested,blue,blue-5,False,"Aim 53,31 hit red-5",,win,,3,0,win,original,win,original,win,original
+706042,806042,Survival,red,red-3,True,"Aim 13,30 hit blue-1","Guard 11,31",loss,win,3,3,win,red,loss,original,loss,original
+706042,806042,Survival,blue,blue-5,False,"Aim 53,31 hit red-5",,win,,3,0,win,original,win,original,win,original
+706043,806043,Contested,red,red-3,True,"Aim 14,33 hit blue-2","Guard 12,32",loss,loss,3,3,loss,red,loss,red,loss,red
+706043,806043,Contested,blue,blue-1,True,"Aim 44,31 hit red-1","Guard 51,31",win,draw,3,3,draw,blue,draw,blue,draw,blue
+706043,806043,Survival,red,red-3,True,"Aim 14,33 hit blue-2","Guard 12,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706043,806043,Survival,blue,blue-1,True,"Aim 44,31 hit red-1","Guard 51,31",win,win,3,3,win,blue,win,original,win,original
+706044,806044,Contested,red,red-3,False,"Aim 16,32 hit blue-3",,draw,,3,0,draw,original,draw,original,draw,original
+706044,806044,Contested,blue,blue-4,False,"Aim 47,31 hit red-2",,draw,,3,0,draw,original,draw,original,draw,original
+706044,806044,Survival,red,red-3,False,"Aim 16,32 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706044,806044,Survival,blue,blue-4,False,"Aim 47,31 hit red-2",,win,,3,0,win,original,win,original,win,original
+706045,806045,Contested,red,red-2,False,"Aim 19,32 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706045,806045,Contested,blue,blue-3,False,"Aim 50,33 hit red-5",,loss,,3,0,loss,original,loss,original,loss,original
+706045,806045,Survival,red,red-2,False,"Aim 19,32 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706045,806045,Survival,blue,blue-3,False,"Aim 50,33 hit red-5",,loss,,3,0,loss,original,loss,original,loss,original
+706046,806046,Contested,red,red-3,True,"Aim 15,32 hit blue-3","Guard 12,31",win,win,3,3,win,red,win,red,win,red
+706046,806046,Contested,blue,blue-1,False,"Aim 51,30 hit red-5",,loss,,3,0,loss,original,loss,original,loss,original
+706046,806046,Survival,red,red-3,True,"Aim 15,32 hit blue-3","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706046,806046,Survival,blue,blue-1,False,"Aim 51,30 hit red-5",,win,,3,0,win,original,win,original,win,original
+706047,806047,Contested,red,red-1,True,"Aim 17,33 hit blue-2","Guard 12,32",draw,win,3,3,win,red,win,red,win,red
+706047,806047,Contested,blue,blue-3,True,"Aim 50,32 hit red-5","Guard 52,32",draw,win,3,3,win,blue,win,blue,win,blue
+706047,806047,Survival,red,red-1,True,"Aim 17,33 hit blue-2","Guard 12,32",win,loss,3,3,loss,red,win,original,win,original
+706047,806047,Survival,blue,blue-3,True,"Aim 50,32 hit red-5","Guard 52,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706048,806048,Contested,red,red-4,False,"Aim 12,34 hit blue-2",,draw,,3,0,draw,original,draw,original,draw,original
+706048,806048,Contested,blue,blue-1,False,"Aim 49,32 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706048,806048,Survival,red,red-4,False,"Aim 12,34 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706048,806048,Survival,blue,blue-1,False,"Aim 49,32 hit red-1",,win,,3,0,win,original,win,original,win,original
+706049,806049,Contested,red,red-5,False,"Aim 12,34 hit blue-4",,draw,,3,0,draw,original,draw,original,draw,original
+706049,806049,Contested,blue,blue-3,False,"Aim 46,34 hit red-3",,draw,,3,0,draw,original,draw,original,draw,original
+706049,806049,Survival,red,red-5,False,"Aim 12,34 hit blue-4",,loss,,3,0,loss,original,loss,original,loss,original
+706049,806049,Survival,blue,blue-3,False,"Aim 46,34 hit red-3",,win,,3,0,win,original,win,original,win,original
+706050,806050,Contested,red,red-4,False,"Aim 17,31 hit blue-5",,win,,3,0,win,original,win,original,win,original
+706050,806050,Contested,blue,blue-4,False,"Aim 49,29 hit red-5",,loss,,3,0,loss,original,loss,original,loss,original
+706050,806050,Survival,red,red-4,False,"Aim 17,31 hit blue-5",,win,,3,0,win,original,win,original,win,original
+706050,806050,Survival,blue,blue-4,False,"Aim 49,29 hit red-5",,loss,,3,0,loss,original,loss,original,loss,original
+706051,806051,Contested,red,red-4,True,"Aim 16,32 hit blue-2","Guard 12,32",win,win,3,3,win,red,win,red,win,red
+706051,806051,Contested,blue,blue-1,True,"Aim 48,33 hit red-3","Guard 51,32",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706051,806051,Survival,red,red-4,True,"Aim 16,32 hit blue-2","Guard 12,32",win,win,3,3,win,red,win,original,win,original
+706051,806051,Survival,blue,blue-1,True,"Aim 48,33 hit red-3","Guard 51,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706052,806052,Contested,red,red-1,False,"Aim 15,31 hit blue-1",,loss,,3,0,loss,original,loss,original,loss,original
+706052,806052,Contested,blue,blue-4,False,"Aim 49,31 hit red-3",,win,,3,0,win,original,win,original,win,original
+706052,806052,Survival,red,red-1,False,"Aim 15,31 hit blue-1",,loss,,3,0,loss,original,loss,original,loss,original
+706052,806052,Survival,blue,blue-4,False,"Aim 49,31 hit red-3",,win,,3,0,win,original,win,original,win,original
+706053,806053,Contested,red,red-4,False,"Aim 18,29 hit blue-4",,draw,,3,0,draw,original,draw,original,draw,original
+706053,806053,Contested,blue,blue-5,False,"Aim 53,32 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706053,806053,Survival,red,red-4,False,"Aim 18,29 hit blue-4",,draw,,3,0,draw,original,draw,original,draw,original
+706053,806053,Survival,blue,blue-5,False,"Aim 53,32 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706054,806054,Contested,red,red-2,True,"Aim 6,32 hit blue-2","Guard 11,32",loss,loss,3,3,loss,red,loss,red,loss,red
+706054,806054,Contested,blue,blue-1,True,"Aim 53,31 hit red-4","Guard 52,32",win,win,3,3,win,blue,win,blue,win,blue
+706054,806054,Survival,red,red-2,True,"Aim 6,32 hit blue-2","Guard 11,32",win,win,3,3,win,red,win,original,win,original
+706054,806054,Survival,blue,blue-1,True,"Aim 53,31 hit red-4","Guard 52,32",loss,draw,3,3,draw,blue,loss,original,loss,original
+706055,806055,Contested,red,red-1,True,"Aim 12,32 hit blue-1","Guard 11,32",win,win,3,3,win,red,win,red,win,red
+706055,806055,Contested,blue,blue-5,False,"Aim 53,31 hit red-5",,loss,,3,0,loss,original,loss,original,loss,original
+706055,806055,Survival,red,red-1,True,"Aim 12,32 hit blue-1","Guard 11,32",loss,win,3,3,win,red,loss,original,loss,original
+706055,806055,Survival,blue,blue-5,False,"Aim 53,31 hit red-5",,win,,3,0,win,original,win,original,win,original
+706056,806056,Contested,red,red-4,False,"Aim 13,32 hit blue-4",,loss,,3,0,loss,original,loss,original,loss,original
+706056,806056,Contested,blue,blue-5,True,"Aim 46,32 hit red-3","Guard 51,32",win,win,3,3,win,blue,win,blue,win,blue
+706056,806056,Survival,red,red-4,False,"Aim 13,32 hit blue-4",,win,,3,0,win,original,win,original,win,original
+706056,806056,Survival,blue,blue-5,True,"Aim 46,32 hit red-3","Guard 51,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706057,806057,Contested,red,red-3,False,"Aim 11,33 hit blue-3",,draw,,3,0,draw,original,draw,original,draw,original
+706057,806057,Contested,blue,blue-4,True,"Aim 49,29 hit red-2","Guard 52,31",draw,win,3,3,win,blue,win,blue,win,blue
+706057,806057,Survival,red,red-3,False,"Aim 11,33 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706057,806057,Survival,blue,blue-4,True,"Aim 49,29 hit red-2","Guard 52,31",win,win,3,3,win,blue,win,original,win,original
+706058,806058,Contested,red,red-3,True,"Aim 13,32 hit blue-5","Guard 11,32",draw,win,3,3,win,red,win,red,win,red
+706058,806058,Contested,blue,blue-3,False,"Aim 43,31 hit red-5",,draw,,3,0,draw,original,draw,original,draw,original
+706058,806058,Survival,red,red-3,True,"Aim 13,32 hit blue-5","Guard 11,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706058,806058,Survival,blue,blue-3,False,"Aim 43,31 hit red-5",,win,,3,0,win,original,win,original,win,original
+706059,806059,Contested,red,red-2,True,"Aim 11,31 hit blue-3","Guard 11,31",win,win,3,3,win,red,win,red,win,red
+706059,806059,Contested,blue,blue-2,False,"Aim 46,35 hit red-3",,loss,,3,0,loss,original,loss,original,loss,original
+706059,806059,Survival,red,red-2,True,"Aim 11,31 hit blue-3","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706059,806059,Survival,blue,blue-2,False,"Aim 46,35 hit red-3",,win,,3,0,win,original,win,original,win,original
+706060,806060,Contested,red,red-5,True,"Aim 11,32 hit blue-1","Guard 11,32",win,win,3,3,win,red,win,red,win,red
+706060,806060,Contested,blue,blue-5,False,"Aim 54,29 hit red-2",,loss,,3,0,loss,original,loss,original,loss,original
+706060,806060,Survival,red,red-5,True,"Aim 11,32 hit blue-1","Guard 11,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706060,806060,Survival,blue,blue-5,False,"Aim 54,29 hit red-2",,win,,3,0,win,original,win,original,win,original
+706061,806061,Contested,red,red-1,True,"Aim 16,28 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,red,loss,red
+706061,806061,Contested,blue,blue-2,False,"Aim 53,32 hit red-5",,win,,3,0,win,original,win,original,win,original
+706061,806061,Survival,red,red-1,True,"Aim 16,28 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706061,806061,Survival,blue,blue-2,False,"Aim 53,32 hit red-5",,win,,3,0,win,original,win,original,win,original
+706062,806062,Contested,red,red-3,False,"Aim 14,31 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706062,806062,Contested,blue,blue-2,False,"Aim 49,33 hit red-4",,win,,3,0,win,original,win,original,win,original
+706062,806062,Survival,red,red-3,False,"Aim 14,31 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706062,806062,Survival,blue,blue-2,False,"Aim 49,33 hit red-4",,win,,3,0,win,original,win,original,win,original
+706063,806063,Contested,red,red-5,True,"Aim 11,31 hit blue-1","Guard 11,31",win,win,3,3,win,red,win,red,win,red
+706063,806063,Contested,blue,blue-5,True,"Aim 50,31 hit red-1","Guard 52,31",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706063,806063,Survival,red,red-5,True,"Aim 11,31 hit blue-1","Guard 11,31",win,win,3,3,win,red,win,original,win,original
+706063,806063,Survival,blue,blue-5,True,"Aim 50,31 hit red-1","Guard 52,31",loss,loss,3,3,loss,blue,loss,original,loss,original
+706064,806064,Contested,red,red-3,False,"Aim 18,32 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706064,806064,Contested,blue,blue-5,False,"Aim 49,29 hit red-2",,loss,,3,0,loss,original,loss,original,loss,original
+706064,806064,Survival,red,red-3,False,"Aim 18,32 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706064,806064,Survival,blue,blue-5,False,"Aim 49,29 hit red-2",,loss,,3,0,loss,original,loss,original,loss,original
+706065,806065,Contested,red,red-3,False,"Aim 16,27 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706065,806065,Contested,blue,blue-1,True,"Aim 49,34 hit red-1","Guard 52,32",win,win,3,3,win,blue,win,blue,win,blue
+706065,806065,Survival,red,red-3,False,"Aim 16,27 hit blue-3",,win,,3,0,win,original,win,original,win,original
+706065,806065,Survival,blue,blue-1,True,"Aim 49,34 hit red-1","Guard 52,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706066,806066,Contested,red,red-1,False,"Aim 16,32 hit blue-2",,win,,3,0,win,original,win,original,win,original
+706066,806066,Contested,blue,blue-4,True,"Aim 50,30 hit red-2","Guard 52,31",loss,win,3,3,win,blue,win,blue,win,blue
+706066,806066,Survival,red,red-1,False,"Aim 16,32 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706066,806066,Survival,blue,blue-4,True,"Aim 50,30 hit red-2","Guard 52,31",win,win,3,3,win,blue,win,original,win,original
+706067,806067,Contested,red,red-4,True,"Aim 14,32 hit blue-4","Guard 12,32",win,win,3,3,win,red,win,red,win,red
+706067,806067,Contested,blue,blue-5,True,"Aim 47,31 hit red-5","Guard 51,31",loss,win,3,3,win,blue,win,blue,win,blue
+706067,806067,Survival,red,red-4,True,"Aim 14,32 hit blue-4","Guard 12,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706067,806067,Survival,blue,blue-5,True,"Aim 47,31 hit red-5","Guard 51,31",win,win,3,3,win,blue,win,original,win,original
+706068,806068,Contested,red,red-2,False,"Aim 13,29 hit blue-5",,draw,,3,0,draw,original,draw,original,draw,original
+706068,806068,Contested,blue,blue-1,True,"Aim 46,31 hit red-5","Guard 51,31",draw,draw,3,3,draw,blue,draw,blue,draw,blue
+706068,806068,Survival,red,red-2,False,"Aim 13,29 hit blue-5",,loss,,3,0,loss,original,loss,original,loss,original
+706068,806068,Survival,blue,blue-1,True,"Aim 46,31 hit red-5","Guard 51,31",win,loss,3,3,loss,blue,win,original,win,original
+706069,806069,Contested,red,red-3,True,"Aim 13,31 hit blue-5","Guard 12,32",draw,win,3,3,win,red,win,red,win,red
+706069,806069,Contested,blue,blue-3,False,"Aim 48,27 hit red-2",,draw,,3,0,draw,original,draw,original,draw,original
+706069,806069,Survival,red,red-3,True,"Aim 13,31 hit blue-5","Guard 12,32",loss,draw,3,3,draw,red,loss,original,loss,original
+706069,806069,Survival,blue,blue-3,False,"Aim 48,27 hit red-2",,win,,3,0,win,original,win,original,win,original
+706070,806070,Contested,red,red-2,True,"Aim 15,32 hit blue-2","Guard 12,31",win,win,3,3,win,red,win,red,win,red
+706070,806070,Contested,blue,blue-5,False,"Aim 46,28 hit red-4",,loss,,3,0,loss,original,loss,original,loss,original
+706070,806070,Survival,red,red-2,True,"Aim 15,32 hit blue-2","Guard 12,31",win,win,3,3,win,red,win,original,win,original
+706070,806070,Survival,blue,blue-5,False,"Aim 46,28 hit red-4",,loss,,3,0,loss,original,loss,original,loss,original
+706071,806071,Contested,red,red-1,False,"Aim 19,32 hit blue-5",,win,,3,0,win,original,win,original,win,original
+706071,806071,Contested,blue,blue-3,True,"Aim 47,33 hit red-4","Guard 51,32",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706071,806071,Survival,red,red-1,False,"Aim 19,32 hit blue-5",,loss,,3,0,loss,original,loss,original,loss,original
+706071,806071,Survival,blue,blue-3,True,"Aim 47,33 hit red-4","Guard 51,32",win,loss,3,3,loss,blue,win,original,win,original
+706072,806072,Contested,red,red-4,False,"Aim 13,28 hit blue-5",,draw,,3,0,draw,original,draw,original,draw,original
+706072,806072,Contested,blue,blue-4,True,"Aim 49,33 hit red-2","Guard 52,32",draw,win,3,3,win,blue,win,blue,win,blue
+706072,806072,Survival,red,red-4,False,"Aim 13,28 hit blue-5",,loss,,3,0,loss,original,loss,original,loss,original
+706072,806072,Survival,blue,blue-4,True,"Aim 49,33 hit red-2","Guard 52,32",win,loss,3,3,loss,blue,win,original,win,original
+706073,806073,Contested,red,red-2,False,"Aim 14,31 hit blue-4",,win,,3,0,win,original,win,original,win,original
+706073,806073,Contested,blue,blue-5,True,"Aim 49,30 hit red-5","Guard 51,31",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706073,806073,Survival,red,red-2,False,"Aim 14,31 hit blue-4",,win,,3,0,win,original,win,original,win,original
+706073,806073,Survival,blue,blue-5,True,"Aim 49,30 hit red-5","Guard 51,31",loss,loss,3,3,loss,blue,loss,original,loss,original
+706074,806074,Contested,red,red-5,True,"Aim 16,31 hit blue-5","Guard 12,31",win,win,3,3,win,red,win,red,win,red
+706074,806074,Contested,blue,blue-4,True,"Aim 48,31 hit red-4","Guard 51,32",loss,win,3,3,win,blue,win,blue,win,blue
+706074,806074,Survival,red,red-5,True,"Aim 16,31 hit blue-5","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706074,806074,Survival,blue,blue-4,True,"Aim 48,31 hit red-4","Guard 51,32",win,win,3,3,win,blue,win,original,win,original
+706075,806075,Contested,red,red-5,False,"Aim 14,30 hit blue-5",,draw,,3,0,draw,original,draw,original,draw,original
+706075,806075,Contested,blue,blue-1,False,"Aim 51,30 hit red-2",,draw,,3,0,draw,original,draw,original,draw,original
+706075,806075,Survival,red,red-5,False,"Aim 14,30 hit blue-5",,loss,,3,0,loss,original,loss,original,loss,original
+706075,806075,Survival,blue,blue-1,False,"Aim 51,30 hit red-2",,win,,3,0,win,original,win,original,win,original
+706076,806076,Contested,red,red-2,False,"Aim 15,36 hit blue-1",,draw,,3,0,draw,original,draw,original,draw,original
+706076,806076,Contested,blue,blue-4,True,"Aim 50,33 hit red-3","Guard 52,32",draw,win,3,3,win,blue,win,blue,win,blue
+706076,806076,Survival,red,red-2,False,"Aim 15,36 hit blue-1",,draw,,3,0,draw,original,draw,original,draw,original
+706076,806076,Survival,blue,blue-4,True,"Aim 50,33 hit red-3","Guard 52,32",draw,draw,3,3,draw,blue,draw,original,draw,original
+706077,806077,Contested,red,red-3,False,"Aim 11,32 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706077,806077,Contested,blue,blue-3,False,"Aim 50,34 hit red-4",,win,,3,0,win,original,win,original,win,original
+706077,806077,Survival,red,red-3,False,"Aim 11,32 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706077,806077,Survival,blue,blue-3,False,"Aim 50,34 hit red-4",,win,,3,0,win,original,win,original,win,original
+706078,806078,Contested,red,red-3,False,"Aim 12,30 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706078,806078,Contested,blue,blue-1,True,"Aim 51,31 hit red-5","Guard 51,31",win,win,3,3,win,blue,win,blue,win,blue
+706078,806078,Survival,red,red-3,False,"Aim 12,30 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706078,806078,Survival,blue,blue-1,True,"Aim 51,31 hit red-5","Guard 51,31",win,win,3,3,win,blue,win,original,win,original
+706079,806079,Contested,red,red-4,False,"Aim 17,32 hit blue-2",,draw,,3,0,draw,original,draw,original,draw,original
+706079,806079,Contested,blue,blue-1,False,"Aim 54,32 hit red-2",,draw,,3,0,draw,original,draw,original,draw,original
+706079,806079,Survival,red,red-4,False,"Aim 17,32 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706079,806079,Survival,blue,blue-1,False,"Aim 54,32 hit red-2",,win,,3,0,win,original,win,original,win,original
+706080,806080,Contested,red,red-2,True,"Aim 17,32 hit blue-1","Guard 12,32",loss,win,3,3,win,red,win,red,win,red
+706080,806080,Contested,blue,blue-5,True,"Aim 49,31 hit red-5","Guard 51,32",win,win,3,3,win,blue,win,blue,win,blue
+706080,806080,Survival,red,red-2,True,"Aim 17,32 hit blue-1","Guard 12,32",win,win,3,3,win,red,win,original,win,original
+706080,806080,Survival,blue,blue-5,True,"Aim 49,31 hit red-5","Guard 51,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706081,806081,Contested,red,red-2,False,"Aim 14,27 hit blue-1",,draw,,3,0,draw,original,draw,original,draw,original
+706081,806081,Contested,blue,blue-3,True,"Aim 50,30 hit red-3","Guard 52,31",draw,win,3,3,win,blue,win,blue,win,blue
+706081,806081,Survival,red,red-2,False,"Aim 14,27 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706081,806081,Survival,blue,blue-3,True,"Aim 50,30 hit red-3","Guard 52,31",loss,loss,3,3,loss,blue,loss,original,loss,original
+706082,806082,Contested,red,red-4,True,"Aim 14,30 hit blue-4","Guard 11,31",win,win,3,3,win,red,win,red,win,red
+706082,806082,Contested,blue,blue-3,False,"Aim 49,35 hit red-5",,loss,,3,0,loss,original,loss,original,loss,original
+706082,806082,Survival,red,red-4,True,"Aim 14,30 hit blue-4","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706082,806082,Survival,blue,blue-3,False,"Aim 49,35 hit red-5",,win,,3,0,win,original,win,original,win,original
+706083,806083,Contested,red,red-4,False,"Aim 13,34 hit blue-1",,loss,,3,0,loss,original,loss,original,loss,original
+706083,806083,Contested,blue,blue-5,True,"Aim 51,32 hit red-1","Guard 52,32",win,win,3,3,win,blue,win,blue,win,blue
+706083,806083,Survival,red,red-4,False,"Aim 13,34 hit blue-1",,win,,3,0,win,original,win,original,win,original
+706083,806083,Survival,blue,blue-5,True,"Aim 51,32 hit red-1","Guard 52,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706084,806084,Contested,red,red-2,False,"Aim 16,30 hit blue-1",,draw,,3,0,draw,original,draw,original,draw,original
+706084,806084,Contested,blue,blue-2,False,"Aim 54,32 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706084,806084,Survival,red,red-2,False,"Aim 16,30 hit blue-1",,draw,,3,0,draw,original,draw,original,draw,original
+706084,806084,Survival,blue,blue-2,False,"Aim 54,32 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706085,806085,Contested,red,red-5,True,"Aim 13,31 hit blue-1","Guard 11,31",draw,draw,3,3,draw,red,draw,red,draw,red
+706085,806085,Contested,blue,blue-4,False,"Aim 45,33 hit red-1",,draw,,3,0,draw,original,draw,original,draw,original
+706085,806085,Survival,red,red-5,True,"Aim 13,31 hit blue-1","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706085,806085,Survival,blue,blue-4,False,"Aim 45,33 hit red-1",,win,,3,0,win,original,win,original,win,original
+706086,806086,Contested,red,red-5,True,"Aim 16,31 hit blue-3","Guard 12,31",draw,win,3,3,win,red,win,red,win,red
+706086,806086,Contested,blue,blue-4,False,"Aim 47,27 hit red-4",,draw,,3,0,draw,original,draw,original,draw,original
+706086,806086,Survival,red,red-5,True,"Aim 16,31 hit blue-3","Guard 12,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706086,806086,Survival,blue,blue-4,False,"Aim 47,27 hit red-4",,win,,3,0,win,original,win,original,win,original
+706087,806087,Contested,red,red-3,True,"Aim 14,31 hit blue-3","Guard 12,31",draw,win,3,3,win,red,win,red,win,red
+706087,806087,Contested,blue,blue-1,True,"Aim 50,33 hit red-5","Guard 52,32",draw,win,3,3,win,blue,win,blue,win,blue
+706087,806087,Survival,red,red-3,True,"Aim 14,31 hit blue-3","Guard 12,31",win,win,3,3,win,red,win,original,win,original
+706087,806087,Survival,blue,blue-1,True,"Aim 50,33 hit red-5","Guard 52,32",loss,loss,3,3,loss,blue,loss,original,loss,original
+706088,806088,Contested,red,red-3,False,"Aim 13,33 hit blue-4",,win,,3,0,win,original,win,original,win,original
+706088,806088,Contested,blue,blue-1,True,"Aim 50,29 hit red-5","Guard 52,31",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706088,806088,Survival,red,red-3,False,"Aim 13,33 hit blue-4",,win,,3,0,win,original,win,original,win,original
+706088,806088,Survival,blue,blue-1,True,"Aim 50,29 hit red-5","Guard 52,31",loss,loss,3,3,loss,blue,loss,original,loss,original
+706089,806089,Contested,red,red-5,False,"Aim 14,36 hit blue-2",,win,,3,0,win,original,win,original,win,original
+706089,806089,Contested,blue,blue-1,False,"Aim 44,33 hit red-2",,loss,,3,0,loss,original,loss,original,loss,original
+706089,806089,Survival,red,red-5,False,"Aim 14,36 hit blue-2",,loss,,3,0,loss,original,loss,original,loss,original
+706089,806089,Survival,blue,blue-1,False,"Aim 44,33 hit red-2",,win,,3,0,win,original,win,original,win,original
+706090,806090,Contested,red,red-4,False,"Aim 19,32 hit blue-3",,draw,,3,0,draw,original,draw,original,draw,original
+706090,806090,Contested,blue,blue-2,True,"Aim 50,31 hit red-5","Guard 52,31",draw,win,3,3,win,blue,win,blue,win,blue
+706090,806090,Survival,red,red-4,False,"Aim 19,32 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706090,806090,Survival,blue,blue-2,True,"Aim 50,31 hit red-5","Guard 52,31",win,loss,3,3,loss,blue,win,original,win,original
+706091,806091,Contested,red,red-3,True,"Aim 12,31 hit blue-5","Guard 11,31",win,win,3,3,win,red,win,red,win,red
+706091,806091,Contested,blue,blue-3,True,"Aim 50,32 hit red-4","Guard 52,32",loss,loss,3,3,loss,blue,loss,blue,loss,blue
+706091,806091,Survival,red,red-3,True,"Aim 12,31 hit blue-5","Guard 11,31",loss,win,3,3,win,red,loss,original,loss,original
+706091,806091,Survival,blue,blue-3,True,"Aim 50,32 hit red-4","Guard 52,32",win,loss,3,3,loss,blue,win,original,win,original
+706092,806092,Contested,red,red-1,True,"Aim 13,30 hit blue-3","Guard 11,31",draw,draw,3,3,draw,red,draw,red,draw,red
+706092,806092,Contested,blue,blue-5,True,"Aim 46,29 hit red-2","Guard 51,31",draw,win,3,3,win,blue,win,blue,win,blue
+706092,806092,Survival,red,red-1,True,"Aim 13,30 hit blue-3","Guard 11,31",loss,loss,3,3,loss,red,loss,original,loss,original
+706092,806092,Survival,blue,blue-5,True,"Aim 46,29 hit red-2","Guard 51,31",win,win,3,3,win,blue,win,original,win,original
+706093,806093,Contested,red,red-5,True,"Aim 14,32 hit blue-5","Guard 12,32",draw,win,3,3,win,red,win,red,win,red
+706093,806093,Contested,blue,blue-4,False,"Aim 47,33 hit red-3",,draw,,3,0,draw,original,draw,original,draw,original
+706093,806093,Survival,red,red-5,True,"Aim 14,32 hit blue-5","Guard 12,32",loss,loss,3,3,loss,red,loss,original,loss,original
+706093,806093,Survival,blue,blue-4,False,"Aim 47,33 hit red-3",,win,,3,0,win,original,win,original,win,original
+706094,806094,Contested,red,red-4,False,"Aim 11,33 hit blue-3",,draw,,3,0,draw,original,draw,original,draw,original
+706094,806094,Contested,blue,blue-1,False,"Aim 48,33 hit red-5",,draw,,3,0,draw,original,draw,original,draw,original
+706094,806094,Survival,red,red-4,False,"Aim 11,33 hit blue-3",,loss,,3,0,loss,original,loss,original,loss,original
+706094,806094,Survival,blue,blue-1,False,"Aim 48,33 hit red-5",,win,,3,0,win,original,win,original,win,original
+706095,806095,Contested,red,red-5,True,"Aim 16,31 hit blue-1","Guard 12,31",draw,draw,3,3,draw,red,draw,red,draw,red
+706095,806095,Contested,blue,blue-2,True,"Aim 50,31 hit red-2","Guard 52,31",draw,draw,3,3,draw,blue,draw,blue,draw,blue
+706095,806095,Survival,red,red-5,True,"Aim 16,31 hit blue-1","Guard 12,31",win,win,3,3,win,red,win,original,win,original
+706095,806095,Survival,blue,blue-2,True,"Aim 50,31 hit red-2","Guard 52,31",loss,loss,3,3,loss,blue,loss,original,loss,original
